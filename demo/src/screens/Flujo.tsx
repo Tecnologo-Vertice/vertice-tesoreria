@@ -51,7 +51,14 @@ const claveLinea = (l: LineaFlujo) => `${l.origenTipo}|${l.origenId}|${l.ocurren
 
 export function Flujo() {
   const { tesoreria, empresa, usuario, toast, facturas, pagos, restaurarLineaFlujo } = useStore()
-  const [unidadSel, setUnidadSel] = useState('')
+  // Arranca en la unidad elegida en la Consulta diaria (si hay almacenamiento).
+  const [unidadSel, setUnidadSel] = useState(() => {
+    try {
+      return localStorage.getItem('vertice.flujo.unidad') ?? ''
+    } catch {
+      return ''
+    }
+  })
   const [empresaFlujo, setEmpresaFlujo] = useState('')
   const [corrimiento, setCorrimiento] = useState(0)
   const [ocultarVacias, setOcultarVacias] = useState(true)

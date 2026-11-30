@@ -22,6 +22,7 @@ import type {
   FotoFlujo,
   LineaFlujo,
   MovimientoBancario,
+  Pago,
   Proyeccion,
   SaldoBancario,
   SeccionFlujo,
@@ -473,7 +474,7 @@ function filaDestino(e: EstadoTesoreria, unidadId: string, cuenta: string | unde
 }
 
 /** flujo_lineas */
-export function lineasFlujo(e: EstadoTesoreria, facturas: Factura[], hoyIso: string, conc: Conciliacion[]): LineaFlujo[] {
+export function lineasFlujo(e: EstadoTesoreria, facturas: Factura[], hoyIso: string, conc: Conciliacion[], pagos: Pago[] = []): LineaFlujo[] {
   const fer = new Set(e.feriados)
   const cuenta = (id: string) => e.cuentas.find((c) => c.id === id)!
   const unidadDe = (empresaId: string, unidadId?: string) => unidadId ?? e.unidades.find((u) => u.empresaId === empresaId && u.porDefecto)?.id
@@ -515,6 +516,33 @@ export function lineasFlujo(e: EstadoTesoreria, facturas: Factura[], hoyIso: str
         concepto: m.descripcion,
       })
     }
+  }
+  // REAL · pagos cargados que el banco todavía no informó (como flujo_lineas): cuentan el día del pago. Si el
+  // extracto de esa cuenta ya llegó hasta ese día, lo real es su movimiento y el pago no entra (no se duplica).
+  for (const p of pagos) {
+    if (p.estado === 'ANULADO' || p.importe <= 0 || p.medio === 'CHEQUE' || p.medio === 'ECHEQ') continue
+    if (e.movimientos.some((m) => m.pagoId === p.id)) continue
+    // Las cuentas de origen de Pagos se llaman "Banco Galicia CC $" y las del Flujo "Galicia CC $": se comparan sin "Banco".
+    const sinBanco = (s: string) => textoBanco(s).replace(/^BANCO\s+/, '')
+    const c = e.cuentas.find((x) => x.empresaId === p.empresaId && sinBanco(x.nombre) === sinBanco(p.cuentaOrigen ?? ''))
+    // Sin cuenta de banco reconocible (caja, nombres de la hoja) no entra: la demo no tiene fila de caja y descuadraría el control.
+    if (!c?.unidadId) continue
+    if (e.saldos.some((s) => s.cuentaId === c.id && s.fecha >= p.fecha && s.origen === 'EXTRACTO')) continue
+    const u = c.unidadId
+    const prov = PROVEEDORES.find((x) => x.id === p.proveedorId)
+    base.push({
+      empresaId: p.empresaId,
+      unidadId: u,
+      filaId: filaDestino(e, u, p.cuentaContable ?? prov?.cuentaHabitual),
+      origenTipo: 'PAGO',
+      origenId: p.id,
+      ocurrencia: 'PAGO',
+      naturaleza: 'REAL',
+      fecha: p.fecha,
+      importe: -p.importe,
+      contraparte: prov?.nombre ?? p.proveedorDestino ?? p.descripcion,
+      concepto: p.descripcion || `Pago ${p.medio}`,
+    })
   }
   // REAL · rendimiento de FCI (sale de la conciliación).
   for (const k of conc) {
@@ -716,9 +744,9 @@ export function pendientesXubioDemo(e: EstadoTesoreria): PendienteXubio[] {
   return [...docs, ...cheques, ...pagos].sort((a, b) => a.fecha.localeCompare(b.fecha))
 }
 
-export function vistaTesoreria(e: EstadoTesoreria, facturas: Factura[], hoyIso: string): DatosTesoreria {
+export function vistaTesoreria(e: EstadoTesoreria, facturas: Factura[], hoyIso: string, pagos: Pago[] = []): DatosTesoreria {
   const conc = conciliacion(e)
-  const lineas = lineasFlujo(e, facturas, hoyIso, conc)
+  const lineas = lineasFlujo(e, facturas, hoyIso, conc, pagos)
   const usadas = e.filas.map((f) => f.cuentaContable).filter((x): x is string => !!x)
   return {
     disponible: true,

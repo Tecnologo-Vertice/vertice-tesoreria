@@ -260,6 +260,8 @@ function buildPagos(facturas: Factura[]): Pago[] {
       contabilizadoPor: contabilizado && emp.erp === 'XUBIO' ? 'Guido' : undefined,
       contabilizadoEn: contabilizado && emp.erp === 'XUBIO' ? new Date(fechaPago.getTime() + 15 * 3600 * 1000).toISOString() : undefined,
       xubioId: contabilizado && emp.erp === 'XUBIO' ? `OP-${7100 + i}` : undefined,
+      // La mitad ya trajo su N° de OP desde Xubio (tarea de las 9 y 14 h): esos van a Contabilizados.
+      numeroOp: contabilizado && emp.erp === 'XUBIO' && i % 2 === 0 ? `0001-${String(5200 + i).padStart(8, '0')}` : undefined,
       mailProveedorEnviado: f.pagadoPct === 100,
     }
   })

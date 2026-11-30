@@ -11,8 +11,9 @@ const arsCorto = new Intl.NumberFormat('es-AR', {
   maximumFractionDigits: 0,
 })
 
-export const money = (n: number) => ars.format(n)
-export const moneyShort = (n: number) => arsCorto.format(n)
+// Redondear antes de formatear: un -0,001 no se muestra como "-0,00".
+export const money = (n: number) => ars.format(Math.round(n * 100) / 100 || 0)
+export const moneyShort = (n: number) => arsCorto.format(Math.round(n) || 0)
 
 export const DAY = 24 * 60 * 60 * 1000
 

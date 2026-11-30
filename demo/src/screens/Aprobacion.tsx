@@ -208,7 +208,11 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
   // Fecha de pago al aprobar (0041): obligatoria salvo cheque y notas de crédito; no puede ser anterior a hoy.
   const hoyIso = iso(new Date())
   const topeIso = iso(addDays(new Date(), 365))
-  const [fechaPagoAprob, setFechaPagoAprob] = useState('')
+  // Arranca en el vencimiento de la factura (hoy si ya venció); se puede cambiar.
+  const [fechaPagoAprob, setFechaPagoAprob] = useState(() => {
+    const v = (f.vencimiento ?? '').slice(0, 10)
+    return !v || v < hoyIso ? hoyIso : v > topeIso ? topeIso : v
+  })
   const [rechazando, setRechazando] = useState(false)
   const [motivo, setMotivo] = useState('')
   const [editando, setEditando] = useState(false)

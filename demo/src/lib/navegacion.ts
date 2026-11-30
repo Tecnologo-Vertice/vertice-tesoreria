@@ -68,7 +68,15 @@ export const SECCIONES: SeccionDef[] = [
       { id: 'xubio', label: 'Pendiente en Xubio' },
     ],
   },
-  { id: 'flujo', titulo: 'Flujo de caja', sub: 'Caja por día · proyecciones', pestanas: [] },
+  {
+    id: 'flujo',
+    titulo: 'Flujo de caja',
+    sub: 'Caja por día · proyecciones',
+    pestanas: [
+      { id: 'consulta', label: 'Consulta diaria' },
+      { id: 'detalle', label: 'Detalle del Flujo' },
+    ],
+  },
 ]
 
 export const AUDITORIA: SeccionDef = { id: 'auditoria', titulo: 'Auditoría', sub: 'Quién hizo qué', pestanas: [] }
@@ -103,7 +111,7 @@ const HASH_VIEJO: Record<string, Ruta> = {
   robot: { seccion: 'cheques', pestana: 'robot' },
   cheques: { seccion: 'cheques', pestana: 'emitidos' },
   bancos: { seccion: 'bancos', pestana: 'movimientos' },
-  flujo: { seccion: 'flujo', pestana: '' },
+  flujo: { seccion: 'flujo', pestana: 'consulta' },
   auditoria: { seccion: 'auditoria', pestana: '' },
 }
 

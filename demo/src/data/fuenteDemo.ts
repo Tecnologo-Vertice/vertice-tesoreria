@@ -585,7 +585,7 @@ export class FuenteDemo implements Fuente {
   }
 
   async cargarTesoreria(facturas: Factura[]): Promise<DatosTesoreria> {
-    return vistaTesoreria(this.t, facturas, iso(new Date()))
+    return vistaTesoreria(this.t, facturas, iso(new Date()), this.e.pagos)
   }
 
   /** Mismo contrato que POST /api/bancos/extracto: totales, una entrada por cuenta y, en un FCI, tenencia (0029). */

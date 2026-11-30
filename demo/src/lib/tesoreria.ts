@@ -521,7 +521,8 @@ export function textoBanco(s: string | undefined): string {
 
 const numFmt = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 /** 1.234,56 sin signo de moneda (para la grilla). */
-export const num = (n: number) => numFmt.format(n)
+// Redondear antes de formatear: un -0,001 no se muestra como "-0,00".
+export const num = (n: number) => numFmt.format(Math.round(n * 100) / 100 || 0)
 
 /** Lee "1.234,56", "1234.56" o "1234,5". Null si no es un número. */
 export function parseMonto(s: string): number | null {
