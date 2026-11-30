@@ -153,7 +153,8 @@ const pm = await proy(nm)
 check('[1] mensual: la serie nueva conserva el día del mes y las cuotas que quedan (4 - 2 = 2)', pm.dia_mes === 5 && pm.cuotas === 2 && pm.fecha_inicio === tercera, JSON.stringify({ pm, tercera }))
 check('[1] sin importe nuevo, la nueva arranca con el importe que ya tenía esa ocurrencia (con su ajuste mensual)', Math.abs(pm.importe - ocm[2].i) < 0.01, JSON.stringify({ pm, ocm }))
 check('[1] el total mensual de las dos series es el mismo que el de la serie original',
-  Math.round((await lineasDe(sm)).concat(await lineasDe(nm)).reduce((a, l) => a + l.importe, 0)) === Math.round(ocm.reduce((a, o) => a + o.i, 0)), JSON.stringify(ocm))
+  // Misma ventana que las ocurrencias (hasta dia(200)): con la de 120 días, la cuarta cuota quedaba afuera según el día en que se corre.
+  Math.round((await lineasDe(sm, hoy, dia(200))).concat(await lineasDe(nm, hoy, dia(200))).reduce((a, l) => a + l.importe, 0)) === Math.round(ocm.reduce((a, o) => a + o.i, 0)), JSON.stringify(ocm))
 
 // Errores y permisos.
 await falla('[1] sin motivo no cambia nada', `select cambiar_proyeccion($1, $2, 'SOLO_ESTA', 'EDITAR', 5, null, '  ')`, [s4, dia(21)], /motivo/)
@@ -195,12 +196,24 @@ await falla('[3] solo se marcan filas de cuenta, no las secciones', `select marc
 await como('teso@prueba.com')
 await falla('[3] en una fila manual no se carga una recurrencia', `select crear_proyeccion($1)`, [{ empresa_id: 'india', unidad_id: uIndia, fila_id: fSueldos, concepto: 'Sueldos', importe: -5000, fecha_inicio: dia(3), recurrencia: 'MENSUAL', dia_mes: 5, cuotas: 3 }], /sin recurrencia/)
 await falla('[3] ni se carga un importe con fecha pasada', `select crear_proyeccion($1)`, [{ empresa_id: 'india', unidad_id: uIndia, fila_id: fSueldos, concepto: 'Sueldos', importe: -5000, fecha_inicio: dia(-1), recurrencia: 'UNICA' }], /de hoy en adelante/)
-const mDia = dia(4)
+// Las pruebas de celdas usan un día hábil sin nada cargado en India (o en esa fila). Con un día fijo (dia(4), dia(5))
+// dependían del día en que se corren: podía caer en fin de semana, o correrse por feriados al mismo hábil que otras
+// cargas de la prueba, y el subtotal de la sección las sumaba.
+const masDias = (d, k) => new Date(Date.parse(d) + k * 86400000).toISOString().slice(0, 10)
+const celdaLibre = async (desde, fila = null) => {
+  for (let k = desde; k < desde + 60; k++) {
+    const d = await habil(dia(k))
+    const n = (await val(`select count(*)::int n from flujo_lineas_entre($1, $1, $2, false) where $3::uuid is null or fila_id = $3`, [d, uIndia, fila])).n
+    if (n === 0) return d
+  }
+  throw new Error('No hay un día hábil libre en el Flujo de India')
+}
+const mDia = await celdaLibre(4)
 const man1 = await crear({ fila_id: fSueldos, concepto: 'Sueldos de la semana', importe: -5000, fecha_inicio: mDia, origen: 'GASTO_FIJO' })
 const man2 = await crear({ fila_id: fSueldos, concepto: 'Aguinaldo adelanto', importe: -2000, fecha_inicio: mDia })
 const ing = await crear({ fila_id: fCobr, concepto: 'Cobro a mano', importe: 9000, fecha_inicio: mDia })
 check('[3] la carga manual queda como una proyección puntual de origen MANUAL (aunque pidan otro origen)', (await proy(man1)).origen === 'MANUAL' && (await proy(man2)).origen === 'MANUAL')
-const fM = await habil(mDia)
+const fM = mDia
 const celda = await filas(`select importe::float i, naturaleza, concepto from flujo_lineas_entre($1, $1, $2, false) where fila_id = $3 order by importe`, [fM, uIndia, fSueldos])
 check('[3] las dos cargas manuales de la misma celda son dos líneas proyectadas que suman -7000 en la fila', celda.length === 2 && celda.every((c) => c.naturaleza === 'PROYECTADO') && celda.reduce((a, c) => a + c.i, 0) === -7000, JSON.stringify(celda))
 const resum = async (unidad, d) => val(`select * from resumen_flujo_dias($1, $2, $2)`, [unidad, d])
@@ -212,23 +225,25 @@ check('[3] el ingreso manual entra en INGRESOS OPERATIVOS (+9000), en el subtota
 await db.query(`select ajustar_linea_flujo('PROYECCION', $1, $2, null, 3000, false, 'corrijo')`, [man2, mDia])
 dd = await resum(uIndia, fM)
 check('[3] editar el importe de la carga manual cambia el subtotal (-5000 - 3000)', Number(dd.gastos_operativos) === -8000, JSON.stringify(dd))
-await db.query(`select ajustar_linea_flujo('PROYECCION', $1, $2, $3, null, false, 'la paso al otro día')`, [man1, mDia, dia(6)])
+await db.query(`select ajustar_linea_flujo('PROYECCION', $1, $2, $3, null, false, 'la paso al otro día')`, [man1, mDia, await habil(masDias(mDia, 1))])
 check('[3] mover una carga manual de día la saca de la celda de origen', Number((await resum(uIndia, fM)).gastos_operativos) === -3000)
 await db.query(`select cancelar_proyeccion($1, 'no va')`, [man2])
 check('[3] cancelar la carga manual la saca del subtotal', Number((await resum(uIndia, fM)).gastos_operativos) === 0)
 // Fila manual: lo cargado a mano en la app reemplaza ese día a las demás proyecciones de la fila (sin doble suma); sin carga a mano, el plan de pagos / sueldos de la planilla suma como siempre.
 await como('teso@prueba.com')
-const fijo = await crear({ fila_id: fAlq, concepto: 'Alquiler fijo de la planilla', importe: -400, fecha_inicio: dia(5), origen: 'GASTO_FIJO' })
+// La celda se lee en un día hábil donde la fila no tenga nada cargado (y en una fila manual, lo cargado a mano ese día reemplaza al plan).
+const dia5 = await celdaLibre(5, fAlq)
+const fijo = await crear({ fila_id: fAlq, concepto: 'Alquiler fijo de la planilla', importe: -400, fecha_inicio: dia5, origen: 'GASTO_FIJO' })
 const cuenta5 = async (id) => (await lineasDe(id)).length
 check('[3] antes de marcar la fila como manual la proyección suma', (await cuenta5(fijo)) === 1)
 await como('admin@prueba.com')
 await db.query(`select marcar_fila_flujo($1, true, false)`, [fAlq])
-check('[3] fila manual con un plan (proyección de la planilla) y sin carga manual: suma el plan', (await cuenta5(fijo)) === 1 && Number((await val(`select coalesce(sum(importe), 0)::float s from flujo_lineas_entre($1, $1, $2, false) where fila_id = $3`, [await habil(dia(5)), uIndia, fAlq])).s) === -400)
+check('[3] fila manual con un plan (proyección de la planilla) y sin carga manual: suma el plan', (await cuenta5(fijo)) === 1 && Number((await val(`select coalesce(sum(importe), 0)::float s from flujo_lineas_entre($1, $1, $2, false) where fila_id = $3`, [dia5, uIndia, fAlq])).s) === -400)
 await como('teso@prueba.com')
-const manualEnAlq = await crear({ fila_id: fAlq, concepto: 'Carga a mano en la fila', importe: -123, fecha_inicio: dia(5) })
+const manualEnAlq = await crear({ fila_id: fAlq, concepto: 'Carga a mano en la fila', importe: -123, fecha_inicio: dia5 })
 check('[3] con la fila manual, la proyección que no es MANUAL no suma y la carga a mano sí', (await cuenta5(fijo)) === 0 && (await cuenta5(manualEnAlq)) === 1, `${await cuenta5(fijo)} / ${await cuenta5(manualEnAlq)}`)
 check('[3] la celda suma solo la carga manual (-123), no la proyección vieja (sin doble conteo)',
-  Number((await val(`select coalesce(sum(importe), 0)::float s from flujo_lineas_entre($1, $1, $2, false) where fila_id = $3`, [await habil(dia(5)), uIndia, fAlq])).s) === -123)
+  Number((await val(`select coalesce(sum(importe), 0)::float s from flujo_lineas_entre($1, $1, $2, false) where fila_id = $3`, [dia5, uIndia, fAlq])).s) === -123)
 await como('admin@prueba.com')
 await db.query(`select marcar_fila_flujo($1, false, false)`, [fAlq])
 check('[3] al desmarcar la fila la proyección vuelve a sumar junto a la otra', (await cuenta5(fijo)) === 1)
@@ -360,10 +375,15 @@ check('[5] la clave de la factura sale del primer y el último grupo de dígitos
 
 const hoyMes = (await val(`select extract(month from $1::date)::int m, extract(year from $1::date)::int a`, [hoy]))
 let nroF = 100
-const factura = async (proveedor, total, numero, venc) => (await val(
+// El Flujo pone la factura en su vencimiento tal cual (un domingo queda en el domingo). Las pruebas comparan contra
+// habil(dia(k)), así que el vencimiento se arma ya en día hábil: si no, fallan cuando dia(k) cae en fin de semana o feriado.
+const factura = async (proveedor, total, numero, vencDia) => {
+  const venc = await habil(vencDia)
+  return (await val(
   `insert into facturas (empresa_id, proveedor_id, tipo, letra, punto_venta, numero, fecha, vencimiento, neto, total, estado, pagado, cuenta_contable, unidad_id)
    values ('beratung', $1, 'Factura A', 'A', 1, $2, $3, $4, $5, $5, 'PARA_PAGAR', 0, 'HONORARIOS PROFESIONALES', $6) returning id`,
   [proveedor, numero ?? nroF++, dia(-5), venc, total, uDax])).id
+}
 const pGomez = pPersona
 const pPerez = await provP('20333333334', 'PEREZ MARIA')
 const pLopez = await provP('20444444445', 'LOPEZ ANA')
@@ -446,28 +466,37 @@ check('[5] el pendiente sigue guardado (si la factura se anula vuelve a sumar)',
 const hoyMesTxt = (await val(`select to_char($1::date, 'MM/YYYY') t, to_char($1::date, 'YYYY-MM') m`, [hoy]))
 const habilesMes = (await val(`select count(*)::int n from generate_series(date_trunc('month', $1::date)::date, (date_trunc('month', $1::date) + interval '1 month - 1 day')::date, interval '1 day') d where es_dia_habil(d::date)`, [hoy])).n
 // Algo proyectado hoy en India: -1000 gastos, +5000 ingresos, -200 socios.
+// Si hoy no es hábil, lo de hoy cae en el hábil siguiente, donde puede haber otras cargas de la prueba: se compara contra lo que había antes.
+const fHoy = await habil(hoy)
+const b0 = await resum(uIndia, fHoy)
+const base = { ing: Number(b0.ingresos_operativos), gas: Number(b0.gastos_operativos), soc: Number(b0.socios), sub: Number(b0.subtotal), var: Number(b0.variacion_caja) }
 await como('teso@prueba.com')
 await db.query(`select crear_proyeccion($1)`, [{ empresa_id: 'india', unidad_id: uIndia, fila_id: fAlq, concepto: 'Gasto de la foto', importe: -1000, fecha_inicio: hoy }])
 await db.query(`select crear_proyeccion($1)`, [{ empresa_id: 'india', unidad_id: uIndia, fila_id: fCobr, concepto: 'Cobro de la foto', importe: 5000, fecha_inicio: hoy }])
 await db.query(`select crear_proyeccion($1)`, [{ empresa_id: 'india', unidad_id: uIndia, fila_id: fSoc, concepto: 'Retiro de la foto', importe: -200, fecha_inicio: hoy }])
-const fHoy = await habil(hoy)
 const msg = (await val(`select sacar_foto_flujo_unidad($1) m`, [uIndia])).m
+// Fin de mes sin días hábiles por delante (ej. último sábado del mes): lo de hoy cae el mes que viene y no puede estar en
+// la foto de este mes. Esos chequeos se anotan como "no aplica" en vez de fallar.
+const enMes = fHoy.startsWith(hoyMesTxt.m)
+const checkDia = async (nombre, cond, detalle) =>
+  enMes ? check(nombre, await cond(), detalle) : check(`${nombre} (no aplica: el próximo día hábil, ${fHoy}, ya es del mes que viene)`, true)
 const fotos = () => filas(`select dia::text d, ingresos_operativos::float ing, costos::float cos, gastos_operativos::float gas, impuestos::float imp, subtotal::float sub, socios::float soc, intercompany::float inter, variacion_caja::float var, tomada_por, parcial from flujo_fotos where unidad_id = $1 order by dia`, [uIndia])
 let fs = await fotos()
 check('[6] sacar la foto del mes devuelve el mismo mensaje del Apps Script y guarda un día por cada día hábil del mes (o con movimientos)', new RegExp(`^Foto de ${hoyMesTxt.t.replace('/', '\\/')}: \\d+ filas$`).test(msg) && fs.length >= habilesMes && fs.length === Number(msg.match(/(\d+) filas/)[1]), `${msg} · ${fs.length} · hábiles ${habilesMes}`)
 const fd = fs.find((f) => f.d === fHoy)
-check('[6] el día de hoy tiene lo proyectado: ingresos +5000, gastos -1000, socios -200', fd?.ing === 5000 && fd.gas === -1000 && fd.soc === -200, JSON.stringify(fd))
-check('[6] el subtotal es ingresos + costos + gastos + impuestos (4000) y la variación de caja es todo lo que mueve la caja (3800)', fd?.sub === 4000 && fd.var === 3800, JSON.stringify(fd))
-check('[6] queda quién la sacó, y no es parcial', fd?.tomada_por === 'teso@prueba.com' && fd.parcial === false)
+await checkDia('[6] el día de hoy tiene lo proyectado: ingresos +5000, gastos -1000, socios -200', () => fd?.ing === base.ing + 5000 && fd.gas === base.gas - 1000 && fd.soc === base.soc - 200, JSON.stringify({ fd, base }))
+await checkDia('[6] el subtotal es ingresos + costos + gastos + impuestos (4000) y la variación de caja es todo lo que mueve la caja (3800)', () => fd?.sub === base.sub + 4000 && fd.var === base.var + 3800, JSON.stringify({ fd, base }))
+check('[6] queda quién la sacó, y no es parcial', fs.length > 0 && fs.every((f) => f.tomada_por === 'teso@prueba.com' && f.parcial === false))
 check('[6] todos los días de la foto son del mes', fs.every((f) => f.d.startsWith(hoyMesTxt.m)))
 check('[6] segunda vez: "Ya hay foto de MM/AAAA" y no cambia nada', (await val(`select sacar_foto_flujo_unidad($1) m`, [uIndia])).m === `Ya hay foto de ${hoyMesTxt.t}` && (await fotos()).length === fs.length)
 // El Flujo cambia después: la foto no, la comparación sí.
 await db.query(`select crear_proyeccion($1)`, [{ empresa_id: 'india', unidad_id: uIndia, fila_id: fAlq, concepto: 'Gasto nuevo', importe: -700, fecha_inicio: hoy }])
-check('[6] después de cambiar el Flujo la foto sigue igual', (await fotos()).find((f) => f.d === fHoy).var === 3800)
+await checkDia('[6] después de cambiar el Flujo la foto sigue igual', async () => (await fotos()).find((f) => f.d === fHoy)?.var === base.var + 3800)
 const ahora = await val(`select variacion_caja::float v, gastos_operativos::float g from resumen_flujo_dias($1, $2, $2)`, [uIndia, fHoy])
-check('[6] y la comparación (resumen del día) ve el cambio: -700 más de gastos', ahora.v === 3100 && ahora.g === -1700, JSON.stringify(ahora))
+check('[6] y la comparación (resumen del día) ve el cambio: -700 más de gastos', ahora.v === base.var + 3100 && ahora.g === base.gas - 1700, JSON.stringify({ ahora, base }))
 const msg2 = (await val(`select sacar_foto_flujo_unidad($1, true) m`, [uIndia])).m
-check('[6] forzar reemplaza la foto del mes (y no deja días repetidos)', /^Foto de /.test(msg2) && (await fotos()).find((f) => f.d === fHoy).var === 3100 && (await fotos()).length === fs.length)
+check('[6] forzar reemplaza la foto del mes (y no deja días repetidos)', /^Foto de /.test(msg2) && (await fotos()).length === fs.length)
+await checkDia('[6] y la foto nueva ya tiene el cambio', async () => (await fotos()).find((f) => f.d === fHoy)?.var === base.var + 3100)
 // Una foto parcial no cuenta como "ya hay foto".
 await servidor()
 await db.query(`update flujo_fotos set parcial = true where unidad_id = $1`, [uIndia])
