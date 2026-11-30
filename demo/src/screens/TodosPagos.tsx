@@ -35,10 +35,7 @@ export function TodosPagos() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="titulo-pagina">Todos los pagos</h2>
-        <p className="text-sm text-seco">Todos los pagos cargados, en cualquier estado. Solo consulta: para contabilizar o corregir uno, usá la pestaña que le corresponde.</p>
-      </div>
+      <p className="text-sm text-seco">Todos los pagos, en cualquier estado. Solo consulta: para contabilizar o corregir uno, usá su pestaña.</p>
       {lista.length > 0 && filtro.barra}
       <p className="text-xs text-seco">
         {lista.length} pago(s) · {moneyShort(total)} sin contar anulados

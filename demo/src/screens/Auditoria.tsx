@@ -28,10 +28,7 @@ export function Auditoria() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="titulo-pagina">Auditoría</h2>
-        <p className="text-sm text-seco">Registro de solo inserción: quién aprobó, pagó y contabilizó cada cosa. Hoy la hoja no guarda esto.</p>
-      </div>
+      <p className="text-sm text-seco">Registro de solo inserción: quién aprobó, pagó y contabilizó cada cosa.</p>
       <div className="flex flex-wrap gap-3">
         <Desplegable compacto value={usuario} onChange={setUsuario} opciones={[{ value: 'TODOS', label: 'Todas las personas' }, ...usuarios.map((u) => ({ value: u, label: u }))]} />
         <Desplegable compacto value={accion} onChange={setAccion} opciones={[{ value: 'TODAS', label: 'Todas las acciones' }, ...Object.entries(ACCIONES).map(([k, v]) => ({ value: k, label: v.label }))]} />

@@ -57,13 +57,8 @@ export function Aprobacion() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
-        <div>
-          <h2 className="titulo-pagina">Bandeja de aprobación</h2>
-          <p className="text-sm text-seco">
-            Las facturas llegan solas desde el mail de proveedores o se suben a mano. La IA las lee y valida CAE y totales. Acá se decide cuenta contable y método de pago.
-          </p>
-        </div>
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <p className="text-sm text-seco">Las facturas llegan por mail o se suben a mano; la IA las lee y acá se decide cuenta contable y método de pago.</p>
         {puedeSubir && (
           <div className="flex gap-2 shrink-0">
             <input
@@ -88,9 +83,9 @@ export function Aprobacion() {
         value={tab}
         onChange={setTab}
         tabs={[
-          { id: 'PENDIENTES', label: 'Pendientes', n: pendientes.length },
-          { id: 'ERRORES', label: 'Excepciones', n: errores.length },
-          { id: 'ENTRADA', label: 'Entrada', n: entrada.length },
+          { id: 'PENDIENTES', label: 'Nuevas', n: pendientes.length },
+          { id: 'ERRORES', label: 'Con error', n: errores.length },
+          { id: 'ENTRADA', label: 'Archivos recibidos', n: entrada.length },
           { id: 'HISTORIAL', label: 'Historial', n: historial.length },
         ]}
       />
@@ -107,7 +102,7 @@ export function Aprobacion() {
               </Btn>
             )}
           </div>
-          {entrada.length === 0 && <Empty texto="Todo lo que llegó ya está en Pendientes o Excepciones." />}
+          {entrada.length === 0 && <Empty texto="Todo lo que llegó ya está en Nuevas o Con error." />}
           {entrada.map((d) => (
             <TarjetaDocumento key={d.id} d={d} />
           ))}

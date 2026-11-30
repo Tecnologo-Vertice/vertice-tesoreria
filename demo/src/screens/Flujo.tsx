@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type DragEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { useStore } from '../store'
 import type { Factura, FilaFlujo, LineaFlujo, Proyeccion, RefLinea } from '../types'
 import { Badge, Btn, Card, Desplegable, Field, inputCls, Kpi, Modal, Tabs } from '../components/ui'
@@ -78,6 +78,77 @@ export function Flujo() {
         : null,
     [tesoreria, unidadId, dias, fer],
   )
+
+  // Secciones contraídas, por unidad (se recuerdan en localStorage; sin almacenamiento todo anda igual, solo que no se recuerda).
+  const [plegado, setPlegado] = useState<Record<string, string[]>>({})
+  const cerradas = useMemo(() => new Set(plegado[unidadId] ?? leerCerradas(unidadId)), [plegado, unidadId])
+  const bancosCerrado = cerradas.has(ID_BANCOS)
+  const guardarPlegado = (ids: Set<string>) => {
+    const lista = [...ids]
+    setPlegado((p) => ({ ...p, [unidadId]: lista }))
+    try {
+      localStorage.setItem(claveCerradas(unidadId), JSON.stringify(lista))
+    } catch {
+      /* sin almacenamiento: no se recuerda */
+    }
+  }
+  const alternarSeccion = (id: string) => {
+    const nuevo = new Set(cerradas)
+    if (nuevo.has(id)) nuevo.delete(id)
+    else nuevo.add(id)
+    guardarPlegado(nuevo)
+  }
+
+  // Pantalla completa: la Fullscreen API sobre el bloque de la grilla; si el navegador no la tiene, un modo superpuesto.
+  const bloqueRef = useRef<HTMLDivElement>(null)
+  const [enPantalla, setEnPantalla] = useState(false)
+  const [superpuesto, setSuperpuesto] = useState(false)
+  const superpuestoRef = useRef(false)
+  superpuestoRef.current = superpuesto
+  const hayModal = nueva || verProyecciones || cargaManual || verFotos || !!configFila || !!formaPago || !!accion
+  async function entrarPantalla() {
+    const el = bloqueRef.current
+    if (el && typeof el.requestFullscreen === 'function') {
+      try {
+        await el.requestFullscreen()
+        setEnPantalla(true)
+        return
+      } catch {
+        /* el navegador la rechazó: se usa el modo superpuesto */
+      }
+    }
+    setSuperpuesto(true)
+    setEnPantalla(true)
+  }
+  function salirPantalla() {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
+    setSuperpuesto(false)
+    setEnPantalla(false)
+  }
+  useEffect(() => {
+    // Si salen con Esc (o con el gesto del navegador), el estado se acomoda solo.
+    const alCambiar = () => {
+      if (!document.fullscreenElement && !superpuestoRef.current) setEnPantalla(false)
+    }
+    document.addEventListener('fullscreenchange', alCambiar)
+    return () => document.removeEventListener('fullscreenchange', alCambiar)
+  }, [])
+  useEffect(() => {
+    // En el modo superpuesto el navegador no maneja Esc: sale acá (salvo que haya un modal abierto).
+    if (!superpuesto) return
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !hayModal) {
+        setSuperpuesto(false)
+        setEnPantalla(false)
+      }
+    }
+    document.addEventListener('keydown', tecla)
+    return () => document.removeEventListener('keydown', tecla)
+  }, [superpuesto, hayModal])
+  // Si la pantalla se cierra estando en pantalla completa, se sale (no queda el navegador a pantalla completa).
+  useEffect(() => () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
+  }, [])
 
   if (!tesoreria || !tesoreria.disponible || !grilla) return <AvisoTesoreria />
   const t = tesoreria
@@ -186,11 +257,8 @@ export function Flujo() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
-        <div>
-          <h2 className="titulo-pagina">Flujo de caja</h2>
-          <p className="text-sm text-seco">Una pestaña por unidad, columnas por día hábil. Lo real sale de bancos, pagos, cobros y cheques; lo proyectado se mueve con motivo.</p>
-        </div>
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <p className="text-sm text-seco">Una pestaña por unidad, columnas por día hábil. Lo real sale de bancos, pagos, cobros y cheques; lo proyectado se mueve con motivo.</p>
         <div className="flex flex-wrap gap-2">
           <Btn variant="secundario" onClick={exportar} title="Descarga la grilla como CSV para abrir en una planilla">
             Exportar
@@ -209,7 +277,9 @@ export function Flujo() {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Este bloque (controles, grilla, detalle de la celda y modales) es el que se pone en pantalla completa: los modales van adentro para que se vean. */}
+      <div ref={bloqueRef} className={enPantalla ? `${superpuesto ? 'fixed inset-0 z-50' : ''} h-full flex flex-col gap-3 p-4 bg-botella overflow-hidden` : 'space-y-6'}>
+      <div className="flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex flex-wrap items-center gap-2">
           {new Set(todasUnidades.map((u) => u.empresaId)).size > 1 && (
             <Desplegable
@@ -222,11 +292,17 @@ export function Flujo() {
           )}
           <Tabs value={unidadId} onChange={(v) => (setUnidadSel(v), setCelda(null))} tabs={unidades.map((u) => ({ id: u.id, label: nombreUnidad(u) }))} />
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2 text-xs text-seco mr-2">
             <input type="checkbox" className="accent-dorado" checked={ocultarVacias} onChange={(e) => setOcultarVacias(e.target.checked)} />
             Ocultar filas sin movimiento
           </label>
+          <Btn variant="secundario" className="h-9" onClick={() => guardarPlegado(new Set([...grilla.bloques.map((b) => b.seccion.id), ID_BANCOS]))} title="Contrae todas las secciones y los saldos por banco">
+            Contraer todo
+          </Btn>
+          <Btn variant="secundario" className="h-9" onClick={() => guardarPlegado(new Set())} title="Despliega todas las secciones y los saldos por banco">
+            Expandir todo
+          </Btn>
           <Btn variant="secundario" className="h-9" onClick={() => setCorrimiento((c) => c - 5)} title="Semana anterior">
             ◀
           </Btn>
@@ -236,18 +312,33 @@ export function Flujo() {
           <Btn variant="secundario" className="h-9" onClick={() => setCorrimiento((c) => c + 5)} title="Semana siguiente">
             ▶
           </Btn>
+          <Btn
+            variant="secundario"
+            className="h-9"
+            onClick={() => (enPantalla ? salirPantalla() : void entrarPantalla())}
+            title={enPantalla ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa'}
+          >
+            <span className="inline-flex items-center gap-2">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                {enPantalla ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
+              </svg>
+              {enPantalla ? 'Salir de pantalla completa' : 'Pantalla completa'}
+            </span>
+          </Btn>
         </div>
       </div>
 
+      {!enPantalla && (
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <Kpi label="Caja al inicio de hoy" value={money(grilla.cajaInicial[hoy] ?? 0)} sub={grilla.cajaInicialReal[hoy] ? 'saldo real de los bancos' : 'falta algún extracto de ayer'} />
         <Kpi label={`Caja al ${fecha(ultimo).slice(0, 5)}`} value={money(grilla.cajaFinal[ultimo] ?? 0)} tone={(grilla.cajaFinal[ultimo] ?? 0) < 0 ? 'rojo' : 'dorado'} sub="real + proyectado" />
         <Kpi label="Mínimo de caja" value={minimo ? money(minimo.v) : '—'} tone={minimo && minimo.v < 0 ? 'rojo' : 'verde'} sub={minimo ? `el ${fecha(minimo.d)}` : undefined} />
         <Kpi label="Control del Flujo" value={efes ? `${efes} día(s) en F` : 'OK'} tone={efes ? 'rojo' : 'verde'} sub="bancos vs real del período" />
       </div>
+      )}
 
-      <Card className="p-0 overflow-hidden">
-        <div className="overflow-x-auto max-h-[70vh]">
+      <Card className={`p-0 overflow-hidden ${enPantalla ? 'flex flex-col flex-1 min-h-0' : ''}`}>
+        <div className={`overflow-x-auto ${enPantalla ? 'flex-1 min-h-0 overflow-y-auto' : 'max-h-[70vh]'}`}>
           <table className="text-[0.8125rem] border-separate border-spacing-0 min-w-full" data-testid="grilla-flujo">
             <thead className="sticky top-0 z-20">
               <tr className="bg-suave text-[0.625rem] uppercase tracking-[0.12em] text-seco">
@@ -271,11 +362,19 @@ export function Flujo() {
                 (d) => <span className={grilla.cajaInicialReal[d] ? '' : 'italic text-seco'}>{num(grilla.cajaInicial[d])}</span>,
                 'font-bold border-b border-borde',
               )}
-              {grilla.bloques.map((b) => (
+              {grilla.bloques.map((b) => {
+                const cerrada = cerradas.has(b.seccion.id)
+                // Filas de cuenta que quedan ocultas (respeta "Ocultar filas sin movimiento").
+                const nOcultas = b.filas.filter((f) => !(ocultarVacias && f.vacia)).length
+                return (
                 <Fragment key={b.seccion.id}>
                   <tr className="bg-suave/60">
-                    <th scope="row" className="sticky left-0 z-10 bg-suave text-left px-3 py-1.5 text-[0.6875rem] uppercase tracking-[0.1em] font-bold text-crema whitespace-nowrap">
-                      {b.seccion.etiqueta}
+                    <th scope="row" className="sticky left-0 z-10 bg-suave text-left p-0 text-[0.6875rem] uppercase tracking-[0.1em] font-bold text-crema whitespace-nowrap">
+                      <button type="button" aria-expanded={!cerrada} onClick={() => alternarSeccion(b.seccion.id)} className="flex items-center gap-1.5 w-full px-3 py-1.5 uppercase tracking-[0.1em] font-bold text-left hover:text-acento">
+                        <Chevron abierto={!cerrada} />
+                        {b.seccion.etiqueta}
+                        {cerrada && nOcultas > 0 && <span className="font-normal normal-case tracking-normal text-seco">({nOcultas})</span>}
+                      </button>
                     </th>
                     {dias.map((d) => (
                       <td key={d} className={`px-2 py-1.5 text-right tabular font-bold border-l border-borde/40 ${b.subtotal[d] < 0 ? 'text-red-300' : b.subtotal[d] > 0 ? 'text-emerald-300' : 'text-seco/50'}`}>
@@ -284,9 +383,10 @@ export function Flujo() {
                     ))}
                     <td className="px-3 py-1.5 text-right tabular font-bold border-l border-borde">{b.total ? num(b.total) : ''}</td>
                   </tr>
-                  {b.filas.map((f) => filaValores(f, 'cuenta'))}
+                  {!cerrada && b.filas.map((f) => filaValores(f, 'cuenta'))}
                 </Fragment>
-              ))}
+                )
+              })}
               {grilla.internas.map((f) => filaValores(f, 'interna'))}
               {filaTotal(
                 'Flujo neto del día',
@@ -300,11 +400,15 @@ export function Flujo() {
                 'bg-dorado/10 font-bold',
               )}
               <tr>
-                <td colSpan={dias.length + 2} className="sticky left-0 px-3 pt-4 pb-1 text-[0.625rem] uppercase tracking-[0.16em] font-bold text-seco">
-                  Saldos por banco
+                <td colSpan={dias.length + 2} className="sticky left-0 pt-4 pb-1 text-[0.625rem] uppercase tracking-[0.16em] font-bold text-seco">
+                  <button type="button" aria-expanded={!bancosCerrado} onClick={() => alternarSeccion(ID_BANCOS)} className="flex items-center gap-1.5 px-3 uppercase tracking-[0.16em] font-bold hover:text-acento">
+                    <Chevron abierto={!bancosCerrado} />
+                    Saldos por banco
+                    {bancosCerrado && grilla.bancos.length > 0 && <span className="font-normal normal-case tracking-normal">({grilla.bancos.length})</span>}
+                  </button>
                 </td>
               </tr>
-              {grilla.bancos.map((b) => (
+              {!bancosCerrado && grilla.bancos.map((b) => (
                 <Fragment key={b.cuenta.id}>
                   {filaTotal(
                     <span className="font-normal pl-4">{b.cuenta.nombre}</span>,
@@ -354,7 +458,7 @@ export function Flujo() {
       </Card>
 
       {celda && filaCelda && (
-        <Card className="fade-up">
+        <Card className={`fade-up ${enPantalla ? 'shrink-0 max-h-[45%] overflow-y-auto' : ''}`}>
           <div className="flex items-center justify-between mb-3">
             <div>
               <h3 className="font-serif text-xl">
@@ -481,8 +585,30 @@ export function Flujo() {
       {nueva && unidad && <ModalProyeccion unidadId={unidad.id} onClose={() => setNueva(false)} />}
       {verProyecciones && unidad && <ModalProyecciones unidadId={unidad.id} onClose={() => setVerProyecciones(false)} />}
       {formaPago && <ModalFormaPago factura={formaPago} onClose={() => setFormaPago(null)} />}
+      </div>
     </div>
   )
+}
+
+const ID_BANCOS = '__BANCOS__'
+
+/** Chevron de las secciones que se despliegan: apunta a la derecha contraída y hacia abajo desplegada. */
+function Chevron({ abierto }: { abierto: boolean }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 transition-transform ${abierto ? 'rotate-90' : ''}`} aria-hidden="true">
+      <path d="M9 6l6 6-6 6" />
+    </svg>
+  )
+}
+
+const claveCerradas = (unidadId: string) => `vertice.flujo.cerradas.${unidadId}`
+function leerCerradas(unidadId: string): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(claveCerradas(unidadId)) ?? '[]')
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []
+  } catch {
+    return []
+  }
 }
 
 function ModalAccion({ accion, hoy, feriados, proyeccion, onClose }: { accion: Accion; hoy: string; feriados: Set<string>; proyeccion?: Proyeccion; onClose: () => void }) {

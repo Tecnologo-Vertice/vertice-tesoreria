@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useStore } from '../store'
 import { USUARIOS } from '../data/demo'
 import { supabase } from '../lib/supabase'
@@ -82,6 +83,8 @@ const ICONOS: Record<Seccion, ReactNode> = {
   auditoria: <path d="M9 5h11M9 12h11M9 19h11M4 5h.01M4 12h.01M4 19h.01" />,
 }
 
+const CLAVE_MENU = 'vertice.menu.contraido'
+
 type Tono = 'naranja' | 'rojo'
 interface Cont {
   n?: number
@@ -147,32 +150,59 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
   const { modo, cargando, usuario, setUsuario, espejo, toasts, reiniciar, recargar } = useStore()
   const [actualizando, setActualizando] = useState(false)
   const { secciones: contSecciones, pestanas: contPestanas } = useContadores()
+  // Barra lateral contraída (solo escritorio). Se recuerda; si no hay almacenamiento, la página anda igual.
+  const [contraida, setContraida] = useState(() => {
+    try {
+      return localStorage.getItem(CLAVE_MENU) === '1'
+    } catch {
+      return false
+    }
+  })
+  const alternarMenu = () =>
+    setContraida((v) => {
+      try {
+        localStorage.setItem(CLAVE_MENU, v ? '0' : '1')
+      } catch {
+        /* sin almacenamiento: no se recuerda */
+      }
+      return !v
+    })
 
   const actual = seccionDef(ruta.seccion)
   const pestanas = pestanasVisibles(ruta.seccion, usuario.rol)
   const pestanaActual = pestanas.find((p) => p.id === ruta.pestana)
 
-  /** Un botón de la barra lateral. `chico` es el de Auditoría, abajo de todo. */
+  /** Un botón de la barra lateral. `chico` es el de Auditoría, abajo de todo. Con la barra contraída solo se ve el ícono. */
   const botonSeccion = (s: { id: Seccion; titulo: string; sub: string }, chico?: boolean) => {
     const activo = s.id === ruta.seccion
     const c = contSecciones[s.id]
+    const hayN = c.n !== undefined && c.n > 0
     return (
       <button
         key={s.id}
         onClick={() => onNav(s.id)}
         aria-current={activo ? 'page' : undefined}
-        className={`group relative w-full text-left pl-4 pr-3 rounded-xl flex items-center gap-3 transition-colors ${chico ? 'py-1.5' : 'py-2.5'} ${activo ? 'bg-suave text-crema' : 'text-seco hover:text-crema hover:bg-suave/60'}`}
+        aria-label={contraida ? `${s.titulo}${hayN ? ` (${c.n})` : ''}` : undefined}
+        title={contraida ? s.titulo : undefined}
+        className={`group relative w-full text-left rounded-xl flex items-center transition-colors ${contraida ? 'justify-center px-0' : 'pl-4 pr-3 gap-3'} ${chico ? 'py-1.5' : 'py-2.5'} ${activo ? 'bg-suave text-crema' : 'text-seco hover:text-crema hover:bg-suave/60'}`}
       >
         {activo && <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-dorado" />}
-        <svg width={chico ? 16 : 20} height={chico ? 16 : 20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={activo ? 'text-acento' : ''}>
-          {ICONOS[s.id]}
-        </svg>
-        <span className="flex-1 min-w-0">
-          <span className={`block font-bold leading-tight ${chico ? 'text-[0.75rem]' : 'text-[0.875rem]'}`}>{s.titulo}</span>
-          {!chico && <span className="block text-[0.6875rem] opacity-75">{s.sub}</span>}
+        <span className="relative flex">
+          <svg width={chico && !contraida ? 16 : 20} height={chico && !contraida ? 16 : 20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={activo ? 'text-acento' : ''}>
+            {ICONOS[s.id]}
+          </svg>
+          {contraida && hayN && (
+            <span className="absolute -top-2 -right-3 min-w-4 h-4 px-1 rounded-full bg-dorado text-sobre-oro text-[0.5625rem] font-bold tabular flex items-center justify-center">{(c.n ?? 0) > 99 ? '99+' : c.n}</span>
+          )}
         </span>
-        {c.n !== undefined && c.n > 0 && (
-          <span className={`text-[0.6875rem] font-bold tabular px-2 py-0.5 rounded-md ${activo ? 'bg-dorado text-sobre-oro' : 'bg-borde/60 text-crema'}`}>{c.n}</span>
+        {!contraida && (
+          <>
+            <span className="flex-1 min-w-0">
+              <span className={`block font-bold leading-tight ${chico ? 'text-[0.75rem]' : 'text-[0.875rem]'}`}>{s.titulo}</span>
+              {!chico && <span className="block text-[0.6875rem] opacity-75">{s.sub}</span>}
+            </span>
+            {hayN && <span className={`text-[0.6875rem] font-bold tabular px-2 py-0.5 rounded-md ${activo ? 'bg-dorado text-sobre-oro' : 'bg-borde/60 text-crema'}`}>{c.n}</span>}
+          </>
         )}
       </button>
     )
@@ -180,25 +210,45 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
 
   return (
     <div className="min-h-screen flex bg-botella">
-      {/* Barra lateral */}
-      <aside className="hidden md:flex w-64 shrink-0 flex-col border-r border-borde bg-pino sticky top-0 h-screen">
-        <div className="px-6 pt-6 pb-5">
-          <img src="/logo-oscuro.svg" alt="Vértice" className="logo-oscuro h-9 w-auto" />
-          <img src="/logo-claro.svg" alt="Vértice" className="logo-claro h-9 w-auto" />
-          <p className="mt-2 text-[0.625rem] uppercase tracking-[0.2em] font-bold text-seco">Tesorería y administración</p>
+      {/* Barra lateral (en escritorio se contrae a una columna de íconos) */}
+      <aside className={`hidden md:flex shrink-0 flex-col border-r border-borde bg-pino sticky top-0 h-screen overflow-hidden transition-[width] duration-200 ease-out ${contraida ? 'w-[68px]' : 'w-64'}`}>
+        <div className={`flex items-center pt-4 ${contraida ? 'justify-center px-2' : 'justify-end px-3'}`}>
+          <button
+            onClick={alternarMenu}
+            title={contraida ? 'Expandir menú' : 'Contraer menú'}
+            aria-label={contraida ? 'Expandir menú' : 'Contraer menú'}
+            aria-expanded={!contraida}
+            className="h-8 w-8 rounded-lg flex items-center justify-center text-seco hover:text-crema hover:bg-suave/60"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              {contraida ? <path d="M13 17l5-5-5-5M6 17l5-5-5-5" /> : <path d="M11 17l-5-5 5-5M18 17l-5-5 5-5" />}
+            </svg>
+          </button>
         </div>
-        <nav className="flex-1 overflow-y-auto px-3 space-y-1">{SECCIONES.map((s) => botonSeccion(s))}</nav>
+        {!contraida && (
+          <div className="px-6 pt-1 pb-5">
+            <img src="/logo-oscuro.svg" alt="Vértice" className="logo-oscuro h-9 w-auto" />
+            <img src="/logo-claro.svg" alt="Vértice" className="logo-claro h-9 w-auto" />
+            <p className="mt-2 text-[0.625rem] uppercase tracking-[0.2em] font-bold text-seco">Tesorería y administración</p>
+          </div>
+        )}
+        <nav className={`flex-1 overflow-y-auto overflow-x-hidden px-3 space-y-1 ${contraida ? 'pt-3' : ''}`}>{SECCIONES.map((s) => botonSeccion(s))}</nav>
         <div className="px-3 pt-2 mt-2 border-t border-borde/60">{botonSeccion(AUDITORIA, true)}</div>
-        <div className="mx-3 mb-3 mt-3 rounded-xl border border-borde bg-suave/60 p-4 text-[0.75rem] text-seco space-y-1">
-          <p className="text-crema font-bold">{usuario.nombre}</p>
-          <p>{ROLES[usuario.rol]}</p>
-          {modo === 'demo' ? (
-            <p className="text-[0.6875rem] pt-1">Demo con datos ficticios. Nada toca Xubio, Gmail ni Sheets.</p>
-          ) : (
-            <EstadoCopia espejo={espejo} />
-          )}
-        </div>
-        <p className="px-6 pb-5 text-[0.5625rem] tracking-[0.2em] text-seco/70">VÉRTICE · 2026</p>
+        {!contraida && (
+          <>
+            <div className="mx-3 mb-3 mt-3 rounded-xl border border-borde bg-suave/60 p-4 text-[0.75rem] text-seco space-y-1">
+              <p className="text-crema font-bold">{usuario.nombre}</p>
+              <p>{ROLES[usuario.rol]}</p>
+              {modo === 'demo' ? (
+                <p className="text-[0.6875rem] pt-1">Demo con datos ficticios. Nada toca Xubio, Gmail ni Sheets.</p>
+              ) : (
+                <EstadoCopia espejo={espejo} />
+              )}
+            </div>
+            <p className="px-6 pb-5 text-[0.5625rem] tracking-[0.2em] text-seco/70">VÉRTICE · 2026</p>
+          </>
+        )}
+        {contraida && <div className="pb-4" />}
       </aside>
 
       <div className="flex-1 min-w-0 flex flex-col">
@@ -294,16 +344,20 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
         </main>
       </div>
 
-      <div className="fixed top-5 right-5 z-[60] space-y-2 max-w-sm">
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            className={`fade-up px-4 py-3 rounded-xl text-sm border ${t.tipo === 'ok' ? 'bg-emerald-950 border-emerald-700 text-emerald-100' : t.tipo === 'error' ? 'bg-red-950 border-red-700 text-red-100' : 'bg-pino border-borde text-crema'}`}
-          >
-            {t.texto}
-          </div>
-        ))}
-      </div>
+      {/* Los avisos van al elemento en pantalla completa si lo hay (la grilla del Flujo); si no, se verían recién al salir. */}
+      {createPortal(
+        <div className="fixed top-5 right-5 z-[60] space-y-2 max-w-sm">
+          {toasts.map((t) => (
+            <div
+              key={t.id}
+              className={`fade-up px-4 py-3 rounded-xl text-sm border ${t.tipo === 'ok' ? 'bg-emerald-950 border-emerald-700 text-emerald-100' : t.tipo === 'error' ? 'bg-red-950 border-red-700 text-red-100' : 'bg-pino border-borde text-crema'}`}
+            >
+              {t.texto}
+            </div>
+          ))}
+        </div>,
+        (document.fullscreenElement as HTMLElement | null) ?? document.body,
+      )}
     </div>
   )
 }

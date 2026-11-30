@@ -33,14 +33,6 @@ const normal = (s: string) =>
 /** Pestaña de Facturas de compra que muestra esta pantalla (la elige la barra de pestañas de Layout). */
 export type TabPagos = 'PARA_PAGAR' | 'PAGADAS' | 'NOTAS_CREDITO' | 'SIN_FACTURA' | 'FALTA_COMPROBANTE'
 
-const TITULO_TAB: Record<TabPagos, string> = {
-  PARA_PAGAR: 'Para pagar',
-  PAGADAS: 'Pagadas',
-  NOTAS_CREDITO: 'Notas de crédito',
-  SIN_FACTURA: 'Pagos sin factura',
-  FALTA_COMPROBANTE: 'Falta comprobante',
-}
-
 export function Pagos({ tab }: { tab: TabPagos }) {
   const { modo, facturas, pagos, proveedor, empresa, usuario, subirFacturaXubio } = useStore()
   const puedePagar = puede(usuario.rol, 'PAGAR')
@@ -105,11 +97,8 @@ export function Pagos({ tab }: { tab: TabPagos }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
-        <div>
-          <h2 className="titulo-pagina">{TITULO_TAB[tab]}</h2>
-          <p className="text-sm text-seco">Vivi sube el comprobante, la IA lo lee y el pago queda vinculado a su factura. Nada se tipea dos veces.</p>
-        </div>
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <p className="text-sm text-seco">Se sube el comprobante, la IA lo lee y el pago queda vinculado a su factura.</p>
         {puedePagar ? (
           <div className="flex gap-2">
             {(tab === 'PARA_PAGAR' || tab === 'SIN_FACTURA') && (

@@ -37,11 +37,8 @@ export function Vencimientos() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
-        <div>
-          <h2 className="titulo-pagina">Vencimientos</h2>
-          <p className="text-sm text-seco">Lo que el grupo debe pagar, ordenado por urgencia.</p>
-        </div>
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <p className="text-sm text-seco">Lo que el grupo debe pagar, ordenado por urgencia.</p>
         <Desplegable compacto value={empresaId} onChange={setEmpresaId} opciones={[{ value: 'TODAS', label: 'Todas las empresas' }, ...EMPRESAS.map((e) => ({ value: e.id, label: e.nombre }))]} />
       </div>
 

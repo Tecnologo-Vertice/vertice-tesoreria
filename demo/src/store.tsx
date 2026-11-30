@@ -258,7 +258,7 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
       editarFactura: async (id, d) => {
         const r = await accion(() => fuente.editarFactura(id, d, usuario))
         if (!r) return false
-        if (r.motivo) toast(`Guardado. Queda en Excepciones: ${r.motivo}`, 'info')
+        if (r.motivo) toast(`Guardado. Queda en "Con error": ${r.motivo}`, 'info')
         else toast(r.estado === 'PENDIENTE_APROBACION' ? 'Guardado: los datos cierran y la factura queda lista para aprobar' : 'Guardado')
         return true
       },
@@ -303,12 +303,12 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
           () => fuente.subirFactura(archivo, usuario),
           (r) =>
             r.estado === 'LEIDO'
-              ? `Factura leída: quedó en Pendientes${r.detalle ? ` (${r.detalle})` : ''}`
+              ? `Factura leída: quedó en Nuevas${r.detalle ? ` (${r.detalle})` : ''}`
               : r.estado === 'DUPLICADO'
                 ? 'Esa factura ya estaba cargada'
                 : r.estado === 'PENDIENTE'
                   ? 'La factura quedó en la cola de lectura: aparece en unos minutos'
-                  : `La IA no pudo leerla: ${r.detalle ?? 'ver la pestaña Entrada'}`,
+                  : `La IA no pudo leerla: ${r.detalle ?? 'ver Archivos recibidos'}`,
         )
       },
       leerAhora: async () => {

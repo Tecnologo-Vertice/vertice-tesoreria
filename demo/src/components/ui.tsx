@@ -150,7 +150,8 @@ function MenuFlotante({ ancla, onCerrar, children, anchoMin = 0 }: { ancla: HTML
     <div ref={ref} style={pos} className="z-[70] flex flex-col overflow-hidden rounded-xl border border-borde bg-pino menu-flotante">
       {children}
     </div>,
-    document.body,
+    // En pantalla completa (Flujo) solo se ve lo que está dentro del elemento a pantalla completa: ahí se monta el menú.
+    (document.fullscreenElement as HTMLElement | null) ?? document.body,
   )
 }
 
@@ -491,7 +492,7 @@ export function Tabs<T extends string>({
             className={`${compacto ? 'h-8 px-3 rounded-lg text-[0.75rem]' : 'h-9 px-4 rounded-xl text-[0.8125rem]'} font-bold transition-colors ${activo ? 'bg-pino text-crema border border-borde' : 'text-seco hover:text-crema border border-transparent'}`}
           >
             {t.label}
-            {t.n !== undefined && <span className={`ml-2 inline-block min-w-5 px-1.5 rounded-md text-[0.6875rem] tabular ${nTono}`}>{t.n}</span>}
+            {!!t.n && <span className={`ml-2 inline-block min-w-5 px-1.5 rounded-md text-[0.6875rem] tabular ${nTono}`}>{t.n}</span>}
           </button>
         )
       })}

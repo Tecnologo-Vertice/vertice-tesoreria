@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useStore } from '../store'
-import { Badge, BadgeVencimiento, Btn, Card, Empty, Kpi, Tabs } from '../components/ui'
+import { Badge, BadgeVencimiento, Btn, Card, Empty, Tabs } from '../components/ui'
 import { SelectorEmpresa } from '../components/Filtros'
 import { fecha, fechaHora, money, moneyShort, nroComprobante } from '../lib/format'
 import { puede } from '../lib/permisos'
@@ -31,20 +31,9 @@ export function Ralpharma() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="titulo-pagina">Ralpharma</h2>
-        <p className="text-sm text-seco">
-          Droguería Robles, Héctor Robles y Farma Control no usan Xubio y Ralpharma no tiene conexión automática. Acá está todo lo que hay que cargar a mano allá. Nada se da por
-          cargado hasta que alguien lo confirma con su nombre.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Kpi label="Facturas por cargar" value={String(facturasPend.length)} sub={moneyShort(facturasPend.reduce((a, f) => a + f.total, 0))} tone={facturasPend.length ? 'rojo' : 'verde'} />
-        <Kpi label="Pagos por cargar" value={String(pagosPend.length)} sub={moneyShort(pagosPend.reduce((a, p) => a + p.importe, 0))} tone={pagosPend.length ? 'rojo' : 'verde'} />
-        <Kpi label="Facturas cargadas" value={String(facturasHechas.length)} tone="verde" />
-        <Kpi label="Pagos cargados" value={String(pagosHechos.length)} tone="verde" />
-      </div>
+      <p className="text-sm text-seco">
+        Estas empresas no usan Xubio y Ralpharma no tiene conexión: lo de acá se carga a mano allá, y nada se da por cargado hasta que alguien lo confirma con su nombre.
+      </p>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs
@@ -59,6 +48,12 @@ export function Ralpharma() {
         />
         <SelectorEmpresa value={empresaId} onChange={setEmpresaId} ids={idsEmpresas} />
       </div>
+
+      <p className="text-sm text-seco tabular">
+        {tab === 'FACTURAS' && `${facturasPend.length} por cargar · ${moneyShort(facturasPend.reduce((a, f) => a + f.total, 0))}`}
+        {tab === 'PAGOS' && `${pagosPend.length} por cargar · ${moneyShort(pagosPend.reduce((a, p) => a + p.importe, 0))}`}
+        {tab === 'HECHO' && `${facturasHechas.length} facturas y ${pagosHechos.length} pagos ya cargados`}
+      </p>
 
       {tab === 'FACTURAS' && (
         <div className="space-y-3">

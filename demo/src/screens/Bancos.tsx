@@ -38,11 +38,8 @@ export function Bancos({ tab }: { tab: TabBancos }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
-        <div>
-          <h2 className="titulo-pagina">Bancos</h2>
-          <p className="text-sm text-seco">Extractos, clasificación y conciliación por cuenta y día. Lo que antes vivía en Extractos_Movimientos y Conciliacion_Diaria.</p>
-        </div>
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <p className="text-sm text-seco">Extractos, clasificación y conciliación por cuenta y día.</p>
         <div className="flex gap-2">
           <Desplegable compacto value={empresaId} onChange={setEmpresaId} opciones={[{ value: 'TODAS', label: 'Todas las empresas' }, ...empresas.map((e) => ({ value: e, label: empresa(e).nombre }))]} />
           <Desplegable compacto value={diaSel} onChange={setDia} title="Día" opciones={opcionesDia.map((d) => ({ value: d, label: `${diaCorto(d)}${d === ayer ? ' · ayer hábil' : d === tesoreria.hoy ? ' · hoy' : ''}` }))} />

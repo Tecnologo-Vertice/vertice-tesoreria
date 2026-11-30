@@ -57,11 +57,8 @@ export function Cheques() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
-        <div>
-          <h2 className="titulo-pagina">Cheques</h2>
-          <p className="text-sm text-seco">Cheques y e-cheqs emitidos: el Flujo los proyecta en su fecha de pago y pasan a real cuando se marcan debitados.</p>
-        </div>
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <p className="text-sm text-seco">El Flujo proyecta cada cheque en su fecha de pago y lo pasa a real cuando se marca debitado.</p>
         <div className="flex gap-2">
           <Desplegable compacto value={empresaId} onChange={setEmpresaId} opciones={[{ value: 'TODAS', label: 'Todas las empresas' }, ...empresas.map((e) => ({ value: e, label: empresa(e).nombre }))]} />
           {puede && <Btn onClick={() => setEmitir(true)}>Emitir cheque</Btn>}

@@ -148,7 +148,6 @@ export function Robot() {
   if (!PUEDE_VER.includes(usuario.rol)) {
     return (
       <div className="space-y-4">
-        <h1 className="font-serif text-3xl text-crema">Robot de e-cheqs</h1>
         <Card><p className="text-sm text-seco">Tu rol no tiene acceso a esta pantalla.</p></Card>
       </div>
     )
@@ -157,7 +156,6 @@ export function Robot() {
   if (!supabase) {
     return (
       <div className="space-y-4">
-        <h1 className="font-serif text-3xl text-crema">Robot de e-cheqs</h1>
         <Card>
           <p className="text-sm text-seco">
             El robot de e-cheqs carga los e-cheqs en Xubio y debita los cheques cobrados desde una PC de la oficina. En la demo con datos ficticios no hay robot: esta pantalla funciona conectada a la base.
@@ -207,11 +205,8 @@ export function Robot() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
-        <div>
-          <h1 className="font-serif text-3xl text-crema">Robot de e-cheqs</h1>
-          <p className="text-sm text-seco mt-1">Carga los e-cheqs en Xubio y debita los cheques cobrados desde la PC. Acá lo pedís y ves qué hizo.</p>
-        </div>
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <p className="text-sm text-seco">Carga los e-cheqs en Xubio y debita los cheques cobrados desde la PC. Acá lo pedís y ves qué hizo.</p>
         {nombresEmpresa.length > 0 && (
           <Desplegable
             compacto

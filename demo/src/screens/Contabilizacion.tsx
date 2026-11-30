@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useStore } from '../store'
-import { Badge, Btn, Card, Desplegable, Empty, Field, inputCls, Kpi, SelectorCuenta, TablaDatos } from '../components/ui'
+import { Badge, Btn, Card, Desplegable, Empty, Field, inputCls,SelectorCuenta, TablaDatos } from '../components/ui'
 import { cuentasOrigenDe, cuentasPara, enLista, sugerirCuentaOrigen } from '../lib/cuentas'
 import { useFiltro } from '../components/Filtros'
 import { fecha, fechaHora, fmtCuit, money, moneyShort, nroComprobante } from '../lib/format'
@@ -21,7 +21,6 @@ export function Contabilizacion({ tab }: { tab: TabContabilizacion }) {
   const { pagos, empresa, proveedor, usuario, catalogosXubio } = useStore()
   const [trayendo, setTrayendo] = useState(false)
   const pendientes = pagos.filter((p) => p.estado === 'CARGADO' || p.estado === 'REVISADO').sort((a, b) => b.cargadoEn.localeCompare(a.cargadoEn))
-  const ralpharma = pagos.filter((p) => p.estado === 'PENDIENTE_RALPHARMA')
   const todosHechos = pagos.filter(estaContabilizado).sort((a, b) => (b.contabilizadoEn ?? '').localeCompare(a.contabilizadoEn ?? ''))
   // "N° OP / Asiento": contabilizados en Xubio a los que les falta el número. "Contabilizados" es el resto.
   const sinNumero = todosHechos.filter((p) => faltaNumeroOp(p, empresa(p.empresaId).erp))
@@ -48,13 +47,8 @@ export function Contabilizacion({ tab }: { tab: TabContabilizacion }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
-        <div>
-          <h2 className="titulo-pagina">Contabilización</h2>
-          <p className="text-sm text-seco">
-            La bandeja de Guido. Cada pago llega con el comentario de Vivi, la cuenta sugerida y la forma de carga en Xubio. Un clic lo registra. Nada pasa a "contabilizado" sin un id de Xubio o un responsable en Ralpharma.
-          </p>
-        </div>
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <p className="text-sm text-seco">Cada pago llega con la cuenta sugerida y la forma de carga en Xubio. Nada pasa a "contabilizado" sin un id de Xubio o un responsable en Ralpharma.</p>
         {puede(usuario.rol, 'CONTABILIZAR') && (
           <Btn
             variant="secundario"
@@ -71,12 +65,14 @@ export function Contabilizacion({ tab }: { tab: TabContabilizacion }) {
         )}
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Kpi label="Para contabilizar" value={String(pendientes.length)} sub={moneyShort(pendientes.reduce((a, p) => a + p.importe, 0))} tone="dorado" />
-        <Kpi label="Sin cuenta definida" value={String(sinCuenta)} sub="requieren decisión" tone={sinCuenta ? 'rojo' : 'verde'} />
-        <Kpi label="Pendientes Ralpharma" value={String(ralpharma.length)} sub="en el sector Ralpharma" tone="crema" />
-        <Kpi label="Contabilizados" value={String(todosHechos.length)} sub={`${todosHechos.filter((p) => p.xubioId?.startsWith('OP')).length} con orden de pago`} tone="verde" />
-      </div>
+      <p className="text-sm text-seco tabular">
+        {listaActual.length} {listaActual.length === 1 ? 'pago' : 'pagos'} · {moneyShort(listaActual.reduce((a, p) => a + p.importe, 0))}
+        {tab === 'PENDIENTES' && sinCuenta > 0 && (
+          <span className="ml-3 text-amber-300">
+            {sinCuenta} sin cuenta definida
+          </span>
+        )}
+      </p>
 
       {tab === 'SIN_NUMERO' && (
         <p className="text-xs text-seco">
