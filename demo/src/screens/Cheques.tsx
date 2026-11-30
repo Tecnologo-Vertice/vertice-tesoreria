@@ -6,14 +6,35 @@ import { AvisoTesoreria, CampoMonto, ModalAnulacionManual, ModalMotivo, PUEDE_AN
 import { addDays, fecha, iso, money, parseIso } from '../lib/format'
 import { ESTADO_CHEQUE, parseMonto, sumarHabiles } from '../lib/tesoreria'
 
-type Vista = 'A_DEBITAR' | 'DEBITADOS' | 'ANULADOS' | 'TODOS'
+type Vista = 'A_DEBITAR' | 'COBRADOS' | 'ANULADOS' | 'TODOS'
+type TipoFecha = 'COBRO' | 'EMISION'
 const PUEDE = ['TESORERIA', 'ADMINISTRACION', 'ADMIN']
 const TIPOS: Record<TipoCheque, string> = { FISICO: 'Cheque', ECHEQ: 'E-cheq', PAGARE: 'Pagaré' }
+
+const esAbierto = (c: Cheque) => c.estado === 'EMITIDO' || c.estado === 'ENTREGADO'
+/** Fecha de cobro: si ya se debitó, el día del débito; si no, la fecha de cobro o depósito del cheque. */
+const fechaCobro = (c: Cheque) => (c.estado === 'DEBITADO' ? (c.debitadoEn ?? c.fechaPago) : c.fechaPago)
+
+/** Primer y último día de un mes (AAAA-MM) como texto AAAA-MM-DD. */
+function rangoMes(ym: string): [string, string] {
+  const [y, m] = ym.split('-').map(Number)
+  const ultimo = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  return [`${ym}-01`, `${ym}-${String(ultimo).padStart(2, '0')}`]
+}
+function mesAnterior(ym: string): string {
+  const [y, m] = ym.split('-').map(Number)
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`
+}
 
 export function Cheques() {
   const { tesoreria, empresa, usuario, proveedor } = useStore()
   const [vista, setVista] = useState<Vista>('A_DEBITAR')
   const [empresaId, setEmpresaId] = useState('TODAS')
+  const [cuentaFiltro, setCuentaFiltro] = useState('TODAS')
+  const [acreedorFiltro, setAcreedorFiltro] = useState('TODOS')
+  const [tipoFecha, setTipoFecha] = useState<TipoFecha>('COBRO')
+  const [desde, setDesde] = useState('')
+  const [hasta, setHasta] = useState('')
   const [emitir, setEmitir] = useState(false)
   const [debitar, setDebitar] = useState<Cheque | null>(null)
   const [anular, setAnular] = useState<Cheque | null>(null)
@@ -25,21 +46,26 @@ export function Cheques() {
   const lista = useMemo(() => {
     if (!tesoreria) return []
     const t = q.trim().toLowerCase()
+    const fechaDe = (c: Cheque) => (tipoFecha === 'COBRO' ? fechaCobro(c) : c.fechaEmision)
     return tesoreria.cheques
       .filter((c) => empresaId === 'TODAS' || c.empresaId === empresaId)
+      .filter((c) => cuentaFiltro === 'TODAS' || c.cuentaId === cuentaFiltro)
+      .filter((c) => acreedorFiltro === 'TODOS' || (c.acreedor ?? c.beneficiario) === acreedorFiltro)
+      .filter((c) => !desde || fechaDe(c) >= desde)
+      .filter((c) => !hasta || fechaDe(c) <= hasta)
       .filter((c) =>
-        vista === 'A_DEBITAR' ? c.estado === 'EMITIDO' || c.estado === 'ENTREGADO' : vista === 'DEBITADOS' ? c.estado === 'DEBITADO' : vista === 'ANULADOS' ? c.estado === 'ANULADO' || c.estado === 'RECHAZADO' : true,
+        vista === 'A_DEBITAR' ? esAbierto(c) : vista === 'COBRADOS' ? c.estado === 'DEBITADO' : vista === 'ANULADOS' ? c.estado === 'ANULADO' || c.estado === 'RECHAZADO' : true,
       )
-      .filter((c) => !t || [c.numero, c.beneficiario, c.acreedor, c.importe.toFixed(2)].join(' ').toLowerCase().includes(t))
-      .sort((a, b) => (vista === 'DEBITADOS' ? (b.debitadoEn ?? '').localeCompare(a.debitadoEn ?? '') : a.fechaPago.localeCompare(b.fechaPago)))
-  }, [tesoreria, empresaId, vista, q])
+      .filter((c) => !t || [c.numero, c.beneficiario, c.acreedor, c.importe.toFixed(2)].join(' ').toLowerCase().includes(t) || c.numero.toLowerCase().endsWith(t))
+      .sort((a, b) => (vista === 'COBRADOS' ? fechaCobro(b).localeCompare(fechaCobro(a)) : fechaCobro(a).localeCompare(fechaCobro(b))))
+  }, [tesoreria, empresaId, cuentaFiltro, acreedorFiltro, tipoFecha, desde, hasta, vista, q])
 
   if (!tesoreria || !tesoreria.disponible) return <AvisoTesoreria />
   const t = tesoreria
   const fer = new Set(t.feriados)
   const cuenta = (id: string) => t.cuentas.find((c) => c.id === id)
   const base = t.cheques.filter((c) => empresaId === 'TODAS' || c.empresaId === empresaId)
-  const abiertos = base.filter((c) => c.estado === 'EMITIDO' || c.estado === 'ENTREGADO')
+  const abiertos = base.filter(esAbierto)
   const en7 = sumarHabiles(t.hoy, 5, fer)
   const vencidos = abiertos.filter((c) => c.fechaPago < t.hoy)
   const proximos = abiertos.filter((c) => c.fechaPago >= t.hoy && c.fechaPago <= en7)
@@ -47,20 +73,36 @@ export function Cheques() {
   const debitadosMes = base.filter((c) => c.estado === 'DEBITADO' && (c.debitadoEn ?? '').startsWith(mes))
   const suma = (xs: Cheque[]) => xs.reduce((a, c) => a + c.importe, 0)
   const empresas = [...new Set(t.cuentas.map((c) => c.empresaId))]
-
-  // Agrupados por fecha de pago (o de débito en "Debitados").
-  const grupos = new Map<string, Cheque[]>()
-  for (const c of lista) {
-    const k = vista === 'DEBITADOS' ? (c.debitadoEn ?? c.fechaPago) : c.fechaPago
-    grupos.set(k, [...(grupos.get(k) ?? []), c])
+  const cuentasOpc = t.cuentas.filter((c) => empresaId === 'TODAS' || c.empresaId === empresaId)
+  const acreedores = [...new Set(t.cheques.map((c) => c.acreedor ?? c.beneficiario))].sort((a, b) => a.localeCompare(b, 'es'))
+  const hayFiltros = cuentaFiltro !== 'TODAS' || acreedorFiltro !== 'TODOS' || !!desde || !!hasta || tipoFecha !== 'COBRO' || !!q
+  const limpiar = () => {
+    setCuentaFiltro('TODAS')
+    setAcreedorFiltro('TODOS')
+    setTipoFecha('COBRO')
+    setDesde('')
+    setHasta('')
+    setQ('')
+  }
+  const rango = (d: string, h: string) => {
+    setDesde(d)
+    setHasta(h)
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 min-w-0 max-w-full">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <p className="text-sm text-seco">El Flujo proyecta cada cheque en su fecha de pago y lo pasa a real cuando se marca debitado.</p>
         <div className="flex gap-2">
-          <Desplegable compacto value={empresaId} onChange={setEmpresaId} opciones={[{ value: 'TODAS', label: 'Todas las empresas' }, ...empresas.map((e) => ({ value: e, label: empresa(e).nombre }))]} />
+          <Desplegable
+            compacto
+            value={empresaId}
+            onChange={(v) => {
+              setEmpresaId(v)
+              setCuentaFiltro('TODAS')
+            }}
+            opciones={[{ value: 'TODAS', label: 'Todas las empresas' }, ...empresas.map((e) => ({ value: e, label: empresa(e).nombre }))]}
+          />
           {puede && <Btn onClick={() => setEmitir(true)}>Emitir cheque</Btn>}
         </div>
       </div>
@@ -72,94 +114,174 @@ export function Cheques() {
         <Kpi label="Debitados este mes" value={money(suma(debitadosMes))} sub={`${debitadosMes.length} cheque(s)`} tone="verde" />
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="space-y-3">
         <Tabs
           value={vista}
           onChange={setVista}
           tabs={[
             { id: 'A_DEBITAR', label: 'A debitar', n: abiertos.length },
-            { id: 'DEBITADOS', label: 'Debitados', n: base.filter((c) => c.estado === 'DEBITADO').length },
+            { id: 'COBRADOS', label: 'Cobrados', n: base.filter((c) => c.estado === 'DEBITADO').length },
             { id: 'ANULADOS', label: 'Anulados', n: base.filter((c) => c.estado === 'ANULADO' || c.estado === 'RECHAZADO').length },
             { id: 'TODOS', label: 'Todos' },
           ]}
         />
-        <input className={`${inputCls} max-w-xs h-9`} placeholder="Buscar número, beneficiario o importe" value={q} onChange={(e) => setQ(e.target.value)} />
+
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="w-full sm:w-52 min-w-0">
+            <Desplegable
+              compacto
+              value={cuentaFiltro}
+              onChange={setCuentaFiltro}
+              opciones={[{ value: 'TODAS', label: 'Todos los bancos' }, ...cuentasOpc.map((c) => ({ value: c.id, label: c.nombre }))]}
+            />
+          </div>
+          <div className="w-full sm:w-52 min-w-0">
+            <Desplegable compacto buscar value={acreedorFiltro} onChange={setAcreedorFiltro} opciones={[{ value: 'TODOS', label: 'Todos los acreedores' }, ...acreedores.map((a) => ({ value: a, label: a }))]} />
+          </div>
+          <div className="w-full sm:w-32 min-w-0">
+            <Desplegable
+              compacto
+              value={tipoFecha}
+              onChange={(v) => setTipoFecha(v as TipoFecha)}
+              opciones={[
+                { value: 'COBRO', label: 'Fecha de cobro' },
+                { value: 'EMISION', label: 'Fecha de emisión' },
+              ]}
+            />
+          </div>
+          <input type="date" className={`${inputCls} h-9 w-[calc(50%-0.25rem)] sm:w-36`} value={desde} max={hasta || undefined} onChange={(e) => setDesde(e.target.value)} aria-label="Desde" title="Desde" />
+          <input type="date" className={`${inputCls} h-9 w-[calc(50%-0.25rem)] sm:w-36`} value={hasta} min={desde || undefined} onChange={(e) => setHasta(e.target.value)} aria-label="Hasta" title="Hasta" />
+          <input className={`${inputCls} h-9 w-full sm:w-56`} placeholder="Buscar N.º, acreedor o importe" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar" />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-seco">Atajos:</span>
+          <Btn variant="secundario" className="!h-7 !px-2.5 !text-[0.75rem]" onClick={() => rango('', t.hoy)}>
+            Hasta hoy
+          </Btn>
+          <Btn variant="secundario" className="!h-7 !px-2.5 !text-[0.75rem]" onClick={() => rango(...rangoMes(mes))}>
+            Este mes
+          </Btn>
+          <Btn variant="secundario" className="!h-7 !px-2.5 !text-[0.75rem]" onClick={() => rango(...rangoMes(mesAnterior(mes)))}>
+            Mes pasado
+          </Btn>
+          <Btn variant="fantasma" className="!h-7 !text-[0.75rem]" disabled={!hayFiltros} onClick={limpiar}>
+            Limpiar
+          </Btn>
+        </div>
+
+        <p className="text-sm">
+          <span className="font-semibold tabular">{lista.length}</span> <span className="text-seco">cheque(s) · total</span> <span className="font-semibold tabular">{money(suma(lista))}</span>
+        </p>
+        {vista === 'COBRADOS' && (
+          <p className="text-[0.6875rem] text-seco">Desde la planilla se cargaron los cheques cobrados a partir del inicio de la carga (2/11/2026). Los anteriores siguen en la planilla.</p>
+        )}
       </div>
 
       {lista.length === 0 && <Empty texto="No hay cheques para esta selección." />}
-      <div className="space-y-5">
-        {[...grupos.entries()].map(([dia, cs]) => {
-          const vencido = vista !== 'DEBITADOS' && dia < t.hoy && cs.some((c) => c.estado === 'EMITIDO' || c.estado === 'ENTREGADO')
-          return (
-            <div key={dia} className="space-y-2">
-              <div className="flex items-center justify-between px-1">
-                <p className={`text-[0.6875rem] uppercase tracking-[0.16em] font-bold ${vencido ? 'text-red-300' : dia === t.hoy ? 'text-acento' : 'text-seco'}`}>
-                  {vista === 'DEBITADOS' ? 'Debitado el' : 'Pago'} {fecha(dia)}
-                  {dia === t.hoy && ' · hoy'}
-                  {vencido && ' · vencido sin marcar'}
-                </p>
-                <p className="text-xs text-seco tabular">{money(suma(cs))}</p>
-              </div>
-              {cs.map((c) => {
+      {lista.length > 0 && (
+        <div className="overflow-auto max-h-[70vh] max-w-full rounded-xl border border-borde">
+          <table className="w-full text-sm">
+            <thead className="text-[0.625rem] uppercase tracking-[0.14em] text-seco">
+              <tr>
+                {['Cobro', 'N.º', 'Tipo', 'Empresa', 'Cuenta', 'Acreedor', 'Importe', 'Estado', 'Acciones'].map((h) => (
+                  <th key={h} className={`sticky top-0 z-10 bg-suave px-3 py-3 font-bold whitespace-nowrap ${h === 'Importe' ? 'text-right' : 'text-left'}`}>
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-borde/60">
+              {lista.map((c) => {
                 const est = ESTADO_CHEQUE[c.estado]
-                const abierto = c.estado === 'EMITIDO' || c.estado === 'ENTREGADO'
+                const abierto = esAbierto(c)
+                const vencido = abierto && c.fechaPago < t.hoy
+                const cobro = fechaCobro(c)
+                const prov = c.proveedorId && !c.acreedor ? proveedor(c.proveedorId) : undefined
+                const xubioPend = c.anulacionXubio === 'PENDIENTE' || c.anulacionXubio === 'ERROR'
                 return (
-                  <div key={c.id} data-cheque={c.numero} className={`flex items-center gap-4 px-4 py-3 rounded-xl border ${abierto && c.fechaPago < t.hoy ? 'border-red-800 bg-red-950/20' : 'border-borde bg-pino'}`}>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2 mb-0.5">
-                        <Badge tone="dorado">{empresa(c.empresaId).corto}</Badge>
-                        <Badge tone={est.tone}>{est.label}</Badge>
-                        <Badge>{TIPOS[c.tipo]}</Badge>
-                        {c.origen !== 'PAGO' && <Badge tone="azul">{c.origen === 'FINANCIERA' ? 'Financiera' : 'Manual'}</Badge>}
-                        {c.pagos.length > 1 && <Badge tone="azul">Lote de {c.pagos.length} pagos</Badge>}
-                        {(c.anulacionXubio === 'PENDIENTE' || c.anulacionXubio === 'ERROR') && (
-                          <Badge tone={c.anulacionXubio === 'ERROR' ? 'rojo' : 'naranja'} title="La emisión es una orden de pago: Xubio no la borra por API">
-                            Falta anular en Xubio
-                          </Badge>
-                        )}
+                  <tr key={c.id} data-cheque={c.numero} className={`align-top ${vencido ? 'bg-red-950/20' : ''}`}>
+                    <td className="px-3 py-2.5 whitespace-nowrap">
+                      <span className={`tabular ${vencido ? 'text-red-300 font-semibold' : cobro === t.hoy ? 'text-acento font-semibold' : ''} ${c.estado === 'DEBITADO' ? '' : 'italic'}`} title={c.estado === 'DEBITADO' ? 'Fecha en que se debitó' : 'Fecha de cobro prevista'}>
+                        {fecha(cobro)}
+                      </span>
+                      <div className="flex flex-wrap gap-1 mt-0.5">
+                        {cobro === t.hoy && <span className="text-[0.625rem] text-acento">hoy</span>}
+                        {vencido && <span className="text-[0.625rem] text-red-300">vencido sin marcar</span>}
+                        {c.estado === 'DEBITADO' && cobro > t.hoy && <Badge tone="naranja" title="Está debitado pero con fecha de cobro futura">Fecha futura</Badge>}
                       </div>
-                      <p className="font-semibold truncate">
+                    </td>
+                    <td className="px-3 py-2.5 whitespace-nowrap font-mono">{c.numero}</td>
+                    <td className="px-3 py-2.5 whitespace-nowrap">
+                      <Badge>{TIPOS[c.tipo]}</Badge>
+                    </td>
+                    <td className="px-3 py-2.5 whitespace-nowrap">
+                      <Badge tone="dorado">{empresa(c.empresaId).corto}</Badge>
+                    </td>
+                    <td className="px-3 py-2.5 text-seco min-w-[8rem]">{cuenta(c.cuentaId)?.nombre}</td>
+                    <td className="px-3 py-2.5 min-w-[12rem] max-w-[22rem]">
+                      <p className="font-semibold">
                         {c.acreedor ?? c.beneficiario}
                         {c.acreedor && c.acreedor !== c.beneficiario && <span className="text-seco font-normal"> · {c.beneficiario}</span>}
                       </p>
-                      <p className="text-xs text-seco">
-                        N.º <span className="font-mono">{c.numero}</span> · {cuenta(c.cuentaId)?.nombre} · emitido {fecha(c.fechaEmision)}
+                      <p className="text-[0.6875rem] text-seco">
+                        emitido {fecha(c.fechaEmision)}
                         {c.debitadoEn && ` · debitado ${fecha(c.debitadoEn)}${c.marcadoPor ? ` por ${c.marcadoPor}` : ''}`}
-                        {c.proveedorId && !c.acreedor && proveedor(c.proveedorId) && c.beneficiario !== proveedor(c.proveedorId)?.nombre ? ` · ${proveedor(c.proveedorId)?.nombre}` : ''}
+                        {prov && c.beneficiario !== prov.nombre ? ` · ${prov.nombre}` : ''}
                       </p>
-                      {c.motivoAnulacion && <p className="text-[0.6875rem] text-seco">Anulado por {c.anuladoPor}: {c.motivoAnulacion}</p>}
+                      <div className="flex flex-wrap gap-1 empty:hidden">
+                        {c.origen !== 'PAGO' && <Badge tone="azul">{c.origen === 'FINANCIERA' ? 'Financiera' : 'Manual'}</Badge>}
+                        {c.pagos.length > 1 && <Badge tone="azul">Lote de {c.pagos.length} pagos</Badge>}
+                      </div>
+                      {c.motivoAnulacion && (
+                        <p className="text-[0.6875rem] text-seco">
+                          Anulado por {c.anuladoPor}: {c.motivoAnulacion}
+                        </p>
+                      )}
                       {c.anulacionManualPor && (
                         <p className="text-[0.6875rem] text-seco">
                           Anulado a mano en Xubio por {c.anulacionManualPor}: {c.anulacionManualNota}
                         </p>
                       )}
                       {c.observaciones && !c.motivoAnulacion && <p className="text-[0.6875rem] text-seco">{c.observaciones}</p>}
-                    </div>
-                    <div className="text-right">
-                      <p className="font-serif text-xl tabular">{money(c.importe)}</p>
-                      {puede && abierto && (
-                        <div className="flex gap-3 justify-end text-[0.75rem] mt-1">
-                          <button className="text-acento underline" onClick={() => setDebitar(c)}>
-                            Marcar debitado
+                    </td>
+                    <td className="px-3 py-2.5 text-right whitespace-nowrap font-serif text-base tabular">{money(c.importe)}</td>
+                    <td className="px-3 py-2.5">
+                      <div className="flex flex-col items-start gap-1">
+                        <Badge tone={est.tone}>{est.label}</Badge>
+                        {xubioPend && (
+                          <Badge tone={c.anulacionXubio === 'ERROR' ? 'rojo' : 'naranja'} title="La emisión es una orden de pago: Xubio no la borra por API">
+                            Falta anular en Xubio
+                          </Badge>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-3 py-2.5 whitespace-nowrap text-[0.75rem]">
+                      <div className="flex flex-col items-start gap-1">
+                        {puede && abierto && (
+                          <>
+                            <button className="text-acento underline" onClick={() => setDebitar(c)}>
+                              Marcar debitado
+                            </button>
+                            <button className="text-red-300 underline" onClick={() => setAnular(c)}>
+                              Anular
+                            </button>
+                          </>
+                        )}
+                        {puedeXubio && xubioPend && (
+                          <button className="text-acento underline" onClick={() => setAMano(c)}>
+                            Ya la anulé en Xubio
                           </button>
-                          <button className="text-red-300 underline" onClick={() => setAnular(c)}>
-                            Anular
-                          </button>
-                        </div>
-                      )}
-                      {puedeXubio && (c.anulacionXubio === 'PENDIENTE' || c.anulacionXubio === 'ERROR') && (
-                        <button className="text-acento underline text-[0.75rem] mt-1" onClick={() => setAMano(c)}>
-                          Ya la anulé en Xubio
-                        </button>
-                      )}
-                    </div>
-                  </div>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
                 )
               })}
-            </div>
-          )
-        })}
-      </div>
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {emitir && <ModalEmitir onClose={() => setEmitir(false)} />}
       {debitar && <ModalDebitado cheque={debitar} onClose={() => setDebitar(null)} />}

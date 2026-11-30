@@ -63,7 +63,6 @@ export function Flujo() {
   const [verFotos, setVerFotos] = useState(false)
   const [configFila, setConfigFila] = useState<FilaFlujo | null>(null)
   const [formaPago, setFormaPago] = useState<Factura | null>(null)
-  const [arrastrando, setArrastrando] = useState<string | null>(null)
 
   const fer = useMemo(() => new Set(tesoreria?.feriados ?? []), [tesoreria])
   const todasUnidades = tesoreria?.unidades ?? []
@@ -150,6 +149,42 @@ export function Flujo() {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
   }, [])
 
+  // Qué días abren semana (el primer hábil de cada semana: lunes, o el primer hábil después de un feriado).
+  const inicioSemana = useMemo(() => {
+    const lunes = (d: string) => {
+      const x = new Date(`${d}T00:00:00Z`)
+      x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7))
+      return x.toISOString().slice(0, 10)
+    }
+    const s = new Set<string>()
+    dias.forEach((d, i) => {
+      const previo = i > 0 ? dias[i - 1] : sumarHabiles(d, -1, fer)
+      if (lunes(previo) !== lunes(d)) s.add(d)
+    })
+    return s
+  }, [dias, fer])
+
+  // Líneas proyectadas movibles por celda (fila|día): lo que se puede agarrar desde la grilla.
+  const movibles = useMemo(() => {
+    const m = new Map<string, LineaFlujo[]>()
+    for (const l of tesoreria?.lineas ?? []) {
+      if (l.unidadId !== unidadId || !l.editable) continue
+      const k = `${l.filaId}|${l.fecha}`
+      const a = m.get(k)
+      if (a) a.push(l)
+      else m.set(k, [l])
+    }
+    return m
+  }, [tesoreria, unidadId])
+
+  // Celda de destino resaltada mientras se arrastra: se marca directo en el DOM, sin re-renderizar la tabla en cada dragover.
+  const origenRef = useRef<{ filaId: string; dia: string } | null>(null)
+  const resaltadaRef = useRef<HTMLElement | null>(null)
+  function limpiarDestino() {
+    resaltadaRef.current?.classList.remove('celda-destino')
+    resaltadaRef.current = null
+  }
+
   if (!tesoreria || !tesoreria.disponible || !grilla) return <AvisoTesoreria />
   const t = tesoreria
   const hoy = t.hoy
@@ -184,8 +219,23 @@ export function Flujo() {
   function soltar(e: DragEvent, filaId: string, dia: string) {
     e.preventDefault()
     const k = e.dataTransfer.getData('text/plain')
-    setArrastrando(null)
-    const l = t.lineas.find((x) => claveLinea(x) === k && x.unidadId === unidadId)
+    limpiarDestino()
+    origenRef.current = null
+    let l: LineaFlujo | undefined
+    if (k.startsWith('CELDA|')) {
+      // Arrastre de una celda entera desde la grilla.
+      const [, of, od] = k.split('|')
+      const lista = movibles.get(`${of}|${od}`) ?? []
+      if (of !== filaId) return toast('Solo se mueve de día: soltala en la misma fila', 'error')
+      if (dia === od) return
+      if (dia < hoy) return toast('No se proyecta en el pasado', 'error')
+      if (lista.length > 1) {
+        // Varias líneas: se abre el detalle para elegir cuál mover (cada una pide su motivo).
+        setCelda({ filaId: of, dia: od })
+        return toast('Hay varias líneas en esa celda: elegí cuál mover desde el detalle', 'error')
+      }
+      l = lista[0]
+    } else l = t.lineas.find((x) => claveLinea(x) === k && x.unidadId === unidadId)
     if (!l) return
     if (!l.editable) return toast('Lo real no se mueve: sale del banco, de un pago o de un cobro ya hechos', 'error')
     if (l.filaId !== filaId) return toast('Solo se mueve de día: soltala en la misma fila', 'error')
@@ -194,13 +244,14 @@ export function Flujo() {
     setAccion({ tipo: 'mover', linea: l, fecha: dia })
   }
 
-  const celdaCls = (d: string) => `${d === hoy ? 'bg-dorado/[0.07]' : d < hoy ? 'bg-suave/30' : ''}`
+  // Hoy resaltado, pasado apenas más oscuro y borde marcado al abrir cada semana (clases en index.css).
+  const celdaCls = (d: string) => `${d === hoy ? 'col-hoy' : d < hoy ? 'col-pasada' : ''} ${inicioSemana.has(d) ? 'sem-ini' : ''}`
 
   const filaValores = (fg: FilaGrilla, nivel: 'cuenta' | 'interna') => {
     if (ocultarVacias && fg.vacia && nivel === 'cuenta') return null
     return (
       <tr key={fg.fila.id} className="group">
-        <th scope="row" className={`sticky left-0 z-10 bg-pino text-left font-normal px-3 py-1.5 whitespace-nowrap ${nivel === 'interna' ? 'text-seco italic' : 'pl-7'}`}>
+        <th scope="row" className={`sticky left-0 z-10 bg-pino text-left font-normal px-3 py-1.5 whitespace-nowrap border-b border-borde/40 ${nivel === 'interna' ? 'text-seco italic' : 'pl-7'}`}>
           {fg.fila.etiqueta}
           {fg.fila.manual && <span className="ml-1 text-[0.625rem] text-sky-300" title="Fila manual: el importe se carga a mano de un día">(manual)</span>}
           {fg.fila.personaFisica && <span className="ml-1 text-[0.625rem] text-seco" title="Acá caen las personas físicas pagadas desde esta unidad">(personas físicas)</span>}
@@ -215,43 +266,75 @@ export function Flujo() {
           const v = fg.valores[d]
           const proy = fg.proyectado[d]
           const sel = celda?.filaId === fg.fila.id && celda.dia === d
+          const mov = puede && nivel === 'cuenta' && proy ? movibles.get(`${fg.fila.id}|${d}`) : undefined
           return (
             <td
               key={d}
               data-fila={fg.fila.etiqueta}
               data-dia={d}
+              data-movible={mov ? mov.length : undefined}
               // Una celda vacía de hoy en adelante también se abre (para cargar un importe a mano, el "+" de la grilla).
               onClick={() => (v !== undefined || (puede && d >= hoy && nivel === 'cuenta') ? setCelda({ filaId: fg.fila.id, dia: d }) : setCelda(null))}
+              draggable={!!mov}
+              onDragStart={mov ? (e) => {
+                e.dataTransfer.setData('text/plain', `CELDA|${fg.fila.id}|${d}`)
+                e.dataTransfer.effectAllowed = 'move'
+                origenRef.current = { filaId: fg.fila.id, dia: d }
+              } : undefined}
+              onDragEnd={() => {
+                limpiarDestino()
+                origenRef.current = null
+              }}
               onDragOver={(e) => {
-                if (arrastrando) e.preventDefault()
+                const o = origenRef.current
+                if (!o) return
+                const encaja = nivel === 'cuenta' && o.filaId === fg.fila.id && d >= hoy && d !== o.dia
+                if (!encaja) {
+                  e.dataTransfer.dropEffect = 'none'
+                  if (resaltadaRef.current && resaltadaRef.current !== e.currentTarget) limpiarDestino()
+                  return
+                }
+                e.preventDefault()
+                e.dataTransfer.dropEffect = 'move'
+                if (resaltadaRef.current !== e.currentTarget) {
+                  limpiarDestino()
+                  e.currentTarget.classList.add('celda-destino')
+                  resaltadaRef.current = e.currentTarget
+                }
+              }}
+              onDragLeave={(e) => {
+                if (resaltadaRef.current === e.currentTarget && !e.currentTarget.contains(e.relatedTarget as Node | null)) limpiarDestino()
               }}
               onDrop={(e) => soltar(e, fg.fila.id, d)}
-              className={`px-2 py-1.5 text-right tabular whitespace-nowrap border-l border-borde/40 ${celdaCls(d)} ${v !== undefined ? 'cursor-pointer hover:bg-dorado/10' : ''} ${sel ? 'ring-2 ring-inset ring-dorado' : ''} ${arrastrando ? 'outline-dashed outline-1 outline-borde/60' : ''}`}
+              className={`px-2 py-1.5 text-right tabular whitespace-nowrap border-l border-b border-borde/40 ${celdaCls(d)} ${v !== undefined ? 'cursor-pointer hover:bg-dorado/10' : ''} ${mov ? 'cursor-grab' : ''} ${sel ? 'ring-2 ring-inset ring-dorado' : ''}`}
             >
               {v !== undefined && (
-                <span className={`${proy ? 'italic text-acento' : v < 0 ? 'text-red-300' : 'text-emerald-300'}`} title={proy ? 'Tiene proyectado' : 'Real'}>
+                <span
+                  className={`${proy ? 'italic text-acento' : v < 0 ? 'text-red-300' : 'text-emerald-300'} ${mov ? 'rounded-md border border-dorado/50 bg-dorado/10 px-1.5 py-0.5' : ''}`}
+                  title={mov ? (mov.length > 1 ? 'Proyectado: tocá para elegir cuál mover' : 'Proyectado: arrastralo a otro día') : proy ? 'Tiene proyectado' : 'Real'}
+                >
                   {num(v)}
                 </span>
               )}
             </td>
           )
         })}
-        <td className={`px-3 py-1.5 text-right tabular whitespace-nowrap border-l border-borde font-semibold ${fg.total < 0 ? 'text-red-300' : fg.total > 0 ? 'text-emerald-300' : 'text-seco'}`}>{fg.total ? num(fg.total) : ''}</td>
+        <td className={`px-3 py-1.5 text-right tabular whitespace-nowrap border-l border-b border-b-borde/40 border-borde font-semibold ${fg.total < 0 ? 'text-red-300' : fg.total > 0 ? 'text-emerald-300' : 'text-seco'}`}>{fg.total ? num(fg.total) : ''}</td>
       </tr>
     )
   }
 
   const filaTotal = (titulo: ReactNode, valores: (d: string) => ReactNode, cls = '', total?: ReactNode) => (
     <tr className={cls}>
-      <th scope="row" className={`sticky left-0 z-10 bg-pino text-left px-3 py-2 whitespace-nowrap ${cls.replace(/\bbg-\S+/g, '')}`}>
+      <th scope="row" className={`sticky left-0 z-10 bg-pino text-left px-3 py-2 whitespace-nowrap border-b border-borde/40 ${cls.replace(/\bbg-\S+/g, '')}`}>
         {titulo}
       </th>
       {dias.map((d) => (
-        <td key={d} className={`px-2 py-2 text-right tabular whitespace-nowrap border-l border-borde/40 ${celdaCls(d)}`}>
+        <td key={d} className={`px-2 py-2 text-right tabular whitespace-nowrap border-l border-b border-borde/40 ${celdaCls(d)}`}>
           {valores(d)}
         </td>
       ))}
-      <td className="px-3 py-2 text-right tabular whitespace-nowrap border-l border-borde">{total}</td>
+      <td className="px-3 py-2 text-right tabular whitespace-nowrap border-l border-b border-b-borde/40 border-borde">{total}</td>
     </tr>
   )
 
@@ -346,9 +429,10 @@ export function Flujo() {
                 {dias.map((d) => (
                   <th
                     key={d}
-                    className={`px-2 py-2.5 text-right whitespace-nowrap min-w-[112px] border-l border-borde/40 ${d === hoy ? 'text-acento' : ''}`}
+                    className={`px-2 py-2.5 text-right whitespace-nowrap min-w-[112px] border-l border-borde/40 ${celdaCls(d)} ${d === hoy ? 'text-acento' : ''}`}
                     data-dia={d}
                   >
+                    {inicioSemana.has(d) && <span className="block text-[0.5625rem] tracking-normal normal-case font-bold text-acento" data-semana={d}>Sem {d.slice(8, 10)}/{d.slice(5, 7)}</span>}
                     {diaCorto(d)}
                     <span className="block text-[0.5625rem] tracking-normal normal-case font-normal">{d < hoy ? 'real' : d === hoy ? 'hoy' : 'proyectado'}</span>
                   </th>
@@ -377,7 +461,7 @@ export function Flujo() {
                       </button>
                     </th>
                     {dias.map((d) => (
-                      <td key={d} className={`px-2 py-1.5 text-right tabular font-bold border-l border-borde/40 ${b.subtotal[d] < 0 ? 'text-red-300' : b.subtotal[d] > 0 ? 'text-emerald-300' : 'text-seco/50'}`}>
+                      <td key={d} className={`px-2 py-1.5 text-right tabular font-bold border-l border-b border-borde/40 ${celdaCls(d)} ${b.subtotal[d] < 0 ? 'text-red-300' : b.subtotal[d] > 0 ? 'text-emerald-300' : 'text-seco/50'}`}>
                         {b.subtotal[d] ? num(b.subtotal[d]) : '–'}
                       </td>
                     ))}
@@ -451,31 +535,32 @@ export function Flujo() {
             <span className="text-emerald-300">1.234,56</span> / <span className="text-red-300">-1.234,56</span> real
           </span>
           <span>
-            <span className="italic text-acento">1.234,56</span> con proyectado (tocá la celda para moverlo)
+            <span className="italic text-acento">1.234,56</span> con proyectado: tocá la celda para ver el detalle
           </span>
+          {puede ? (
+            <span>
+              <span className="inline-block px-1.5 rounded-md border border-dorado/60 bg-dorado/10 text-acento">1.234,56</span> se puede arrastrar a otro día de la misma fila
+            </span>
+          ) : (
+            <span>Tu rol solo consulta el Flujo: no mueve proyectados.</span>
+          )}
           <span>Caja inicial en gris: no están todos los extractos del día anterior, se arrastra la caja proyectada.</span>
         </div>
       </Card>
 
+      {/* Detalle de la celda: una ventana, como el Flujo en bloques del Apps Script. Se mueve con "Mover de día";
+          el arrastre se hace en la grilla (con la ventana abierta la grilla queda tapada). */}
       {celda && filaCelda && (
-        <Card className={`fade-up ${enPantalla ? 'shrink-0 max-h-[45%] overflow-y-auto' : ''}`}>
-          <div className="flex items-center justify-between mb-3">
-            <div>
-              <h3 className="font-serif text-xl">
-                {filaCelda.etiqueta} · {diaCorto(celda.dia)}
-              </h3>
-              <p className="text-xs text-seco">Arrastrá una línea proyectada a otro día de la misma fila, o usá "Mover". Lo real no se edita.</p>
-            </div>
-            <div className="flex items-center gap-3">
-              {puede && celda.dia >= hoy && (
-                <Btn variant="secundario" className="h-9" onClick={() => setCargaManual(true)}>
-                  + Cargar importe
-                </Btn>
-              )}
-              <button onClick={() => setCelda(null)} className="text-seco hover:text-acento text-xl leading-none" aria-label="Cerrar">
-                ×
-              </button>
-            </div>
+        <Modal titulo={`${filaCelda.etiqueta} · ${diaCorto(celda.dia)}`} onClose={() => setCelda(null)} ancho="max-w-4xl">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <p className="text-xs text-seco">
+              {puede ? 'Para mover un proyectado usá "Mover de día", o cerrá esta ventana y arrastrá el importe en la grilla. ' : ''}Lo real no se edita.
+            </p>
+            {puede && celda.dia >= hoy && (
+              <Btn variant="secundario" className="h-9 shrink-0" onClick={() => setCargaManual(true)}>
+                + Cargar importe
+              </Btn>
+            )}
           </div>
           {detalleCelda && detalleCelda.items.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 mb-3 text-sm" data-testid="resumen-bloque">
@@ -497,16 +582,9 @@ export function Flujo() {
               return (
                 <div
                   key={claveLinea(l)}
-                  draggable
                   data-linea={l.concepto}
                   data-naturaleza={l.naturaleza}
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData('text/plain', claveLinea(l))
-                    e.dataTransfer.effectAllowed = 'move'
-                    setArrastrando(claveLinea(l))
-                  }}
-                  onDragEnd={() => setArrastrando(null)}
-                  className={`flex items-center gap-4 px-4 py-3 rounded-xl border ${real ? 'border-borde bg-suave/40 cursor-not-allowed' : 'border-dorado/50 bg-dorado/5 cursor-grab'}`}
+                  className={`flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 px-4 py-3 rounded-xl border ${real ? 'border-borde bg-suave/40' : 'border-dorado/50 bg-dorado/5'}`}
                 >
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2 mb-0.5">
@@ -520,6 +598,11 @@ export function Flujo() {
                     </div>
                     <p className="font-semibold truncate">{l.contraparte}</p>
                     <p className="text-xs text-seco truncate">{l.concepto}</p>
+                    <p className="text-xs text-seco" data-testid="linea-vence">
+                      {f && <>Comprobante {f.tipo} {String(f.puntoVenta).padStart(4, '0')}-{String(f.numero).padStart(8, '0')} · </>}
+                      Vence {fecha(f?.vencimiento ?? l.fechaCalculada)}
+                      {l.fecha !== (f?.vencimiento ?? l.fechaCalculada) && <> · va el {fecha(l.fecha)}</>}
+                    </p>
                     {it.detalle.length > 0 && (
                       <ul className="mt-1 space-y-0.5 text-[0.6875rem] text-seco" data-testid="detalle-linea">
                         {it.detalle.map((x) => (
@@ -567,7 +650,7 @@ export function Flujo() {
               )
             })}
           </div>
-        </Card>
+        </Modal>
       )}
 
       {accion && (

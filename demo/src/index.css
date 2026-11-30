@@ -72,6 +72,28 @@ body {
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
+/* Flujo: hoy resaltado, pasado apenas más oscuro, borde marcado al abrir semana y destino de arrastre */
+.col-hoy {
+  background-color: color-mix(in srgb, var(--c-oro) 12%, transparent);
+  border-left-color: color-mix(in srgb, var(--c-oro) 70%, transparent) !important;
+  border-right: 1px solid color-mix(in srgb, var(--c-oro) 70%, transparent);
+}
+.col-pasada {
+  background-image: linear-gradient(rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.18));
+}
+:root[data-theme='light'] .col-pasada {
+  background-image: linear-gradient(rgba(22, 41, 30, 0.07), rgba(22, 41, 30, 0.07));
+}
+.sem-ini {
+  border-left-width: 2px;
+  border-left-color: color-mix(in srgb, var(--c-tinta) 35%, transparent) !important;
+}
+.celda-destino {
+  outline: 2px dashed var(--c-oro);
+  outline-offset: -2px;
+  background-color: color-mix(in srgb, var(--c-oro) 22%, transparent);
+}
+
 /* Importes siempre alineados */
 .font-serif,
 .tabular {
