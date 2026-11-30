@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from 'react'
-import { StoreProvider } from './store'
-import { Layout, type Pantalla } from './components/Layout'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { StoreProvider, useStore } from './store'
+import { Layout } from './components/Layout'
 import { Vencimientos } from './screens/Vencimientos'
 import { Aprobacion } from './screens/Aprobacion'
-import { Pagos } from './screens/Pagos'
-import { Contabilizacion } from './screens/Contabilizacion'
+import { Pagos, type TabPagos } from './screens/Pagos'
+import { Contabilizacion, type TabContabilizacion } from './screens/Contabilizacion'
+import { TodosPagos } from './screens/TodosPagos'
 import { Flujo } from './screens/Flujo'
-import { Bancos } from './screens/Bancos'
+import { Bancos, type TabBancos } from './screens/Bancos'
+import { armarHash, leerRuta, pestanaPorDefecto, pestanasVisibles, type Ruta, type Seccion } from './lib/navegacion'
 import { Cheques } from './screens/Cheques'
 import { Robot } from './screens/Robot'
 import { Auditoria } from './screens/Auditoria'
@@ -19,23 +21,63 @@ import type { Fuente } from './data/fuente'
 import type { Usuario } from './types'
 import { Btn } from './components/ui'
 
-const PANTALLAS: Pantalla[] = ['vencimientos', 'aprobacion', 'pagos', 'cheques', 'robot', 'bancos', 'contabilizacion', 'ralpharma', 'flujo', 'auditoria']
+// Pestaña de la barra de sección -> pestaña que recibe cada pantalla.
+const TAB_PAGOS: Record<string, TabPagos> = {
+  'para-pagar': 'PARA_PAGAR',
+  pagadas: 'PAGADAS',
+  'notas-credito': 'NOTAS_CREDITO',
+  'sin-factura': 'SIN_FACTURA',
+  'falta-comprobante': 'FALTA_COMPROBANTE',
+}
+const TAB_CONTAB: Record<string, TabContabilizacion> = { 'para-contabilizar': 'PENDIENTES', 'numero-op': 'SIN_NUMERO', contabilizados: 'HECHOS' }
+const TAB_BANCOS: Record<string, TabBancos> = { movimientos: 'MOVIMIENTOS', conciliacion: 'CONCILIACION', xubio: 'XUBIO' }
 
-function leerHash(): Pantalla {
-  const h = location.hash.replace('#', '') as Pantalla
-  return PANTALLAS.includes(h) ? h : 'vencimientos'
+/** Una sola pantalla por ruta. Las pestañas de una misma pantalla devuelven el mismo componente en el mismo lugar: no se vuelve a montar al cambiar de pestaña. */
+function Pantalla({ ruta }: { ruta: Ruta }) {
+  const { seccion, pestana } = ruta
+  if (seccion === 'facturas') {
+    if (pestana === 'pendientes') return <Aprobacion />
+    if (pestana === 'vencimientos') return <Vencimientos />
+    return <Pagos tab={TAB_PAGOS[pestana] ?? 'PARA_PAGAR'} />
+  }
+  if (seccion === 'pagos') {
+    if (pestana === 'ralpharma') return <Ralpharma />
+    if (pestana === 'todos') return <TodosPagos />
+    return <Contabilizacion tab={TAB_CONTAB[pestana] ?? 'PENDIENTES'} />
+  }
+  if (seccion === 'cheques') return pestana === 'robot' ? <Robot /> : <Cheques />
+  if (seccion === 'bancos') return <Bancos tab={TAB_BANCOS[pestana] ?? 'MOVIMIENTOS'} />
+  if (seccion === 'flujo') return <Flujo />
+  return <Auditoria />
 }
 
+const mismaRuta = (a: Ruta, b: Ruta) => a.seccion === b.seccion && a.pestana === b.pestana
+
 export default function App() {
-  const [pantalla, setPantalla] = useState<Pantalla>(leerHash)
+  const [ruta, setRuta] = useState<Ruta>(() => leerRuta(location.hash))
+  // Última pestaña que se miró en cada sección: al volver a la sección se vuelve a esa.
+  const ultimas = useRef<Partial<Record<Seccion, string>>>({})
+
   useEffect(() => {
-    const onHash = () => setPantalla(leerHash())
+    ultimas.current[ruta.seccion] = ruta.pestana
+    // Un hash viejo (#aprobacion) o incompleto (#facturas) se deja escrito como #seccion/pestana.
+    const canonico = '#' + armarHash(ruta)
+    if (location.hash !== canonico) history.replaceState(null, '', canonico)
+  }, [ruta])
+
+  useEffect(() => {
+    const onHash = () => setRuta((prev) => {
+      const nueva = leerRuta(location.hash)
+      return mismaRuta(prev, nueva) ? prev : nueva
+    })
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
-  const nav = (p: Pantalla) => {
-    location.hash = p
-    setPantalla(p)
+
+  const nav = (seccion: Seccion, pestana?: string) => {
+    const nueva: Ruta = { seccion, pestana: pestana ?? ultimas.current[seccion] ?? pestanaPorDefecto(seccion) }
+    setRuta(nueva)
+    location.hash = armarHash(nueva)
   }
 
   const fuente = useMemo<Fuente>(() => (supabase ? new FuenteSupabase(supabase) : new FuenteDemo()), [])
@@ -44,21 +86,22 @@ export default function App() {
     <Sesion fuente={fuente}>
       {(usuario) => (
         <StoreProvider fuente={fuente} usuarioInicial={usuario}>
-          <Layout pantalla={pantalla} onNav={nav}>
-            {pantalla === 'vencimientos' && <Vencimientos />}
-            {pantalla === 'aprobacion' && <Aprobacion />}
-            {pantalla === 'pagos' && <Pagos />}
-            {pantalla === 'cheques' && <Cheques />}
-            {pantalla === 'robot' && <Robot />}
-            {pantalla === 'bancos' && <Bancos />}
-            {pantalla === 'contabilizacion' && <Contabilizacion />}
-            {pantalla === 'ralpharma' && <Ralpharma />}
-            {pantalla === 'flujo' && <Flujo />}
-            {pantalla === 'auditoria' && <Auditoria />}
-          </Layout>
+          <Marco ruta={ruta} onNav={nav} />
         </StoreProvider>
       )}
     </Sesion>
+  )
+}
+
+/** Dentro del store: si el rol no ve la pestaña pedida (el robot, por ejemplo), cae en la primera que sí ve. */
+function Marco({ ruta, onNav }: { ruta: Ruta; onNav: (s: Seccion, p?: string) => void }) {
+  const { usuario } = useStore()
+  const visibles = pestanasVisibles(ruta.seccion, usuario.rol)
+  const efectiva: Ruta = visibles.length === 0 || visibles.some((p) => p.id === ruta.pestana) ? ruta : { seccion: ruta.seccion, pestana: visibles[0].id }
+  return (
+    <Layout ruta={efectiva} onNav={onNav}>
+      <Pantalla ruta={efectiva} />
+    </Layout>
   )
 }
 

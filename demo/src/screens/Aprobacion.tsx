@@ -84,6 +84,7 @@ export function Aprobacion() {
         )}
       </div>
       <Tabs
+        compacto
         value={tab}
         onChange={setTab}
         tabs={[

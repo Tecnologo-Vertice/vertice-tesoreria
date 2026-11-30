@@ -23,7 +23,7 @@ export function Kpi({ label, value, sub, tone = 'crema' }: { label: string; valu
   )
 }
 
-type Tone = 'neutro' | 'dorado' | 'rojo' | 'verde' | 'azul' | 'naranja'
+export type Tone = 'neutro' | 'dorado' | 'rojo' | 'verde' | 'azul' | 'naranja'
 const TONES: Record<Tone, string> = {
   neutro: 'border-borde text-seco',
   dorado: 'border-dorado/60 text-acento bg-dorado/10',
@@ -457,22 +457,41 @@ export function Empty({ texto }: { texto: string }) {
   return <div className="text-center py-14 text-seco border border-dashed border-borde rounded-2xl">{texto}</div>
 }
 
-/** Pestañas como control segmentado. */
-export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: string; n?: number; tone?: Tone }[]; value: T; onChange: (t: T) => void }) {
+/**
+ * Pestañas como control segmentado, para las de adentro de una pantalla (la navegación de la sección está en Layout).
+ * `compacto`: fila secundaria más chica.
+ */
+export function Tabs<T extends string>({
+  tabs,
+  value,
+  onChange,
+  compacto,
+}: {
+  tabs: { id: T; label: string; n?: number; tone?: Tone }[]
+  value: T
+  onChange: (t: T) => void
+  compacto?: boolean
+}) {
   return (
-    <div className="inline-flex flex-wrap gap-1 p-1 rounded-2xl bg-suave border border-borde">
+    <div className="inline-flex flex-wrap max-w-full gap-1 p-1 rounded-2xl bg-suave border border-borde">
       {tabs.map((t) => {
         const activo = t.id === value
+        const nTono = activo
+          ? 'bg-dorado text-sobre-oro'
+          : t.tone === 'naranja'
+            ? 'bg-amber-600/25 text-amber-300'
+            : t.tone === 'rojo'
+              ? 'bg-red-900/50 text-red-300'
+              : 'bg-borde/60 text-crema'
         return (
           <button
             key={t.id}
             onClick={() => onChange(t.id)}
-            className={`h-9 px-4 rounded-xl text-[0.8125rem] font-bold transition-colors ${activo ? 'bg-pino text-crema border border-borde' : 'text-seco hover:text-crema border border-transparent'}`}
+            aria-pressed={activo}
+            className={`${compacto ? 'h-8 px-3 rounded-lg text-[0.75rem]' : 'h-9 px-4 rounded-xl text-[0.8125rem]'} font-bold transition-colors ${activo ? 'bg-pino text-crema border border-borde' : 'text-seco hover:text-crema border border-transparent'}`}
           >
             {t.label}
-            {t.n !== undefined && (
-              <span className={`ml-2 inline-block min-w-5 px-1.5 rounded-md text-[0.6875rem] tabular ${activo ? 'bg-dorado text-sobre-oro' : 'bg-borde/60 text-crema'}`}>{t.n}</span>
-            )}
+            {t.n !== undefined && <span className={`ml-2 inline-block min-w-5 px-1.5 rounded-md text-[0.6875rem] tabular ${nTono}`}>{t.n}</span>}
           </button>
         )
       })}

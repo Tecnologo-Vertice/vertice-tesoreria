@@ -15,5 +15,23 @@ export function esperaFactura(p: Pago): boolean {
   )
 }
 
+/** Un pago ya contabilizado (en Xubio o en Ralpharma). */
+export const estaContabilizado = (p: Pago): boolean => p.estado === 'CONTABILIZADO' || p.estado === 'CONCILIADO'
+
+/**
+ * "N° OP / Asiento" (PAGOS_SIN_NUMERO del Apps Script): orden de pago contabilizada en Xubio, de una empresa con ERP Xubio,
+ * a la que todavía le falta el número que le dio Xubio. Mismo criterio que numero_op_pendientes (migración 0037), sin su
+ * límite de 90 días. Los pagos de la hoja quedan afuera: su NUMERO_OP_ASIENTO lo gobierna la hoja y no se copia acá, así
+ * que con numeroOp vacío no se sabe si les falta. Lo cargado en Ralpharma, a mano o como factura no lleva N° de OP.
+ */
+export const faltaNumeroOp = (p: Pago, erpDeLaEmpresa: string): boolean =>
+  estaContabilizado(p) &&
+  erpDeLaEmpresa === 'XUBIO' &&
+  p.gestion !== 'HOJA' &&
+  p.formaCargaXubio === 'ORDEN_PAGO' &&
+  p.importe > 0 &&
+  !/^(FC-|RALPHARMA|CARGADO_A_MANO)/.test(p.xubioId ?? '') &&
+  !(p.numeroOp ?? '').trim()
+
 /** Un pago "ya pagado" que Administración registró al aprobar y al que todavía le falta el comprobante. */
 export const faltaComprobante = (p: Pago): boolean => p.estado !== 'ANULADO' && p.faltaComprobante === true && !p.comprobante && !p.comprobanteUrl

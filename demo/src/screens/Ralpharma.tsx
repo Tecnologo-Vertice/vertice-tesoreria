@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useStore } from '../store'
 import { Badge, BadgeVencimiento, Btn, Card, Empty, Kpi, Tabs } from '../components/ui'
+import { SelectorEmpresa } from '../components/Filtros'
 import { fecha, fechaHora, money, moneyShort, nroComprobante } from '../lib/format'
 import { puede } from '../lib/permisos'
 
@@ -11,15 +12,22 @@ import { puede } from '../lib/permisos'
 export function Ralpharma() {
   const { facturas, pagos, empresa, proveedor, usuario, abrirArchivo, marcarFacturaRalpharma, marcarRalpharma } = useStore()
   const [tab, setTab] = useState<'FACTURAS' | 'PAGOS' | 'HECHO'>('FACTURAS')
+  const [empresaId, setEmpresaId] = useState('')
   const puedeConfirmar = puede(usuario.rol, 'CONTABILIZAR')
-  const esRalpharma = (empresaId: string) => empresa(empresaId).erp === 'RALPHARMA'
+  const esRalpharma = (id: string) => empresa(id).erp === 'RALPHARMA'
+  const deLaEmpresa = (id: string) => !empresaId || id === empresaId
 
-  const facturasPend = facturas
-    .filter((f) => esRalpharma(f.empresaId) && f.estadoXubio === 'PENDIENTE_RALPHARMA' && ['PARA_PAGAR', 'PAGADA_PARCIAL', 'PAGADA'].includes(f.estado))
-    .sort((a, b) => (a.aprobadoEn ?? '').localeCompare(b.aprobadoEn ?? ''))
-  const pagosPend = pagos.filter((p) => p.estado === 'PENDIENTE_RALPHARMA').sort((a, b) => a.cargadoEn.localeCompare(b.cargadoEn))
-  const facturasHechas = facturas.filter((f) => esRalpharma(f.empresaId) && f.estadoXubio === 'CARGADA_RALPHARMA')
-  const pagosHechos = pagos.filter((p) => esRalpharma(p.empresaId) && p.xubioId === 'RALPHARMA')
+  const todasFacturasPend = facturas.filter((f) => esRalpharma(f.empresaId) && f.estadoXubio === 'PENDIENTE_RALPHARMA' && ['PARA_PAGAR', 'PAGADA_PARCIAL', 'PAGADA'].includes(f.estado))
+  const todosPagosPend = pagos.filter((p) => p.estado === 'PENDIENTE_RALPHARMA')
+  const todasFacturasHechas = facturas.filter((f) => esRalpharma(f.empresaId) && f.estadoXubio === 'CARGADA_RALPHARMA')
+  const todosPagosHechos = pagos.filter((p) => esRalpharma(p.empresaId) && p.xubioId === 'RALPHARMA')
+  // Empresas del selector: las que tienen algo en estas listas.
+  const idsEmpresas = [...todasFacturasPend, ...todosPagosPend, ...todasFacturasHechas, ...todosPagosHechos].map((x) => x.empresaId)
+
+  const facturasPend = todasFacturasPend.filter((f) => deLaEmpresa(f.empresaId)).sort((a, b) => (a.aprobadoEn ?? '').localeCompare(b.aprobadoEn ?? ''))
+  const pagosPend = todosPagosPend.filter((p) => deLaEmpresa(p.empresaId)).sort((a, b) => a.cargadoEn.localeCompare(b.cargadoEn))
+  const facturasHechas = todasFacturasHechas.filter((f) => deLaEmpresa(f.empresaId))
+  const pagosHechos = todosPagosHechos.filter((p) => deLaEmpresa(p.empresaId))
 
   return (
     <div className="space-y-6">
@@ -38,15 +46,19 @@ export function Ralpharma() {
         <Kpi label="Pagos cargados" value={String(pagosHechos.length)} tone="verde" />
       </div>
 
-      <Tabs
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          { id: 'FACTURAS', label: 'Facturas por cargar', n: facturasPend.length },
-          { id: 'PAGOS', label: 'Pagos por cargar', n: pagosPend.length },
-          { id: 'HECHO', label: 'Ya cargado', n: facturasHechas.length + pagosHechos.length },
-        ]}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Tabs
+          compacto
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { id: 'FACTURAS', label: 'Facturas por cargar', n: facturasPend.length },
+            { id: 'PAGOS', label: 'Pagos por cargar', n: pagosPend.length },
+            { id: 'HECHO', label: 'Ya cargado', n: facturasHechas.length + pagosHechos.length },
+          ]}
+        />
+        <SelectorEmpresa value={empresaId} onChange={setEmpresaId} ids={idsEmpresas} />
+      </div>
 
       {tab === 'FACTURAS' && (
         <div className="space-y-3">

@@ -18,9 +18,11 @@ const ESTADO_MOV: Record<MovimientoBancario['estado'], { label: string; tone: 'n
   IGNORADO: { label: 'Ignorado', tone: 'neutro' },
 }
 
-export function Bancos() {
+/** Pestaña de la sección Bancos que muestra esta pantalla (la elige la barra de pestañas de Layout). */
+export type TabBancos = 'MOVIMIENTOS' | 'CONCILIACION' | 'XUBIO'
+
+export function Bancos({ tab }: { tab: TabBancos }) {
   const { tesoreria, empresa, usuario } = useStore()
-  const [tab, setTab] = useState<'MOVIMIENTOS' | 'CONCILIACION' | 'XUBIO'>('MOVIMIENTOS')
   const [empresaId, setEmpresaId] = useState('TODAS')
   const fer = useMemo(() => new Set(tesoreria?.feriados ?? []), [tesoreria])
   const ayer = tesoreria ? diaHabilAnterior(tesoreria.hoy, fer) : ''
@@ -31,12 +33,8 @@ export function Bancos() {
 
   const empresas = [...new Set(tesoreria.cuentas.map((c) => c.empresaId))]
   const cuentas = tesoreria.cuentas.filter((c) => empresaId === 'TODAS' || c.empresaId === empresaId)
-  const aRevisar = tesoreria.movimientos.filter((m) => m.estado === 'A_REVISAR' && cuentas.some((c) => c.id === m.cuentaId)).length
   const opcionesDia = diasHabiles(sumarHabiles(tesoreria.hoy, -15, fer), 16, fer).reverse()
   const puede = PUEDE_OPERAR.includes(usuario.rol)
-  const pendientes = tesoreria.pendientesXubio.filter((p) => empresaId === 'TODAS' || p.empresaId === empresaId)
-  const pendXubio = pendientes.length
-  const errXubio = pendientes.some((p) => p.estado === 'ERROR')
 
   return (
     <div className="space-y-6">
@@ -50,16 +48,6 @@ export function Bancos() {
           <Desplegable compacto value={diaSel} onChange={setDia} title="Día" opciones={opcionesDia.map((d) => ({ value: d, label: `${diaCorto(d)}${d === ayer ? ' · ayer hábil' : d === tesoreria.hoy ? ' · hoy' : ''}` }))} />
         </div>
       </div>
-
-      <Tabs
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          { id: 'MOVIMIENTOS', label: 'Movimientos bancarios', n: aRevisar },
-          { id: 'CONCILIACION', label: 'Conciliación bancaria' },
-          { id: 'XUBIO', label: 'Pendiente en Xubio', n: pendXubio, tone: errXubio ? 'rojo' : undefined },
-        ]}
-      />
 
       {tab === 'MOVIMIENTOS' ? (
         <Movimientos cuentas={cuentas} dia={diaSel} puede={puede} />

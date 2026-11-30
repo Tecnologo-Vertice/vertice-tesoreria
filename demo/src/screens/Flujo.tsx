@@ -52,6 +52,7 @@ const claveLinea = (l: LineaFlujo) => `${l.origenTipo}|${l.origenId}|${l.ocurren
 export function Flujo() {
   const { tesoreria, empresa, usuario, toast, facturas, pagos, restaurarLineaFlujo } = useStore()
   const [unidadSel, setUnidadSel] = useState('')
+  const [empresaFlujo, setEmpresaFlujo] = useState('')
   const [corrimiento, setCorrimiento] = useState(0)
   const [ocultarVacias, setOcultarVacias] = useState(true)
   const [celda, setCelda] = useState<{ filaId: string; dia: string } | null>(null)
@@ -65,8 +66,10 @@ export function Flujo() {
   const [arrastrando, setArrastrando] = useState<string | null>(null)
 
   const fer = useMemo(() => new Set(tesoreria?.feriados ?? []), [tesoreria])
-  const unidades = tesoreria?.unidades ?? []
-  const unidadId = unidadSel || unidades[0]?.id || ''
+  const todasUnidades = tesoreria?.unidades ?? []
+  // Selector de empresa: deja en las pestañas solo las unidades de esa empresa (no cambia ningún cálculo de la grilla).
+  const unidades = empresaFlujo ? todasUnidades.filter((u) => u.empresaId === empresaFlujo) : todasUnidades
+  const unidadId = unidades.some((u) => u.id === unidadSel) ? unidadSel : unidades[0]?.id || ''
   const dias = useMemo(() => (tesoreria ? diasHabiles(sumarHabiles(tesoreria.hoy, -5 + corrimiento, fer), COLUMNAS, fer) : []), [tesoreria, corrimiento, fer])
   const grilla = useMemo(
     () =>
@@ -87,7 +90,7 @@ export function Flujo() {
   const futuras = dias.filter((d) => d >= hoy)
   const minimo = futuras.reduce<{ d: string; v: number } | null>((m, d) => (!m || grilla.cajaFinal[d] < m.v ? { d, v: grilla.cajaFinal[d] } : m), null)
   const efes = dias.filter((d) => grilla.control[d]?.estado === 'F').length
-  const nombreUnidad = (u: (typeof unidades)[number]) => (unidades.filter((x) => x.nombre === u.nombre).length > 1 ? `${empresa(u.empresaId).corto} · ${u.nombre}` : u.nombre)
+  const nombreUnidad = (u: (typeof unidades)[number]) => (todasUnidades.filter((x) => x.nombre === u.nombre).length > 1 ? `${empresa(u.empresaId).corto} · ${u.nombre}` : u.nombre)
 
   // Exportar la grilla que se ve (como fbExportar del Apps Script): un CSV con la misma estructura, para abrir en una planilla.
   function exportar() {
@@ -207,7 +210,18 @@ export function Flujo() {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs value={unidadId} onChange={(v) => (setUnidadSel(v), setCelda(null))} tabs={unidades.map((u) => ({ id: u.id, label: nombreUnidad(u) }))} />
+        <div className="flex flex-wrap items-center gap-2">
+          {new Set(todasUnidades.map((u) => u.empresaId)).size > 1 && (
+            <Desplegable
+              compacto
+              value={empresaFlujo}
+              onChange={(v) => (setEmpresaFlujo(v), setCelda(null))}
+              title="Empresa"
+              opciones={[{ value: '', label: 'Todas las empresas' }, ...[...new Set(todasUnidades.map((u) => u.empresaId))].map((id) => ({ value: id, label: empresa(id).corto }))]}
+            />
+          )}
+          <Tabs value={unidadId} onChange={(v) => (setUnidadSel(v), setCelda(null))} tabs={unidades.map((u) => ({ id: u.id, label: nombreUnidad(u) }))} />
+        </div>
         <div className="flex items-center gap-2">
           <label className="flex items-center gap-2 text-xs text-seco mr-2">
             <input type="checkbox" className="accent-dorado" checked={ocultarVacias} onChange={(e) => setOcultarVacias(e.target.checked)} />

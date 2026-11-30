@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useStore } from '../store'
-import { Badge, Btn, Card, Desplegable, Empty, Field, inputCls, Kpi, SelectorCuenta, TablaDatos, Tabs } from '../components/ui'
+import { Badge, Btn, Card, Desplegable, Empty, Field, inputCls, Kpi, SelectorCuenta, TablaDatos } from '../components/ui'
 import { cuentasOrigenDe, cuentasPara, enLista, sugerirCuentaOrigen } from '../lib/cuentas'
 import { useFiltro } from '../components/Filtros'
 import { fecha, fechaHora, fmtCuit, money, moneyShort, nroComprobante } from '../lib/format'
 import { puede } from '../lib/permisos'
+import { estaContabilizado, faltaNumeroOp } from '../lib/pagos'
 import type { FormaCargaXubio, Pago } from '../types'
 
 const FORMAS: { id: FormaCargaXubio; label: string; desc: string }[] = [
@@ -13,28 +14,37 @@ const FORMAS: { id: FormaCargaXubio; label: string; desc: string }[] = [
   { id: 'ASIENTO_MANUAL', label: 'Asiento manual', desc: 'Impuestos, sueldos y casos especiales' },
 ]
 
-export function Contabilizacion() {
+/** Pestaña de la sección Pagos que muestra esta pantalla (la elige la barra de pestañas de Layout). */
+export type TabContabilizacion = 'PENDIENTES' | 'SIN_NUMERO' | 'HECHOS'
+
+export function Contabilizacion({ tab }: { tab: TabContabilizacion }) {
   const { pagos, empresa, proveedor, usuario, catalogosXubio } = useStore()
   const [trayendo, setTrayendo] = useState(false)
-  const [tab, setTab] = useState<'PENDIENTES' | 'HECHOS'>('PENDIENTES')
   const pendientes = pagos.filter((p) => p.estado === 'CARGADO' || p.estado === 'REVISADO').sort((a, b) => b.cargadoEn.localeCompare(a.cargadoEn))
   const ralpharma = pagos.filter((p) => p.estado === 'PENDIENTE_RALPHARMA')
-  const hechos = pagos.filter((p) => p.estado === 'CONTABILIZADO' || p.estado === 'CONCILIADO').sort((a, b) => (b.contabilizadoEn ?? '').localeCompare(a.contabilizadoEn ?? ''))
+  const todosHechos = pagos.filter(estaContabilizado).sort((a, b) => (b.contabilizadoEn ?? '').localeCompare(a.contabilizadoEn ?? ''))
+  // "N° OP / Asiento": contabilizados en Xubio a los que les falta el número. "Contabilizados" es el resto.
+  const sinNumero = todosHechos.filter((p) => faltaNumeroOp(p, empresa(p.empresaId).erp))
+  const hechos = todosHechos.filter((p) => !sinNumero.includes(p))
   const sinCuenta = pendientes.filter((p) => !p.cuentaContable).length
   const lista = tab === 'PENDIENTES' ? pendientes : hechos
-  const filtro = useFiltro(lista, {
-    clave: 'contabilizacion',
-    texto: (p) =>
+  const config = {
+    texto: (p: Pago) =>
       [proveedor(p.proveedorId)?.nombre, proveedor(p.proveedorId)?.cuit, p.proveedorDestino, p.descripcion, p.observaciones, p.numeroCheque, p.cuentaOrigen, p.bancoOrigen,
         p.cuentaContable, p.medio, empresa(p.empresaId).nombre, p.importe.toFixed(2), p.numeroOp, p.xubioId].join(' '),
-    empresa: (p) => p.empresaId,
-    proveedor: (p) => proveedor(p.proveedorId)?.nombre ?? p.proveedorDestino ?? '',
-    cuenta: (p) => p.cuentaContable,
-    alta: (p) => p.cargadoEn,
-    vencimiento: (p) => p.fecha,
+    empresa: (p: Pago) => p.empresaId,
+    proveedor: (p: Pago) => proveedor(p.proveedorId)?.nombre ?? p.proveedorDestino ?? '',
+    cuenta: (p: Pago) => p.cuentaContable,
+    alta: (p: Pago) => p.cargadoEn,
+    vencimiento: (p: Pago) => p.fecha,
     etiquetaFecha: 'Fecha del pago',
-    importe: (p) => p.importe,
-  })
+    importe: (p: Pago) => p.importe,
+  }
+  const filtroBase = useFiltro(lista, { clave: 'contabilizacion', ...config, activo: tab !== 'SIN_NUMERO' })
+  // La pestaña N° OP / Asiento tiene su propio filtro guardado (los dos hooks se llaman siempre, en el mismo orden).
+  const filtroNumero = useFiltro(sinNumero, { clave: 'contabilizacion-numero-op', ...config, activo: tab === 'SIN_NUMERO' })
+  const filtro = tab === 'SIN_NUMERO' ? filtroNumero : filtroBase
+  const listaActual = tab === 'SIN_NUMERO' ? sinNumero : lista
 
   return (
     <div className="space-y-6">
@@ -65,21 +75,17 @@ export function Contabilizacion() {
         <Kpi label="Para contabilizar" value={String(pendientes.length)} sub={moneyShort(pendientes.reduce((a, p) => a + p.importe, 0))} tone="dorado" />
         <Kpi label="Sin cuenta definida" value={String(sinCuenta)} sub="requieren decisión" tone={sinCuenta ? 'rojo' : 'verde'} />
         <Kpi label="Pendientes Ralpharma" value={String(ralpharma.length)} sub="en el sector Ralpharma" tone="crema" />
-        <Kpi label="Contabilizados" value={String(hechos.length)} sub={`${hechos.filter((p) => p.xubioId?.startsWith('OP')).length} con orden de pago`} tone="verde" />
+        <Kpi label="Contabilizados" value={String(todosHechos.length)} sub={`${todosHechos.filter((p) => p.xubioId?.startsWith('OP')).length} con orden de pago`} tone="verde" />
       </div>
 
-      <Tabs
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          { id: 'PENDIENTES', label: 'Para contabilizar', n: pendientes.length },
-          { id: 'HECHOS', label: 'Contabilizados', n: hechos.length },
-        ]}
-      />
-
-      {lista.length > 0 && filtro.barra}
-      {lista.length === 0 && <Empty texto="Bandeja vacía." />}
-      {lista.length > 0 && filtro.visibles.length === 0 && <Empty texto="Nada coincide con la búsqueda o los filtros." />}
+      {tab === 'SIN_NUMERO' && (
+        <p className="text-xs text-seco">
+          Pagos ya contabilizados en Xubio a los que todavía les falta el N° de orden de pago o de asiento. Se busca solo en Xubio a las 9 y a las 14 h; si no aparece (por ejemplo un asiento), se carga a mano en la tarjeta.
+        </p>
+      )}
+      {listaActual.length > 0 && filtro.barra}
+      {listaActual.length === 0 && <Empty texto={tab === 'SIN_NUMERO' ? 'No hay pagos esperando su N° de OP o de asiento.' : 'Bandeja vacía.'} />}
+      {listaActual.length > 0 && filtro.visibles.length === 0 && <Empty texto="Nada coincide con la búsqueda o los filtros." />}
       <div className="space-y-4">
         {filtro.visibles.map((p) => (
           <TarjetaPago key={p.id} p={p} empresaNombre={empresa(p.empresaId).corto} erp={empresa(p.empresaId).erp} nueva={filtro.esNueva(p)} />

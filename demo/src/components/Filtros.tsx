@@ -25,6 +25,11 @@ export interface ConfigFiltro<T> {
   etiquetaFecha?: string
   /** Orden la primera vez que se entra a la bandeja. */
   ordenInicial?: Orden
+  /**
+   * Si la bandeja está a la vista. Una pantalla con varias pestañas monta todos sus filtros juntos: la visita se anota
+   * solo cuando la bandeja se ve, para no apagar el "Nueva" de una pestaña que todavía no se abrió. Por defecto, sí.
+   */
+  activo?: boolean
 }
 
 interface Estado {
@@ -64,18 +69,39 @@ function leerVisita(clave: string): number {
   return Date.now() - 24 * 3600 * 1000
 }
 
+/**
+ * Selector de empresa suelto, para las listas que no usan useFiltro (el estado lo lleva la pantalla).
+ * `ids` son las empresas que aparecen en la lista; con una sola no se muestra.
+ */
+export function SelectorEmpresa({ value, onChange, ids }: { value: string; onChange: (v: string) => void; ids: string[] }) {
+  const { empresa } = useStore()
+  const unicos = [...new Set(ids)].sort((a, b) => empresa(a).corto.localeCompare(empresa(b).corto))
+  if (unicos.length < 2 && !value) return null
+  return (
+    <Desplegable
+      compacto
+      value={value}
+      onChange={onChange}
+      title="Empresa"
+      opciones={[{ value: '', label: 'Todas las empresas' }, ...unicos.map((id) => ({ value: id, label: empresa(id).corto }))]}
+    />
+  )
+}
+
 export function useFiltro<T>(items: T[], cfg: ConfigFiltro<T>) {
   const { empresa: empresaDe } = useStore()
   const [f, setF] = useState<Estado>(() => leerGuardado(cfg.clave, cfg.ordenInicial ?? 'NUEVO'))
   const [visitaAnterior] = useState(() => leerVisita(cfg.clave))
 
+  const activo = cfg.activo !== false
   useEffect(() => {
+    if (!activo) return
     try {
       localStorage.setItem(`visto:${cfg.clave}`, String(Date.now()))
     } catch {
       /* nada */
     }
-  }, [cfg.clave])
+  }, [cfg.clave, activo])
 
   useEffect(() => {
     try {

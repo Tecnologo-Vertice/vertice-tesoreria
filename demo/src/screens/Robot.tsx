@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useStore } from '../store'
 import { supabase } from '../lib/supabase'
-import { Badge, Btn, Card, Empty, Kpi, Table } from '../components/ui'
+import { Badge, Btn, Card, Desplegable, Empty, Kpi, Table } from '../components/ui'
 import { money } from '../lib/format'
 
 // Panel del robot de e-cheqs (solicitarCorridaRobotEcheqs, cancelarCorridaRobotEcheqs y estadoRobotEcheqs del Apps Script).
@@ -122,6 +122,8 @@ export function Robot() {
   const [panel, setPanel] = useState<Panel | null>(null)
   const [error, setError] = useState('')
   const [trabajando, setTrabajando] = useState(false)
+  // Empresa elegida para las listas de abajo (el panel trae el nombre de la empresa en cada línea). Los números de arriba son de todo el grupo.
+  const [empresaFiltro, setEmpresaFiltro] = useState('')
   const puede = PUEDE.includes(usuario.rol)
 
   const cargar = useCallback(async () => {
@@ -189,11 +191,36 @@ export function Robot() {
   const c = panel?.corrida ?? null
   const ocupado = trabajando || panel?.solicitada === true || c?.estado === 'corriendo'
 
+  // Listas filtradas por empresa (solo lo que se muestra: no cambia lo que hace el robot ni los contadores).
+  // La empresa elegida queda en la lista aunque el panel se refresque sin líneas suyas: así siempre se puede volver a "Todas".
+  const nombresEmpresa = [
+    ...new Set([
+      ...(panel ? [...panel.atencion, ...panel.bloqueados, ...panel.bloqueadosDebitos, ...panel.ultimosOP, ...panel.ultimosDebitos].map((x) => x.empresa) : []),
+      empresaFiltro,
+    ].filter(Boolean)),
+  ].sort((a, b) => a.localeCompare(b))
+  const deEmpresa = <T extends { empresa: string }>(xs: T[]) => (empresaFiltro ? xs.filter((x) => x.empresa === empresaFiltro) : xs)
+  const atencion = panel ? deEmpresa(panel.atencion) : []
+  const bloqueados = panel ? deEmpresa([...panel.bloqueados, ...panel.bloqueadosDebitos]) : []
+  const ultimosOP = panel ? deEmpresa(panel.ultimosOP) : []
+  const ultimosDebitos = panel ? deEmpresa(panel.ultimosDebitos) : []
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-serif text-3xl text-crema">Robot de e-cheqs</h1>
-        <p className="text-sm text-seco mt-1">Carga los e-cheqs en Xubio y debita los cheques cobrados desde la PC. Acá lo pedís y ves qué hizo.</p>
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
+        <div>
+          <h1 className="font-serif text-3xl text-crema">Robot de e-cheqs</h1>
+          <p className="text-sm text-seco mt-1">Carga los e-cheqs en Xubio y debita los cheques cobrados desde la PC. Acá lo pedís y ves qué hizo.</p>
+        </div>
+        {nombresEmpresa.length > 0 && (
+          <Desplegable
+            compacto
+            value={empresaFiltro}
+            onChange={setEmpresaFiltro}
+            title="Empresa de las listas"
+            opciones={[{ value: '', label: 'Todas las empresas' }, ...nombresEmpresa.map((n) => ({ value: n, label: n }))]}
+          />
+        )}
       </div>
 
       {error && <Card className="border-red-700"><p className="text-sm text-red-300">{error}</p></Card>}
@@ -258,11 +285,11 @@ export function Robot() {
             )}
           </Card>
 
-          {panel.atencion.length > 0 && (
+          {atencion.length > 0 && (
             <div className="space-y-2">
               <p className="text-[0.6875rem] uppercase tracking-[0.16em] font-bold text-seco">Para que alguien lo mire</p>
               <Table head={['Empresa', 'Cheque', 'Importe', 'Qué', 'Estado', 'Detalle', '']}>
-                {panel.atencion.map((a) => (
+                {atencion.map((a) => (
                   <tr key={`${a.tipo}-${a.id}`}>
                     <td className="px-4 py-3">{a.empresa}</td>
                     <td className="px-4 py-3 tabular">{a.cheque}</td>
@@ -284,11 +311,11 @@ export function Robot() {
             </div>
           )}
 
-          {(panel.bloqueados.length > 0 || panel.bloqueadosDebitos.length > 0) && (
+          {bloqueados.length > 0 && (
             <div className="space-y-2">
               <p className="text-[0.6875rem] uppercase tracking-[0.16em] font-bold text-seco">Que el robot no puede tomar (hay que resolverlo a mano)</p>
               <Table head={['Empresa', 'Cheque', 'Proveedor', 'Motivo']}>
-                {[...panel.bloqueados, ...panel.bloqueadosDebitos].map((b, i) => (
+                {bloqueados.map((b, i) => (
                   <tr key={i}>
                     <td className="px-4 py-3">{b.empresa}</td>
                     <td className="px-4 py-3 tabular">{b.cheque}</td>
@@ -302,11 +329,11 @@ export function Robot() {
 
           <div className="space-y-2">
             <p className="text-[0.6875rem] uppercase tracking-[0.16em] font-bold text-seco">Últimos e-cheqs</p>
-            {panel.ultimosOP.length === 0 ? (
-              <Empty texto="El robot todavía no informó e-cheqs." />
+            {ultimosOP.length === 0 ? (
+              <Empty texto={empresaFiltro ? 'No hay e-cheqs de esta empresa.' : 'El robot todavía no informó e-cheqs.'} />
             ) : (
               <Table head={['Fecha', 'Modo', 'Empresa', 'Cheque', 'Proveedor', 'Importe', 'Estado', 'N° de OP', 'Detalle']}>
-                {panel.ultimosOP.map((l, i) => (
+                {ultimosOP.map((l, i) => (
                   <tr key={i}>
                     <td className="px-4 py-3 whitespace-nowrap">{l.fecha}</td>
                     <td className="px-4 py-3">{l.modo}</td>
@@ -325,11 +352,11 @@ export function Robot() {
 
           <div className="space-y-2">
             <p className="text-[0.6875rem] uppercase tracking-[0.16em] font-bold text-seco">Últimos débitos</p>
-            {panel.ultimosDebitos.length === 0 ? (
-              <Empty texto="El robot todavía no informó débitos." />
+            {ultimosDebitos.length === 0 ? (
+              <Empty texto={empresaFiltro ? 'No hay débitos de esta empresa.' : 'El robot todavía no informó débitos.'} />
             ) : (
               <Table head={['Fecha', 'Modo', 'Empresa', 'Cheque', 'Banco', 'Acreedor', 'Importe', 'Cobro', 'Estado', 'Movimiento', 'Detalle']}>
-                {panel.ultimosDebitos.map((l, i) => (
+                {ultimosDebitos.map((l, i) => (
                   <tr key={i}>
                     <td className="px-4 py-3 whitespace-nowrap">{l.fecha}</td>
                     <td className="px-4 py-3">{l.modo}</td>

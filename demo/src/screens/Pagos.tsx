@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../store'
-import { Badge, BadgeVencimiento, Btn, Desplegable, Empty, Field, inputCls, Modal, SelectorCuenta, Tabs } from '../components/ui'
+import { Badge, BadgeVencimiento, Btn, Desplegable, Empty, Field, inputCls, Modal, SelectorCuenta } from '../components/ui'
 import { cuentasOrigenDe, cuentasPara, enLista } from '../lib/cuentas'
-import { useFiltro } from '../components/Filtros'
+import { SelectorEmpresa, useFiltro } from '../components/Filtros'
 import { ModalFormaPago, etiquetaFormaPago } from '../components/Tesoreria'
 import { addDays, diasHasta, fecha, fmtCuit, iso, money, nroComprobante, parseIso, pendiente } from '../lib/format'
 import { formaDeCarga, sugerirCuenta, type Sugerencia } from '../lib/ia'
@@ -30,12 +30,24 @@ const normal = (s: string) =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
 
-export function Pagos() {
+/** Pestaña de Facturas de compra que muestra esta pantalla (la elige la barra de pestañas de Layout). */
+export type TabPagos = 'PARA_PAGAR' | 'PAGADAS' | 'NOTAS_CREDITO' | 'SIN_FACTURA' | 'FALTA_COMPROBANTE'
+
+const TITULO_TAB: Record<TabPagos, string> = {
+  PARA_PAGAR: 'Para pagar',
+  PAGADAS: 'Pagadas',
+  NOTAS_CREDITO: 'Notas de crédito',
+  SIN_FACTURA: 'Pagos sin factura',
+  FALTA_COMPROBANTE: 'Falta comprobante',
+}
+
+export function Pagos({ tab }: { tab: TabPagos }) {
   const { modo, facturas, pagos, proveedor, empresa, usuario, subirFacturaXubio } = useStore()
   const puedePagar = puede(usuario.rol, 'PAGAR')
   const puedeXubio = puede(usuario.rol, 'APROBAR')
   const { quitarComprobantePago } = useStore()
-  const [tab, setTab] = useState<'PARA_PAGAR' | 'PAGADAS' | 'SIN_FACTURA' | 'FALTA_COMPROBANTE'>('PARA_PAGAR')
+  // Selector de empresa de las dos pestañas que no usan la barra de filtros (Pagos sin factura y Falta comprobante).
+  const [empresaLista, setEmpresaLista] = useState('')
   const [vincular, setVincular] = useState<null | { pagoId?: string; facturaId?: string }>(null)
   const [corregir, setCorregir] = useState<Pago | null>(null)
   const [adjuntar, setAdjuntar] = useState<Pago | null>(null)
@@ -46,33 +58,47 @@ export function Pagos() {
   const [mailsModal, setMailsModal] = useState<string[] | null>(null)
   const [formaPago, setFormaPago] = useState<Factura | null>(null)
 
+  // Igual que el Apps Script: Para pagar no lleva las notas de crédito (esas van en su pestaña).
   const paraPagar = useMemo(
-    () => facturas.filter((f) => f.estado === 'PARA_PAGAR' || f.estado === 'PAGADA_PARCIAL').sort((a, b) => diasHasta(a.vencimiento) - diasHasta(b.vencimiento)),
+    () => facturas.filter((f) => (f.estado === 'PARA_PAGAR' || f.estado === 'PAGADA_PARCIAL') && !esNotaCredito(f)).sort((a, b) => diasHasta(a.vencimiento) - diasHasta(b.vencimiento)),
     [facturas],
   )
   const pagadas = useMemo(() => facturas.filter((f) => f.estado === 'PAGADA'), [facturas])
+  // Notas de crédito aprobadas (con saldo para aplicar o ya aplicadas del todo), las de menos saldo al final.
+  const notasCredito = useMemo(
+    () => facturas.filter((f) => esNotaCredito(f) && (f.estado === 'PARA_PAGAR' || f.estado === 'PAGADA_PARCIAL' || f.estado === 'PAGADA')).sort((a, b) => (b.saldoNc ?? b.total) - (a.saldoNc ?? a.total)),
+    [facturas],
+  )
   // Pagos que esperan su factura (ESPERA_FC), del más viejo al más nuevo.
   const sinFactura = useMemo(() => pagos.filter(esperaFactura).sort((a, b) => a.cargadoEn.localeCompare(b.cargadoEn)), [pagos])
   // "Ya pagada, falta comprobante": facturas marcadas sin pago todavía, y pagos que Administración registró al aprobar sin comprobante.
   const yaPagadasSinPago = useMemo(() => facturas.filter((f) => f.estado === 'PARA_PAGAR' && f.yaPagadaSegunAdmin), [facturas])
   const pagosFaltaComprobante = useMemo(() => pagos.filter(faltaComprobante), [pagos])
-  const nFaltaComprobante = yaPagadasSinPago.length + pagosFaltaComprobante.length
 
-  const filtro = useFiltro(tab === 'PARA_PAGAR' ? paraPagar : pagadas, {
-    clave: 'pagos',
-    texto: (f) => {
+  const configFactura = {
+    texto: (f: Factura) => {
       const p = proveedor(f.proveedorId)
       return [p?.nombre, p?.cuit, f.tipo, nroComprobante(f.puntoVenta, f.numero), f.cae, f.cuentaContable, f.metodoPago, empresa(f.empresaId).nombre, f.total.toFixed(2)].join(' ')
     },
-    empresa: (f) => f.empresaId,
-    proveedor: (f) => proveedor(f.proveedorId)?.nombre ?? '',
-    cuenta: (f) => f.cuentaContable,
+    empresa: (f: Factura) => f.empresaId,
+    proveedor: (f: Factura) => proveedor(f.proveedorId)?.nombre ?? '',
+    cuenta: (f: Factura) => f.cuentaContable,
     // Para Tesorería, "nueva" es la que se aprobó desde la última visita.
-    alta: (f) => f.aprobadoEn ?? f.creadoEn ?? f.fecha,
-    vencimiento: (f) => f.vencimiento,
-    importe: (f) => pendiente(f),
-    ordenInicial: 'VENCIMIENTO',
-  })
+    alta: (f: Factura) => f.aprobadoEn ?? f.creadoEn ?? f.fecha,
+    vencimiento: (f: Factura) => f.vencimiento,
+    importe: (f: Factura) => pendiente(f),
+    ordenInicial: 'VENCIMIENTO' as const,
+  }
+  const filtro = useFiltro(tab === 'PAGADAS' ? pagadas : paraPagar, { clave: 'pagos', ...configFactura, activo: tab === 'PARA_PAGAR' || tab === 'PAGADAS' })
+  // Notas de crédito: filtro propio (se llama siempre, en el mismo orden, aunque la pestaña no se vea).
+  const filtroNc = useFiltro(notasCredito, { clave: 'notas-credito', ...configFactura, importe: (f: Factura) => f.saldoNc ?? f.total, activo: tab === 'NOTAS_CREDITO' })
+
+  // Pagos sin factura y Falta comprobante: filtro de empresa simple.
+  const deLaEmpresa = (id: string) => !empresaLista || id === empresaLista
+  const sinFacturaVista = sinFactura.filter((p) => deLaEmpresa(p.empresaId))
+  const yaPagadasVista = yaPagadasSinPago.filter((f) => deLaEmpresa(f.empresaId))
+  const faltaComprobanteVista = pagosFaltaComprobante.filter((p) => deLaEmpresa(p.empresaId))
+  const nFaltaComprobante = yaPagadasVista.length + faltaComprobanteVista.length
 
   const toggle = (id: string) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
   const empresaSel = sel.length ? facturas.find((f) => f.id === sel[0])?.empresaId : undefined
@@ -81,33 +107,26 @@ export function Pagos() {
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
         <div>
-          <h2 className="titulo-pagina">Pagos</h2>
+          <h2 className="titulo-pagina">{TITULO_TAB[tab]}</h2>
           <p className="text-sm text-seco">Vivi sube el comprobante, la IA lo lee y el pago queda vinculado a su factura. Nada se tipea dos veces.</p>
         </div>
         {puedePagar ? (
           <div className="flex gap-2">
-            <Btn variant="secundario" onClick={() => setModal({ facturaIds: [] })}>
-              Pago sin factura
-            </Btn>
-            <Btn disabled={sel.length === 0} onClick={() => setModal({ facturaIds: sel })}>
-              Pagar {sel.length > 1 ? `${sel.length} seleccionadas` : 'seleccionada'}
-            </Btn>
+            {(tab === 'PARA_PAGAR' || tab === 'SIN_FACTURA') && (
+              <Btn variant="secundario" onClick={() => setModal({ facturaIds: [] })}>
+                Pago sin factura
+              </Btn>
+            )}
+            {tab === 'PARA_PAGAR' && (
+              <Btn disabled={sel.length === 0} onClick={() => setModal({ facturaIds: sel })}>
+                Pagar {sel.length > 1 ? `${sel.length} seleccionadas` : 'seleccionada'}
+              </Btn>
+            )}
           </div>
         ) : (
           <p className="text-xs text-seco">Solo consulta: los pagos los carga Tesorería.</p>
         )}
       </div>
-
-      <Tabs
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          { id: 'PARA_PAGAR', label: 'Para pagar', n: paraPagar.length },
-          { id: 'PAGADAS', label: 'Pagadas', n: pagadas.length },
-          { id: 'SIN_FACTURA', label: 'Sin factura', n: sinFactura.length, tone: sinFactura.length ? 'naranja' : undefined },
-          { id: 'FALTA_COMPROBANTE', label: 'Falta comprobante', n: nFaltaComprobante, tone: nFaltaComprobante ? 'naranja' : undefined },
-        ]}
-      />
 
       {tab === 'PARA_PAGAR' && (
         <div className="space-y-2">
@@ -268,13 +287,64 @@ export function Pagos() {
         </div>
       )}
 
+      {tab === 'NOTAS_CREDITO' && (
+        <div className="space-y-2">
+          <p className="text-xs text-seco">Una nota de crédito no se paga: se aplica a una factura del mismo proveedor y de la misma empresa, y la factura baja por ese importe.</p>
+          {notasCredito.length > 0 && filtroNc.barra}
+          {notasCredito.length === 0 && <Empty texto="No hay notas de crédito aprobadas." />}
+          {notasCredito.length > 0 && filtroNc.visibles.length === 0 && <Empty texto="Nada coincide con la búsqueda o los filtros." />}
+          {filtroNc.visibles.map((f) => {
+            const saldo = f.saldoNc ?? f.total
+            const aplicada = saldo <= 0.009
+            const e = empresa(f.empresaId)
+            const xubio = ESTADO_XUBIO[f.estadoXubio] ?? { label: f.estadoXubio, tone: 'neutro' as const }
+            return (
+              <div key={f.id} className="flex items-center gap-4 px-4 py-3 rounded-xl border border-borde bg-pino">
+                <div className="flex-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 mb-0.5">
+                    {filtroNc.esNueva(f) && <Badge tone="azul">Nueva</Badge>}
+                    <Badge tone="dorado">{e.corto}</Badge>
+                    <Badge tone={aplicada ? 'neutro' : 'verde'}>{aplicada ? 'Aplicada del todo' : `Saldo ${money(saldo)}`}</Badge>
+                    <Badge tone={xubio.tone}>{xubio.label}</Badge>
+                    {f.ncAplicadas && f.ncAplicadas.length > 0 && <Badge tone="azul">{f.ncAplicadas.length} aplicación(es)</Badge>}
+                  </div>
+                  <p className="font-semibold truncate">{proveedor(f.proveedorId)?.nombre ?? f.proveedorId}</p>
+                  <p className="text-xs text-seco">
+                    {f.tipo} {nroComprobante(f.puntoVenta, f.numero)} · emitida {fecha(f.fecha)} · {f.cuentaContable}
+                  </p>
+                  {f.xubioError && <p className="text-[0.6875rem] text-red-300 mt-0.5">Xubio: {f.xubioError}</p>}
+                  {puedePagar && !aplicada && (
+                    <button onClick={() => setNcModal(f.id)} className="text-[0.6875rem] text-acento underline mt-0.5 mr-3">
+                      Aplicar a una factura
+                    </button>
+                  )}
+                  {puedeXubio && e.erp === 'XUBIO' && (f.estadoXubio === 'PENDIENTE' || f.estadoXubio === 'ERROR') && (
+                    <button onClick={() => void subirFacturaXubio(f.id)} className="text-[0.6875rem] text-acento underline mt-0.5">
+                      {f.estadoXubio === 'ERROR' ? 'Reintentar subida a Xubio' : modo === 'demo' ? 'Subir a Xubio (simulado)' : 'Subir a Xubio'}
+                    </button>
+                  )}
+                </div>
+                <div className="text-right">
+                  <p className="font-serif text-xl">{money(saldo)}</p>
+                  <p className="text-[0.625rem] text-seco">de {money(f.total)}</p>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+
       {tab === 'SIN_FACTURA' && (
         <div className="space-y-2">
-          <p className="text-xs text-seco">
-            Pagos a un proveedor que todavía no tiene factura. Cuando llega la factura se vinculan solos al aprobarla (si hay uno solo) o desde acá: la factura baja por lo pagado.
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-seco max-w-3xl">
+              Pagos a un proveedor que todavía no tiene factura. Cuando llega la factura se vinculan solos al aprobarla (si hay uno solo) o desde acá: la factura baja por lo pagado.
+            </p>
+            <SelectorEmpresa value={empresaLista} onChange={setEmpresaLista} ids={sinFactura.map((p) => p.empresaId)} />
+          </div>
           {sinFactura.length === 0 && <Empty texto="No hay pagos esperando factura." />}
-          {sinFactura.map((p) => {
+          {sinFactura.length > 0 && sinFacturaVista.length === 0 && <Empty texto="No hay pagos sin factura de esta empresa." />}
+          {sinFacturaVista.map((p) => {
             const prov = proveedor(p.proveedorId)
             const dias = Math.max(0, Math.floor((Date.now() - new Date(p.cargadoEn).getTime()) / 86400000))
             return (
@@ -319,9 +389,12 @@ export function Pagos() {
 
       {tab === 'FALTA_COMPROBANTE' && (
         <div className="space-y-2">
-          <p className="text-xs text-seco">Facturas que Administración aprobó diciendo que ya estaban pagadas y a las que todavía les falta el comprobante del pago. Se completan sin crear otro pago.</p>
-          {nFaltaComprobante === 0 && <Empty texto="No hay pagos esperando comprobante." />}
-          {yaPagadasSinPago.map((fa) => (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-seco max-w-3xl">Facturas que Administración aprobó diciendo que ya estaban pagadas y a las que todavía les falta el comprobante del pago. Se completan sin crear otro pago.</p>
+            <SelectorEmpresa value={empresaLista} onChange={setEmpresaLista} ids={[...yaPagadasSinPago.map((f) => f.empresaId), ...pagosFaltaComprobante.map((p) => p.empresaId)]} />
+          </div>
+          {nFaltaComprobante === 0 && <Empty texto={empresaLista ? 'No hay pagos esperando comprobante de esta empresa.' : 'No hay pagos esperando comprobante.'} />}
+          {yaPagadasVista.map((fa) => (
             <div key={fa.id} className="flex items-center gap-4 px-4 py-3 rounded-xl border border-borde bg-pino">
               <div className="flex-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2 mb-0.5">
@@ -341,7 +414,7 @@ export function Pagos() {
               <p className="font-serif text-xl">{money(pendiente(fa))}</p>
             </div>
           ))}
-          {pagosFaltaComprobante.map((p) => (
+          {faltaComprobanteVista.map((p) => (
             <div key={p.id} className="flex items-center gap-4 px-4 py-3 rounded-xl border border-borde bg-pino">
               <div className="flex-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2 mb-0.5">
