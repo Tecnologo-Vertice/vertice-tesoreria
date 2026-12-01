@@ -1,0 +1,41 @@
+# Control automático de cada push y pull request: tipos, lint, pruebas (incluidas las de SQL con PGlite) y build.
+# No usa secretos ni toca la base real, Xubio ni ningún servicio externo.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: demo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22 # la misma que Netlify (netlify.toml)
+          cache: npm
+          cache-dependency-path: demo/package-lock.json
+      - run: npm ci
+      - name: Tipos
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Pruebas
+        run: npm test
+      - name: Build
+        run: npm run build
+        env:
+          VITE_DEMO: '1'

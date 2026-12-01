@@ -4,7 +4,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ErrorHttp } from './comun'
-import { llamarGemini } from './gemini'
+import { cierrePrompt, llamarGemini } from './gemini'
 import { ESQUEMA_FACTURA, interpretarLectura, promptFactura, type EmpresaRef } from './factura'
 
 export const MIME_PERMITIDOS = new Set(['application/pdf', 'image/jpeg', 'image/jpg', 'image/png', 'image/webp'])
@@ -31,6 +31,18 @@ export function validarArchivo(nombre: string | undefined, mimeType: string | un
   if (!MIME_PERMITIDOS.has(mimeType ?? '')) throw new ErrorHttp(415, `Solo PDF, JPG, PNG o WEBP (llegó ${mimeType || 'sin tipo'})`)
   if (data.length > MAX_BASE64) throw new ErrorHttp(413, 'Archivo demasiado grande (máximo 4 MB)')
   if (!nombre) throw new ErrorHttp(400, 'Falta el nombre del archivo')
+  if (!contenidoCoincide(mimeType!, data)) throw new ErrorHttp(415, `El archivo no es un ${mimeType === 'application/pdf' ? 'PDF' : 'imagen'} de verdad: abrilo y volvé a guardarlo`)
+}
+
+/** El tipo lo declara quien sube el archivo: se confirma con los primeros bytes (%PDF, JPEG, PNG, RIFF…WEBP). */
+export function contenidoCoincide(mimeType: string, base64: string): boolean {
+  const b = Buffer.from(base64.slice(0, 24), 'base64')
+  const txt = (i: number, n: number) => b.subarray(i, i + n).toString('latin1')
+  if (mimeType === 'application/pdf') return txt(0, 4) === '%PDF'
+  if (mimeType === 'image/jpeg' || mimeType === 'image/jpg') return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff
+  if (mimeType === 'image/png') return b[0] === 0x89 && txt(1, 3) === 'PNG'
+  if (mimeType === 'image/webp') return txt(0, 4) === 'RIFF' && txt(8, 4) === 'WEBP'
+  return false
 }
 
 /** Carpeta de las facturas que se suben sin saber todavía de qué empresa son (la empresa la dice la IA al leerlas). */
@@ -95,7 +107,7 @@ export async function procesarDocumento(db: SupabaseClient, doc: Documento): Pro
     if (!doc.organizacion_id) throw new ErrorHttp(422, 'El documento no dice de qué organización es: no se lee')
     const grupo = await empresas(db, doc.organizacion_id)
 
-    const raw = await llamarGemini({ prompt: `${promptFactura(grupo, hoyAR())}\nEl archivo se llama "${doc.nombre_archivo}".`, schema: ESQUEMA_FACTURA, mimeType: doc.mime_type, data: base64 })
+    const raw = await llamarGemini({ prompt: promptFactura(grupo, hoyAR()) + cierrePrompt(doc.nombre_archivo), schema: ESQUEMA_FACTURA, mimeType: doc.mime_type, data: base64 })
     const r = interpretarLectura(raw, grupo, hoyAR())
 
     if (r.tipo === 'SIN_FACTURA') {

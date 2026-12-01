@@ -17,3 +17,11 @@ apps_script_produccion_v8/
 # Capturas de las pruebas de pantalla
 .playwright-mcp/
 vertice_desarrollo_*/
+
+# Plan, bitácoras y fotos del Flujo: tienen datos reales; viajan por Drive, nunca por git.
+agentes/
+Flujo/
+
+# Variables locales (contraseñas de la base, claves)
+.env*
+!.env.example

@@ -6,11 +6,13 @@
 // lo que llega por Gmail o Drive puede ser de cualquiera y lo lee el lector programado.
 
 import type { Config } from '@netlify/functions'
-import { empresasVisibles, json, manejar, supabaseAdmin, usuarioDesde } from './lib/comun'
+import { empresasVisibles, exigirRol, json, manejar, supabaseAdmin, usuarioDesde } from './lib/comun'
 import { leerCola } from './lib/entrada'
 
 export default manejar(async (req) => {
   const u = await usuarioDesde(req)
+  // Cada lectura cuesta IA: la disparan los que cargan facturas (y Santi), no Dirección.
+  exigirRol(u, 'APROBADOR', 'ADMINISTRACION', 'TESORERIA', 'CONTROLLER', 'ADMIN')
   const db = supabaseAdmin()
   if (u.todasEmpresas) return json({ ok: true, resultados: await leerCola(db, 3_000, { organizacion: u.organizacionId }) })
   const resultados = await leerCola(db, 3_000, await empresasVisibles(u))

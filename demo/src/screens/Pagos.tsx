@@ -846,6 +846,7 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
 
   function aplicarLectura(r: LecturaComprobante) {
     setLectura(r)
+    if (r.simulada) return
     if (!editados.has('importe') && r.importe) setImporte(r.importe)
     if (!editados.has('fecha') && r.fecha) setFechaPago(r.fecha)
     if (!editados.has('medio') && r.medio) setMedio(r.medio)
@@ -1019,7 +1020,12 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
                   <p className="text-xs text-acento">✦ La IA está leyendo el comprobante…</p>
                 </div>
               )}
-              {lectura && (
+              {lectura?.simulada && (
+                <p className="text-xs text-seco">
+                  Demo sin IA conectada: el comprobante quedó adjunto y los datos vienen de la factura. Con el sistema conectado, la IA lee importe, fecha y banco del archivo.
+                </p>
+              )}
+              {lectura && !lectura.simulada && (
                 <div className="text-xs space-y-1">
                   <p className="text-acento">✦ Leído · confianza {Math.round(lectura.confianza * 100)}%</p>
                   {lectura.confianza < 0.7 && <p className="text-amber-300">Imagen poco legible: revisá importe y fecha antes de confirmar.</p>}

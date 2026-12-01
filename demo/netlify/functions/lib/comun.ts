@@ -145,8 +145,9 @@ export function manejar(fn: (req: Request) => Promise<Response>): (req: Request)
       return await fn(req)
     } catch (e) {
       if (e instanceof ErrorHttp) return json({ error: e.message }, e.status)
+      // El detalle (tablas, columnas, constraints) queda en el registro de Netlify, no en la respuesta.
       console.error(e)
-      return json({ error: e instanceof Error ? e.message : 'Error interno' }, 500)
+      return json({ error: 'Error interno del servidor. Si se repite, avisale a Tecnología con la hora.' }, 500)
     }
   }
 }

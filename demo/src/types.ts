@@ -267,6 +267,8 @@ export interface LecturaComprobante {
   beneficiario?: string
   referencia?: string
   confianza: number
+  /** Solo en la demo: no hubo lectura de IA (se subió un archivo propio sin servidor). */
+  simulada?: boolean
 }
 
 export interface ComprobanteEjemplo {

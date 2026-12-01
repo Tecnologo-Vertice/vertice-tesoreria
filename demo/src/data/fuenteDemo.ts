@@ -459,9 +459,9 @@ export class FuenteDemo implements Fuente {
 
   async leerComprobante(archivo: File | ComprobanteEjemplo): Promise<LecturaComprobante> {
     if (archivo instanceof File) {
-      // En demo no hay IA real: se devuelve una lectura vacía de baja confianza.
+      // En demo no hay IA real: no se inventa una lectura. Quedan los datos de la factura y la persona los revisa.
       await demora(1200)
-      return { banco: '', importe: 0, fecha: iso(new Date()), medio: 'TRANSFERENCIA', referencia: archivo.name, confianza: 0.2 }
+      return { banco: '', importe: 0, fecha: '', medio: 'TRANSFERENCIA', referencia: archivo.name, confianza: 0, simulada: true }
     }
     return leerSimulado(archivo)
   }

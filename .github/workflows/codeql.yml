@@ -1,0 +1,32 @@
+# Análisis de seguridad del código (TypeScript/JavaScript del front y de las funciones de Netlify).
+# Los hallazgos aparecen en la pestaña Security del repositorio.
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '0 9 * * 1' # lunes 6 de Argentina
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  analizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+          queries: security-extended
+          config: |
+            paths:
+              - demo/src
+              - demo/netlify
+            paths-ignore:
+              - demo/netlify/pruebas
+      - uses: github/codeql-action/analyze@v3
