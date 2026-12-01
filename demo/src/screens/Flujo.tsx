@@ -11,6 +11,7 @@ import {
   diaCorto,
   diasDelMes,
   diasHabiles,
+  alDiaHabil,
   esDiaHabil,
   grillaACsv,
   num,
@@ -197,7 +198,7 @@ export function Flujo() {
   const hoy = t.hoy
   const puede = PUEDE.includes(usuario.rol)
   const unidad = unidades.find((u) => u.id === unidadId)
-  const lineasCelda = celda ? t.lineas.filter((l) => l.unidadId === unidadId && l.filaId === celda.filaId && l.fecha === celda.dia) : []
+  const lineasCelda = celda ? alDiaHabil(t.lineas.filter((l) => l.unidadId === unidadId && l.filaId === celda.filaId), fer).filter((l) => l.fecha === celda.dia) : []
   const filaCelda = celda ? t.filas.find((f) => f.id === celda.filaId) : undefined
   const ultimo = dias[dias.length - 1]
   const futuras = dias.filter((d) => d >= hoy)

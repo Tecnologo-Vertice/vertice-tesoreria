@@ -5,6 +5,7 @@ import type { OpcionesExtracto, PendienteXubio, ResultadoCorridaBancos, Resultad
 import { Badge, Btn, Card, Desplegable, Empty, Field, inputCls, Kpi, Modal, SelectorCuenta, Table, Tabs } from '../components/ui'
 import { AvisoTesoreria, CampoMonto, ModalAnulacionManual, PUEDE_ANULAR_XUBIO_A_MANO } from '../components/Tesoreria'
 import { fecha, fechaHora, money } from '../lib/format'
+import { FaltantesTab } from './BancosFaltantes'
 import { CATEGORIAS_MOV, CLASES, ESTADO_CONCILIACION, diaCorto, diaHabilAnterior, diasHabiles, num, parseMonto, sumarHabiles, textoBanco } from '../lib/tesoreria'
 
 const PUEDE_OPERAR = ['TESORERIA', 'ADMINISTRACION', 'ADMIN']
@@ -19,7 +20,7 @@ const ESTADO_MOV: Record<MovimientoBancario['estado'], { label: string; tone: 'n
 }
 
 /** Pestaña de la sección Bancos que muestra esta pantalla (la elige la barra de pestañas de Layout). */
-export type TabBancos = 'MOVIMIENTOS' | 'CONCILIACION' | 'XUBIO'
+export type TabBancos = 'MOVIMIENTOS' | 'FALTANTES' | 'CONCILIACION' | 'XUBIO'
 
 export function Bancos({ tab }: { tab: TabBancos }) {
   const { tesoreria, empresa, usuario } = useStore()
@@ -48,6 +49,8 @@ export function Bancos({ tab }: { tab: TabBancos }) {
 
       {tab === 'MOVIMIENTOS' ? (
         <Movimientos cuentas={cuentas} dia={diaSel} puede={puede} />
+      ) : tab === 'FALTANTES' ? (
+        <FaltantesTab cuentas={cuentas} dia={diaSel} puede={puede} />
       ) : tab === 'CONCILIACION' ? (
         <ConciliacionTab cuentas={cuentas} dia={diaSel} onDia={setDia} />
       ) : (

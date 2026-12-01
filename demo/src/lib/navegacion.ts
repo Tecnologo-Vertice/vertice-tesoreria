@@ -64,6 +64,7 @@ export const SECCIONES: SeccionDef[] = [
     sub: 'Movimientos y conciliación',
     pestanas: [
       { id: 'movimientos', label: 'Movimientos bancarios' },
+      { id: 'faltantes', label: 'Faltantes para contabilizar' },
       { id: 'conciliacion', label: 'Conciliación bancaria' },
       { id: 'xubio', label: 'Pendiente en Xubio' },
     ],

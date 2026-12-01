@@ -253,7 +253,7 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
 
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Encabezado */}
-        <header className="sticky top-0 z-40 h-16 border-b border-borde bg-botella/90 backdrop-blur px-5 md:px-10 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-40 h-16 border-b border-borde bg-botella px-5 md:px-10 flex items-center justify-between gap-4">
           <div className="min-w-0">
             <div className="md:hidden">
               <img src="/logo-oscuro.svg" alt="Vértice" className="logo-oscuro h-7 w-auto" />

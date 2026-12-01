@@ -31,7 +31,7 @@ const TAB_PAGOS: Record<string, TabPagos> = {
   'falta-comprobante': 'FALTA_COMPROBANTE',
 }
 const TAB_CONTAB: Record<string, TabContabilizacion> = { 'para-contabilizar': 'PENDIENTES', 'numero-op': 'SIN_NUMERO', contabilizados: 'HECHOS' }
-const TAB_BANCOS: Record<string, TabBancos> = { movimientos: 'MOVIMIENTOS', conciliacion: 'CONCILIACION', xubio: 'XUBIO' }
+const TAB_BANCOS: Record<string, TabBancos> = { movimientos: 'MOVIMIENTOS', faltantes: 'FALTANTES', conciliacion: 'CONCILIACION', xubio: 'XUBIO' }
 
 /** Una sola pantalla por ruta. Las pestañas de una misma pantalla devuelven el mismo componente en el mismo lugar: no se vuelve a montar al cambiar de pestaña. */
 function Pantalla({ ruta }: { ruta: Ruta }) {

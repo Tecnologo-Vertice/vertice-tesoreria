@@ -3,7 +3,7 @@ import { useStore } from '../store'
 import type { LineaFlujo } from '../types'
 import { Badge, Btn, Card, Desplegable, Kpi } from '../components/ui'
 import { AvisoTesoreria } from '../components/Tesoreria'
-import { armarGrilla, diaCorto, diaHabilAnterior, diaHabilDesde, diasHabiles, num, saldoAl, sumarHabiles } from '../lib/tesoreria'
+import { alDiaHabil, armarGrilla, diaCorto, diaHabilAnterior, diaHabilDesde, diasHabiles, num, saldoAl, sumarHabiles } from '../lib/tesoreria'
 
 /**
  * Consulta diaria del Flujo (la primera vista del "Flujo en bloques" del Apps Script): caja de hoy, mínimo del período,
@@ -98,7 +98,7 @@ export function FlujoDiario() {
   const nombreUnidad = (u: (typeof unidades)[number]) => (unidades.filter((x) => x.nombre === u.nombre).length > 1 ? `${empresa(u.empresaId).corto} · ${u.nombre}` : u.nombre)
 
   const internas = new Set(t.filas.filter((f) => f.unidadId === unidadId && f.tipo === 'INTERNO').map((f) => f.id))
-  const lineasU = t.lineas.filter((l) => l.unidadId === unidadId)
+  const lineasU = alDiaHabil(t.lineas.filter((l) => l.unidadId === unidadId), fer)
   // Lo que se ve en las tarjetas: sin los traspasos entre cuentas propias.
   const deCaja = lineasU.filter((l) => !internas.has(l.filaId))
 

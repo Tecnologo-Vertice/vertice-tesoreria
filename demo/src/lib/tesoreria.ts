@@ -205,6 +205,13 @@ export interface Grilla {
   control: Record<string, ControlFlujo | undefined>
 }
 
+/** Lo que cae en sábado, domingo o feriado (una fecha de pago o un vencimiento) se muestra el día hábil siguiente, como en la planilla. */
+export const alDiaHabil = <T extends { fecha: string }>(lineas: T[], feriados: Set<string>): T[] =>
+  lineas.map((l) => {
+    const d = diaHabilDesde(l.fecha, feriados)
+    return d === l.fecha ? l : { ...l, fecha: d }
+  })
+
 /**
  * Arma la grilla de una unidad: filas = flujo_filas por sección (1 a 10, más las internas), columnas = días
  * hábiles, celda = suma de flujo_lineas. Caja inicial = saldo de los bancos del día hábil anterior cuando
@@ -223,7 +230,7 @@ export function armarGrilla(args: {
   const { unidadId, dias, feriados } = args
   const filas = args.filas.filter((f) => f.unidadId === unidadId).sort((a, b) => a.orden - b.orden)
   const enDias = new Set(dias)
-  const lineas = args.lineas.filter((l) => l.unidadId === unidadId && enDias.has(l.fecha))
+  const lineas = alDiaHabil(args.lineas.filter((l) => l.unidadId === unidadId), feriados).filter((l) => enDias.has(l.fecha))
   const porFila = new Map<string, LineaFlujo[]>()
   for (const l of lineas) porFila.set(l.filaId, [...(porFila.get(l.filaId) ?? []), l])
 
