@@ -25,3 +25,6 @@ Flujo/
 # Variables locales (contraseñas de la base, claves)
 .env*
 !.env.example
+
+# Configuración personal de Claude Code (permisos de esta compu)
+.claude/settings.local.json
