@@ -13749,7 +13749,7 @@ from cheques ch where ch.anulacion_xubio in ('PENDIENTE', 'ERROR')
 union all
 -- 0042: facturas que no aparecen en el Flujo (VBI+ v162). Revisar, no urgentes.
 select x.empresa_id, x.motivo, pr.nombre, x.fecha,
-       coalesce(u.nombre || ' · ', '') || f.tipo || ' ' || lpad(f.punto_venta::text, 5, '0') || '-' || lpad(f.numero::text, 8, '0') || ' · ' || x.detalle,
+       coalesce(u.nombre || ' · ', '') || coalesce(f.tipo, '') || ' ' || lpad(f.punto_venta::text, 5, '0') || '-' || lpad(f.numero::text, 8, '0') || ' · ' || x.detalle,
        x.importe, 2
 from facturas_fuera_del_flujo x
 join facturas f on f.id = x.factura_id
@@ -14125,7 +14125,7 @@ grant execute on function flujo_lineas_entre(date, date, uuid, boolean) to authe
 create or replace function cargar_gastos_mes(p_unidad uuid, p_anio integer, p_mes integer, p_archivo text, p_lineas jsonb)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
-  u usuarios; un unidades; v_hoy date := hoy_ar(); v_manana date := hoy_ar();  -- (0043) lo vencido va al día hábil de hoy (antes, mañana), como VBI+ v162
+  u usuarios; un unidades; v_hoy date := hoy_ar();  -- (0043) lo vencido va al día hábil de hoy (antes, mañana), como VBI+ v162
   v_pami date; v_ult date; v_mes_txt text; v_fin_mes date;
   g gastos_mes; fl record; v_t date; v_fecha date; v_con integer := 0; v_pend integer := 0; v_salt integer := 0; v_total integer;
   v_fila uuid; v_etiq text; v_prev flujo_ajustes; v_nf text;
@@ -14168,7 +14168,7 @@ begin
     and texto_banco(concat_ws(' ', ff.etiqueta, ff.cuenta_contable, ff.apertura)) like '%CONSULTORIO%';
   if v_pami is null then
     v_ult := dia_habil_anterior(v_fin_mes + 1);
-    v_pami := case when to_char(v_ult, 'MM/YYYY') = v_mes_txt and v_ult >= v_hoy then v_ult else dia_habil_desde(v_manana) end;
+    v_pami := case when to_char(v_ult, 'MM/YYYY') = v_mes_txt and v_ult >= v_hoy then v_ult else dia_habil_desde(v_hoy) end;
   end if;
 
   -- Cruce con las facturas que el Flujo proyecta: mismo número y (mismo proveedor o importe cercano), o mismo proveedor e importe cercano.
@@ -14189,7 +14189,7 @@ begin
     if g.id is null then continue; end if;
     -- Fecha de pago de la planilla: PAMI o la que dice; lo vencido pasa a hoy (0043); siempre un día hábil.
     v_t := case when g.pami then v_pami else g.fecha end;
-    v_fecha := case when v_t is null then null else dia_habil_desde(case when v_t < v_hoy then v_manana else v_t end) end;
+    v_fecha := case when v_t is null then null else dia_habil_desde(case when v_t < v_hoy then v_hoy else v_t end) end;
     update gastos_mes set usada = true, factura_id = fl.origen_id, resultado = 'CON_FACTURA', fecha_flujo = v_fecha where id = g.id;
     if v_fecha is not null then
       v_prev := null;
@@ -14218,7 +14218,7 @@ begin
       v_salt := v_salt + 1;
       continue;
     end if;
-    v_fecha := dia_habil_desde(case when v_t < v_hoy then v_manana else v_t end);
+    v_fecha := dia_habil_desde(case when v_t < v_hoy then v_hoy else v_t end);
     v_fila := null;
     if g.fila is not null then
       select id into v_fila from flujo_filas where unidad_id = p_unidad and activa and tipo in ('CUENTA', 'APERTURA')
@@ -14253,8 +14253,10 @@ grant execute on function cargar_gastos_mes(uuid, integer, integer, text, jsonb)
 --   El Apps Script, cada día hábil a las 7, toma las facturas no pagadas con fecha de pago vencida, les pone hoy como fecha de
 --   pago programada (anotando quién y cuándo: "Cierre del día: no pagada al dd/mm") y manda un mail al controller con:
 --     · cuántas facturas pasan a hoy y por cuánto, por empresa;
---     · las proyecciones de la última semana que siguen sin factura ni pago (el Flujo las corre a hoy).
+--     · las proyecciones de la última semana que siguen sin factura ni pago (en VBI+ el Flujo las corre a hoy).
 --   El vencimiento de la factura no se toca.
+--   [A CONFIRMAR CON SANTI] En la app el Flujo proyecta desde hoy: una proyección vencida y no pagada deja de figurar (no se corre
+--   a hoy). El mail lo dice así y pide revisarlas. Si VBI+ las corre a hoy, el cambio va en flujo_lineas_entre, no acá.
 --
 --   En la app lo vencido ya se proyecta en el día hábil de hoy al calcular el Flujo (flujo_lineas_entre, 0028 y 0043): no hace falta
 --   mover fechas. Lo que faltaba es el REGISTRO del cierre y el mail. Esta migración agrega:
@@ -14304,28 +14306,42 @@ begin
     return jsonb_build_object('fecha', v_hoy, 'saltado', 'no hábil', 'simulado', false, 'empresas', '[]'::jsonb);
   end if;
 
-  for e in select id, nombre from empresas where organizacion_id = p_organizacion order by nombre loop
-    -- Facturas no pagadas con fecha vencida: el Flujo las pone hoy (vencido = true). Una fila por factura, con el saldo que queda.
-    select count(*), coalesce(sum(x.saldo), 0),
-           coalesce(jsonb_agg(jsonb_build_object('factura_id', x.origen_id, 'proveedor', x.contraparte, 'comprobante', x.concepto,
-                                                 'fecha_original', x.fecha_calculada, 'saldo', x.saldo) order by x.fecha_calculada, x.contraparte), '[]'::jsonb)
-      into v_n, v_imp, v_det
-    from (
-      select l.origen_id, min(l.contraparte) as contraparte, min(l.concepto) as concepto, min(l.fecha_calculada) as fecha_calculada,
-             round(sum(-l.importe), 2) as saldo
-      from flujo_lineas_entre(v_hoy, v_habil, null, false) l
-      where l.empresa_id = e.id and l.origen_tipo = 'FACTURA' and l.naturaleza = 'PROYECTADO' and l.vencido
-      group by l.origen_id
-    ) x;
+  -- El Flujo se calcula UNA vez para toda la organización (antes, una vez por empresa) y se reparte por empresa.
+  for e in
+    select em.id, em.nombre, coalesce(x.n, 0) as n, coalesce(x.imp, 0) as imp, coalesce(x.det, '[]'::jsonb) as det
+    from empresas em
+    left join (
+      -- Facturas no pagadas con fecha vencida: el Flujo las pone hoy (vencido = true). Una fila por factura, con el saldo que queda.
+      select y.empresa_id, count(*)::int as n, sum(y.saldo) as imp,
+             jsonb_agg(jsonb_build_object('factura_id', y.origen_id, 'proveedor', y.contraparte, 'comprobante', y.concepto,
+                                          'fecha_original', y.fecha_calculada, 'saldo', y.saldo) order by y.fecha_calculada, y.contraparte) as det
+      from (
+        select l.empresa_id, l.origen_id, min(l.contraparte) as contraparte, min(l.concepto) as concepto, min(l.fecha_calculada) as fecha_calculada,
+               round(sum(-l.importe), 2) as saldo
+        from flujo_lineas_entre(v_hoy, v_habil, null, false) l
+        join empresas e2 on e2.id = l.empresa_id and e2.organizacion_id = p_organizacion
+        where l.origen_tipo = 'FACTURA' and l.naturaleza = 'PROYECTADO' and l.vencido
+        group by l.empresa_id, l.origen_id
+      ) y
+      group by y.empresa_id
+    ) x on x.empresa_id = em.id
+    where em.organizacion_id = p_organizacion
+    order by em.nombre
+  loop
+    v_n := e.n; v_imp := e.imp; v_det := e.det;
 
-    -- Proyecciones activas con fecha en los últimos 7 días (antes de hoy): siguen sin factura ni pago y el Flujo las corre a hoy.
+    -- Proyecciones activas con fecha en los últimos 7 días (antes de hoy). OJO: el Flujo de la app proyecta desde hoy, así que
+    -- estas ya NO figuran en el Flujo (no se corren a hoy, a diferencia de las facturas). Se avisan para revisar si se pagaron
+    -- o reprogramarlas. No se avisan las que alguien ya movió o eliminó en la grilla (flujo_ajustes vigente).
     select coalesce(jsonb_agg(jsonb_build_object('proyeccion_id', p.id, 'fila', ff.etiqueta, 'concepto', p.concepto,
                                                  'fecha', o.fecha, 'importe', o.importe) order by o.fecha, ff.etiqueta), '[]'::jsonb)
       into v_proy
     from proyecciones p
     left join flujo_filas ff on ff.id = p.fila_id
     cross join lateral proyeccion_ocurrencias(p, v_hoy - 7, v_hoy - 1) o
-    where p.empresa_id = e.id and p.estado = 'ACTIVA';
+    where p.empresa_id = e.id and p.estado = 'ACTIVA'
+      and not exists (select 1 from flujo_ajustes a where a.origen_tipo = 'PROYECCION' and a.origen_id = p.id
+                        and a.ocurrencia = o.ocurrencia::text and a.reemplazado_en is null);
 
     if v_n = 0 and jsonb_array_length(v_proy) = 0 then continue; end if;
 
@@ -14362,8 +14378,11 @@ alter table procesos_log add constraint procesos_log_proceso_check check (proces
 --   porque el banco ya las debitó), con la cuenta GASTOS BANCARIOS y el débito como medio. xubio-bancos las sube en la próxima
 --   corrida (estado_xubio PENDIENTE), como ya hacía con las aprobadas a mano.
 --   Las que ya estaban pendientes de aprobación no se tocan: se aprueban como siempre.
+--   Si después se reclasifica todo lo del día y no queda nada facturable, el comprobante que todavía no subió ni se está
+--   enviando se rechaza, esté aprobado o no (antes solo los pendientes de aprobación: uno aprobado quedaba con los importes
+--   viejos y xubio-bancos lo subía igual).
 --
--- Parte de la última definición vigente (0034) y solo cambia el estado inicial y la marca de aprobación. Re-ejecutable.
+-- Parte de la última definición vigente (0034) y solo cambia el estado inicial, la marca de aprobación y ese rechazo. Re-ejecutable.
 
 create or replace function generar_comprobante_gastos(p_cuenta uuid, p_fecha date)
 returns uuid language plpgsql security definer set search_path = public as $$
@@ -14400,8 +14419,9 @@ begin
   v_nro := lpad(coalesce(f.punto_venta, v_pv)::text, 5, '0') || '-' || v_numero;
 
   if v_neto + v_iva + v_perc = 0 then
-    -- Ya no queda nada facturable ese día (se reclasificó): un comprobante sin aprobar ni enviar queda rechazado.
-    if f.id is not null and f.estado = 'PENDIENTE_APROBACION' and f.estado_xubio <> 'SUBIDA' and f.xubio_envio_en is null then
+    -- Ya no queda nada facturable ese día (se reclasificó): un comprobante que no subió ni se está enviando queda rechazado.
+    -- (0045) también si ya estaba aprobado: ahora nacen aprobados y xubio-bancos subiría los importes viejos.
+    if f.id is not null and f.estado <> 'RECHAZADA' and f.estado_xubio <> 'SUBIDA' and f.xubio_envio_en is null then
       update facturas set estado = 'RECHAZADA', motivo_validacion = 'Sin movimientos facturables: se reclasificaron', actualizado_en = now()
       where id = f.id;
     end if;

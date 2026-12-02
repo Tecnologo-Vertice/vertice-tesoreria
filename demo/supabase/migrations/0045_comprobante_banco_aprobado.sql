@@ -6,8 +6,11 @@
 --   porque el banco ya las debitó), con la cuenta GASTOS BANCARIOS y el débito como medio. xubio-bancos las sube en la próxima
 --   corrida (estado_xubio PENDIENTE), como ya hacía con las aprobadas a mano.
 --   Las que ya estaban pendientes de aprobación no se tocan: se aprueban como siempre.
+--   Si después se reclasifica todo lo del día y no queda nada facturable, el comprobante que todavía no subió ni se está
+--   enviando se rechaza, esté aprobado o no (antes solo los pendientes de aprobación: uno aprobado quedaba con los importes
+--   viejos y xubio-bancos lo subía igual).
 --
--- Parte de la última definición vigente (0034) y solo cambia el estado inicial y la marca de aprobación. Re-ejecutable.
+-- Parte de la última definición vigente (0034) y solo cambia el estado inicial, la marca de aprobación y ese rechazo. Re-ejecutable.
 
 create or replace function generar_comprobante_gastos(p_cuenta uuid, p_fecha date)
 returns uuid language plpgsql security definer set search_path = public as $$
@@ -44,8 +47,9 @@ begin
   v_nro := lpad(coalesce(f.punto_venta, v_pv)::text, 5, '0') || '-' || v_numero;
 
   if v_neto + v_iva + v_perc = 0 then
-    -- Ya no queda nada facturable ese día (se reclasificó): un comprobante sin aprobar ni enviar queda rechazado.
-    if f.id is not null and f.estado = 'PENDIENTE_APROBACION' and f.estado_xubio <> 'SUBIDA' and f.xubio_envio_en is null then
+    -- Ya no queda nada facturable ese día (se reclasificó): un comprobante que no subió ni se está enviando queda rechazado.
+    -- (0045) también si ya estaba aprobado: ahora nacen aprobados y xubio-bancos subiría los importes viejos.
+    if f.id is not null and f.estado <> 'RECHAZADA' and f.estado_xubio <> 'SUBIDA' and f.xubio_envio_en is null then
       update facturas set estado = 'RECHAZADA', motivo_validacion = 'Sin movimientos facturables: se reclasificaron', actualizado_en = now()
       where id = f.id;
     end if;

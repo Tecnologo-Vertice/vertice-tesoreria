@@ -74,7 +74,7 @@ export function armarMailCierre(c: Cierre): { asunto: string; html: string; fact
         `<tr><td ${td}><b>Total</b></td><td ${td} align="right"><b>${facturas}</b></td><td ${td} align="right"><b>${esc(pesos(total))}</b></td></tr></table>`,
     )
   partes.push(
-    `<p><b>Proyecciones sin factura ni pago de la última semana:</b> ${proys.length ? `${proys.length} (el Flujo las corre a hoy si no llegaron)` : 'ninguna'}</p>`,
+    `<p><b>Proyecciones sin factura ni pago de la última semana:</b> ${proys.length ? `${proys.length} (ya no figuran en el Flujo: revisá si se pagaron o reprogramalas)` : 'ninguna'}</p>`,
   )
   if (proys.length)
     partes.push(

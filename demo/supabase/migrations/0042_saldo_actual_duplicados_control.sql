@@ -238,7 +238,7 @@ from cheques ch where ch.anulacion_xubio in ('PENDIENTE', 'ERROR')
 union all
 -- 0042: facturas que no aparecen en el Flujo (VBI+ v162). Revisar, no urgentes.
 select x.empresa_id, x.motivo, pr.nombre, x.fecha,
-       coalesce(u.nombre || ' · ', '') || f.tipo || ' ' || lpad(f.punto_venta::text, 5, '0') || '-' || lpad(f.numero::text, 8, '0') || ' · ' || x.detalle,
+       coalesce(u.nombre || ' · ', '') || coalesce(f.tipo, '') || ' ' || lpad(f.punto_venta::text, 5, '0') || '-' || lpad(f.numero::text, 8, '0') || ' · ' || x.detalle,
        x.importe, 2
 from facturas_fuera_del_flujo x
 join facturas f on f.id = x.factura_id

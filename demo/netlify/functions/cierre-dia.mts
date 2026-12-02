@@ -6,6 +6,7 @@ import type { Config } from '@netlify/functions'
 import { organizacionesActivas, supabaseAdmin } from './lib/comun'
 import { correrCierreDelDia, envioRealCierre } from './lib/cierre-dia'
 import { enviadorConfigurado } from './lib/control-diario'
+import { conBloqueo } from './lib/xubio-ida-vuelta'
 
 export default async () => {
   const db = supabaseAdmin()
@@ -19,8 +20,10 @@ export default async () => {
   const enviador = enviadorConfigurado()
   for (const organizacionId of organizaciones) {
     try {
-      const r = await correrCierreDelDia(db, { organizacionId, real, enviador })
-      console.log('Cierre del día:', organizacionId, r.estado, r.detalle)
+      // Una corrida a la vez por organización (tomar_bloqueo): dos corridas juntas mandarían el mail dos veces.
+      const r = await conBloqueo(db, `CIERRE_DIA:${organizacionId}`, () => correrCierreDelDia(db, { organizacionId, real, enviador }))
+      if (!r) console.log('Cierre del día:', organizacionId, 'otra corrida en curso: se omite')
+      else console.log('Cierre del día:', organizacionId, r.estado, r.detalle)
     } catch (e) {
       console.error('Cierre del día:', organizacionId, e)
     }

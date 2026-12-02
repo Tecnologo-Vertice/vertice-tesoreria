@@ -359,7 +359,7 @@ grant execute on function flujo_lineas_entre(date, date, uuid, boolean) to authe
 create or replace function cargar_gastos_mes(p_unidad uuid, p_anio integer, p_mes integer, p_archivo text, p_lineas jsonb)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
-  u usuarios; un unidades; v_hoy date := hoy_ar(); v_manana date := hoy_ar();  -- (0043) lo vencido va al día hábil de hoy (antes, mañana), como VBI+ v162
+  u usuarios; un unidades; v_hoy date := hoy_ar();  -- (0043) lo vencido va al día hábil de hoy (antes, mañana), como VBI+ v162
   v_pami date; v_ult date; v_mes_txt text; v_fin_mes date;
   g gastos_mes; fl record; v_t date; v_fecha date; v_con integer := 0; v_pend integer := 0; v_salt integer := 0; v_total integer;
   v_fila uuid; v_etiq text; v_prev flujo_ajustes; v_nf text;
@@ -402,7 +402,7 @@ begin
     and texto_banco(concat_ws(' ', ff.etiqueta, ff.cuenta_contable, ff.apertura)) like '%CONSULTORIO%';
   if v_pami is null then
     v_ult := dia_habil_anterior(v_fin_mes + 1);
-    v_pami := case when to_char(v_ult, 'MM/YYYY') = v_mes_txt and v_ult >= v_hoy then v_ult else dia_habil_desde(v_manana) end;
+    v_pami := case when to_char(v_ult, 'MM/YYYY') = v_mes_txt and v_ult >= v_hoy then v_ult else dia_habil_desde(v_hoy) end;
   end if;
 
   -- Cruce con las facturas que el Flujo proyecta: mismo número y (mismo proveedor o importe cercano), o mismo proveedor e importe cercano.
@@ -423,7 +423,7 @@ begin
     if g.id is null then continue; end if;
     -- Fecha de pago de la planilla: PAMI o la que dice; lo vencido pasa a hoy (0043); siempre un día hábil.
     v_t := case when g.pami then v_pami else g.fecha end;
-    v_fecha := case when v_t is null then null else dia_habil_desde(case when v_t < v_hoy then v_manana else v_t end) end;
+    v_fecha := case when v_t is null then null else dia_habil_desde(case when v_t < v_hoy then v_hoy else v_t end) end;
     update gastos_mes set usada = true, factura_id = fl.origen_id, resultado = 'CON_FACTURA', fecha_flujo = v_fecha where id = g.id;
     if v_fecha is not null then
       v_prev := null;
@@ -452,7 +452,7 @@ begin
       v_salt := v_salt + 1;
       continue;
     end if;
-    v_fecha := dia_habil_desde(case when v_t < v_hoy then v_manana else v_t end);
+    v_fecha := dia_habil_desde(case when v_t < v_hoy then v_hoy else v_t end);
     v_fila := null;
     if g.fila is not null then
       select id into v_fila from flujo_filas where unidad_id = p_unidad and activa and tipo in ('CUENTA', 'APERTURA')

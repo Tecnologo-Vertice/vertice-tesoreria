@@ -3,8 +3,10 @@
 --   El Apps Script, cada día hábil a las 7, toma las facturas no pagadas con fecha de pago vencida, les pone hoy como fecha de
 --   pago programada (anotando quién y cuándo: "Cierre del día: no pagada al dd/mm") y manda un mail al controller con:
 --     · cuántas facturas pasan a hoy y por cuánto, por empresa;
---     · las proyecciones de la última semana que siguen sin factura ni pago (el Flujo las corre a hoy).
+--     · las proyecciones de la última semana que siguen sin factura ni pago (en VBI+ el Flujo las corre a hoy).
 --   El vencimiento de la factura no se toca.
+--   [A CONFIRMAR CON SANTI] En la app el Flujo proyecta desde hoy: una proyección vencida y no pagada deja de figurar (no se corre
+--   a hoy). El mail lo dice así y pide revisarlas. Si VBI+ las corre a hoy, el cambio va en flujo_lineas_entre, no acá.
 --
 --   En la app lo vencido ya se proyecta en el día hábil de hoy al calcular el Flujo (flujo_lineas_entre, 0028 y 0043): no hace falta
 --   mover fechas. Lo que faltaba es el REGISTRO del cierre y el mail. Esta migración agrega:
@@ -54,28 +56,42 @@ begin
     return jsonb_build_object('fecha', v_hoy, 'saltado', 'no hábil', 'simulado', false, 'empresas', '[]'::jsonb);
   end if;
 
-  for e in select id, nombre from empresas where organizacion_id = p_organizacion order by nombre loop
-    -- Facturas no pagadas con fecha vencida: el Flujo las pone hoy (vencido = true). Una fila por factura, con el saldo que queda.
-    select count(*), coalesce(sum(x.saldo), 0),
-           coalesce(jsonb_agg(jsonb_build_object('factura_id', x.origen_id, 'proveedor', x.contraparte, 'comprobante', x.concepto,
-                                                 'fecha_original', x.fecha_calculada, 'saldo', x.saldo) order by x.fecha_calculada, x.contraparte), '[]'::jsonb)
-      into v_n, v_imp, v_det
-    from (
-      select l.origen_id, min(l.contraparte) as contraparte, min(l.concepto) as concepto, min(l.fecha_calculada) as fecha_calculada,
-             round(sum(-l.importe), 2) as saldo
-      from flujo_lineas_entre(v_hoy, v_habil, null, false) l
-      where l.empresa_id = e.id and l.origen_tipo = 'FACTURA' and l.naturaleza = 'PROYECTADO' and l.vencido
-      group by l.origen_id
-    ) x;
+  -- El Flujo se calcula UNA vez para toda la organización (antes, una vez por empresa) y se reparte por empresa.
+  for e in
+    select em.id, em.nombre, coalesce(x.n, 0) as n, coalesce(x.imp, 0) as imp, coalesce(x.det, '[]'::jsonb) as det
+    from empresas em
+    left join (
+      -- Facturas no pagadas con fecha vencida: el Flujo las pone hoy (vencido = true). Una fila por factura, con el saldo que queda.
+      select y.empresa_id, count(*)::int as n, sum(y.saldo) as imp,
+             jsonb_agg(jsonb_build_object('factura_id', y.origen_id, 'proveedor', y.contraparte, 'comprobante', y.concepto,
+                                          'fecha_original', y.fecha_calculada, 'saldo', y.saldo) order by y.fecha_calculada, y.contraparte) as det
+      from (
+        select l.empresa_id, l.origen_id, min(l.contraparte) as contraparte, min(l.concepto) as concepto, min(l.fecha_calculada) as fecha_calculada,
+               round(sum(-l.importe), 2) as saldo
+        from flujo_lineas_entre(v_hoy, v_habil, null, false) l
+        join empresas e2 on e2.id = l.empresa_id and e2.organizacion_id = p_organizacion
+        where l.origen_tipo = 'FACTURA' and l.naturaleza = 'PROYECTADO' and l.vencido
+        group by l.empresa_id, l.origen_id
+      ) y
+      group by y.empresa_id
+    ) x on x.empresa_id = em.id
+    where em.organizacion_id = p_organizacion
+    order by em.nombre
+  loop
+    v_n := e.n; v_imp := e.imp; v_det := e.det;
 
-    -- Proyecciones activas con fecha en los últimos 7 días (antes de hoy): siguen sin factura ni pago y el Flujo las corre a hoy.
+    -- Proyecciones activas con fecha en los últimos 7 días (antes de hoy). OJO: el Flujo de la app proyecta desde hoy, así que
+    -- estas ya NO figuran en el Flujo (no se corren a hoy, a diferencia de las facturas). Se avisan para revisar si se pagaron
+    -- o reprogramarlas. No se avisan las que alguien ya movió o eliminó en la grilla (flujo_ajustes vigente).
     select coalesce(jsonb_agg(jsonb_build_object('proyeccion_id', p.id, 'fila', ff.etiqueta, 'concepto', p.concepto,
                                                  'fecha', o.fecha, 'importe', o.importe) order by o.fecha, ff.etiqueta), '[]'::jsonb)
       into v_proy
     from proyecciones p
     left join flujo_filas ff on ff.id = p.fila_id
     cross join lateral proyeccion_ocurrencias(p, v_hoy - 7, v_hoy - 1) o
-    where p.empresa_id = e.id and p.estado = 'ACTIVA';
+    where p.empresa_id = e.id and p.estado = 'ACTIVA'
+      and not exists (select 1 from flujo_ajustes a where a.origen_tipo = 'PROYECCION' and a.origen_id = p.id
+                        and a.ocurrencia = o.ocurrencia::text and a.reemplazado_en is null);
 
     if v_n = 0 and jsonb_array_length(v_proy) = 0 then continue; end if;
 
