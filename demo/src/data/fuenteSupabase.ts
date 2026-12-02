@@ -734,6 +734,11 @@ export class FuenteSupabase implements Fuente {
         anulacionManualPor: s(r.anulacion_manual_por),
         anulacionManualNota: s(r.anulacion_manual_nota),
         observaciones: s(r.observaciones),
+        // Débito en Xubio (0025 y robot de 0039; VBI+ v158)
+        xubioDebitoId: s(r.xubio_debito_id),
+        robotDebitoEstado: s(r.robot_debito_estado),
+        robotDebitoModo: s(r.robot_debito_modo),
+        robotDebitoDetalle: s(r.robot_debito_detalle),
         pagos: chequesPagos.filter((x) => x.cheque === String(r.id)).map((x) => ({ pagoId: x.pago, importe: x.importe })),
       }))
       return {

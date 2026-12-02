@@ -459,6 +459,12 @@ export interface Cheque {
   anulacionManualPor?: string
   anulacionManualNota?: string
   observaciones?: string
+  /** Débito del cheque en Xubio (VBI+ v158): id del movimiento en Xubio si ya se registró. */
+  xubioDebitoId?: string
+  /** Lo que devolvió el robot al debitarlo en Xubio (0039): estado, modo (prueba/real) y detalle. */
+  robotDebitoEstado?: string
+  robotDebitoModo?: string
+  robotDebitoDetalle?: string
   /** Pagos del lote que cubre (cheques_pagos). */
   pagos: { pagoId: string; importe: number }[]
 }

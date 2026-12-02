@@ -228,7 +228,13 @@ const inicio = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1).toISOString().
 const pfp = (await val(`select crear_proyeccion($1) id`, [{ empresa_id: 'india', unidad_id: unidadIndia, fila_id: fila, concepto: 'PFP V116427 (ficticio)',
   importe: -682187, fecha_inicio: inicio, recurrencia: 'MENSUAL', dia_mes: 16, cuotas: 3, origen: 'PLAN_PAGO' }])).id
 let occ = await filas(`select ocurrencia, fecha, importe::float from flujo_lineas where origen_id = $1 order by fecha`, [pfp])
-check('plan de pago mensual en 3 cuotas: 3 líneas de −682.187, en día hábil', occ.length === 3 && occ.every((o) => o.importe === -682187 && o.fecha.getUTCDay() % 6 !== 0), JSON.stringify(occ.map((o) => o.fecha)))
+// (0046) Desde 0046 la proyección sin proveedor se consume con lo que la fila ya trae ese mes (como el motor del Apps Script): la cuota del
+// primer mes baja por lo que ya hay en la fila SIN_CLASIFICAR de esa unidad en ese mes; las otras dos quedan enteras.
+const yaTrae = n((await val(`select coalesce(sum(abs(importe)), 0) s from flujo_lineas where unidad_id = $1 and fila_id = $2 and origen_tipo <> 'PROYECCION'
+  and to_char(fecha, 'YYYY-MM') = to_char($3::date, 'YYYY-MM')`, [unidadIndia, fila, occ[0]?.fecha])).s)
+check('plan de pago mensual en 3 cuotas: 3 líneas de −682.187 (la primera, menos lo que la fila ya trae ese mes), en día hábil',
+  occ.length === 3 && occ.every((o) => o.fecha.getUTCDay() % 6 !== 0) && occ[1].importe === -682187 && occ[2].importe === -682187
+  && Math.abs(occ[0].importe - (-682187 + yaTrae)) < 0.01, JSON.stringify(occ.map((o) => [o.fecha, o.importe])) + ' · ya trae ' + yaTrae)
 await db.query(`select ajustar_linea_flujo('PROYECCION', $1, $2, null, null, true, 'Plan cancelado')`, [pfp, occ[0].ocurrencia])
 check('eliminar una cuota: quedan 2', (await val(`select count(*)::int n from flujo_lineas where origen_id = $1`, [pfp])).n === 2)
 await db.query(`select cancelar_proyeccion($1, 'Plan caduco')`, [pfp])

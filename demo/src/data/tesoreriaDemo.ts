@@ -612,18 +612,35 @@ export function lineasFlujo(e: EstadoTesoreria, facturas: Factura[], hoyIso: str
       })
     }
   }
-  // PROYECTADO · proyecciones de hoy a 180 días.
+  // PROYECTADO · proyecciones (0046, como el motor del Apps Script): de 45 días atrás (ventana estándar del Flujo) a 180 días.
+  // Las vencidas van al día hábil de hoy (más abajo) y a cada ocurrencia se le descuenta lo que la fila ya trae ese mes (consumo).
+  const desdeProy = iso(addDays(parseIso(hoyIso), -45))
   const hasta = iso(addDays(parseIso(hoyIso), 180))
+  const hoyHabilProy = diaHabilDesde(hoyIso, fer)
+  // Lo que el mes ya trae por unidad / fila / mes (lo que no es proyección). La demo no guarda proveedor en las proyecciones:
+  // consume cualquiera de la fila y el mes (en la base, con proveedor, solo consumen las líneas del mismo proveedor).
+  const pozo = new Map<string, number>()
+  for (const b of base) {
+    const venc = b.naturaleza === 'PROYECTADO' && b.fecha < hoyIso
+    const k = `${b.unidadId}|${b.filaId}|${(venc ? hoyHabilProy : b.fecha).slice(0, 7)}`
+    pozo.set(k, (pozo.get(k) ?? 0) + Math.abs(b.importe))
+  }
   // Fila manual (0038): lo cargado a mano (origen MANUAL) reemplaza ese día a las demás proyecciones de la fila; si no hay carga, suman.
   const cargasManuales = new Set<string>()
   for (const p of e.proyecciones) {
     if (p.estado === 'ACTIVA' && p.origen === 'MANUAL' && e.filas.find((f) => f.id === p.filaId)?.manual)
-      for (const o of ocurrenciasProyeccion(p, hoyIso, hasta, fer)) cargasManuales.add(`${p.filaId}|${o.fecha}`)
+      for (const o of ocurrenciasProyeccion(p, desdeProy, hasta, fer)) cargasManuales.add(`${p.filaId}|${o.fecha}`)
   }
   for (const p of e.proyecciones) {
     if (p.estado !== 'ACTIVA') continue
-    for (const o of ocurrenciasProyeccion(p, hoyIso, hasta, fer)) {
+    for (const o of ocurrenciasProyeccion(p, desdeProy, hasta, fer)) {
       if (p.origen !== 'MANUAL' && cargasManuales.has(`${p.filaId}|${o.fecha}`)) continue
+      const k = `${p.unidadId}|${p.filaId}|${o.fecha.slice(0, 7)}`
+      const disp = pozo.get(k) ?? 0
+      const consumido = Math.min(Math.abs(o.importe), disp)
+      pozo.set(k, disp - consumido)
+      const resto = r2(Math.abs(o.importe) - consumido)
+      if (resto < 1) continue // la consumieron facturas, pagos o movimientos del mes
       base.push({
         empresaId: p.empresaId,
         unidadId: p.unidadId,
@@ -633,9 +650,9 @@ export function lineasFlujo(e: EstadoTesoreria, facturas: Factura[], hoyIso: str
         ocurrencia: o.ocurrencia,
         naturaleza: 'PROYECTADO',
         fecha: o.fecha,
-        importe: o.importe,
+        importe: Math.sign(o.importe) * resto,
         contraparte: p.concepto,
-        concepto: p.concepto,
+        concepto: consumido > 0 ? `${p.concepto} (saldo: el mes ya trae ${Math.round(consumido)})` : p.concepto,
       })
     }
   }

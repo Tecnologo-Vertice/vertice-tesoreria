@@ -249,6 +249,7 @@ export function Cheques() {
                     <td className="px-3 py-2.5">
                       <div className="flex flex-col items-start gap-1">
                         <Badge tone={est.tone}>{est.label}</Badge>
+                        {c.estado === 'DEBITADO' && <BadgeDebitoXubio c={c} />}
                         {xubioPend && (
                           <Badge tone={c.anulacionXubio === 'ERROR' ? 'rojo' : 'naranja'} title="La emisión es una orden de pago: Xubio no la borra por API">
                             Falta anular en Xubio
@@ -301,6 +302,20 @@ export function Cheques() {
       )}
     </div>
   )
+}
+
+/** Si el débito del cheque ya está registrado en Xubio (VBI+ v158). Lo registra el robot (0039) o se carga a mano en Xubio. */
+function BadgeDebitoXubio({ c }: { c: Cheque }) {
+  if (c.xubioDebitoId) return <Badge tone="verde" title={`Movimiento de Xubio ${c.xubioDebitoId}`}>Débito en Xubio</Badge>
+  const real = c.robotDebitoModo === 'real'
+  if (real && (c.robotDebitoEstado === 'REVISAR' || c.robotDebitoEstado === 'ERROR_DEBITO' || c.robotDebitoEstado === 'SIN_OP'))
+    return (
+      <Badge tone={c.robotDebitoEstado === 'ERROR_DEBITO' ? 'rojo' : 'naranja'} title={c.robotDebitoDetalle ?? 'El robot no pudo registrar el débito en Xubio'}>
+        Débito en Xubio: revisar
+      </Badge>
+    )
+  if (c.robotDebitoModo === 'prueba') return <Badge title={c.robotDebitoDetalle ?? 'El robot lo procesó en modo prueba: no se registró en Xubio'}>Débito en Xubio: en prueba</Badge>
+  return <Badge title="No hay un débito registrado en Xubio para este cheque. Si se cargó a mano en Xubio, no se ve acá.">Sin débito en Xubio</Badge>
 }
 
 function ModalDebitado({ cheque, onClose }: { cheque: Cheque; onClose: () => void }) {
