@@ -149,8 +149,9 @@ check('comprobante: neto 100 + IVA 21 + percepciones 3 = 124 (el SIRCREB de 4 va
 check('comprobante: 09990-20261124 del banco (por CUIT), nace pagado', f.punto_venta === 9990 && f.numero === 20261124 && f.cuit === '30999999991' && n(f.pagado) === 124)
 check('regenerar el mismo día no duplica', (await val(`select generar_comprobante_gastos($1, '2026-11-24') = $2 x`, [ca, fid])).x)
 await como('admin@prueba.com')
-await db.query(`select aprobar_factura($1, 'GASTOS BANCARIOS', 'DEBITO', null::integer, greatest(hoy_ar(), (select vencimiento from facturas where id = $1)))`, [fid])
-check('aprobado: queda PAGADA, no "para pagar"', (await val(`select estado from facturas where id = $1`, [fid])).estado === 'PAGADA')
+// 0045 (VBI+ v156): el comprobante del banco nace aprobado y pagado; ya no pasa por Aprobación.
+check('nace aprobado: queda PAGADA, no "para pagar" ni pendiente de aprobación', (await val(`select estado from facturas where id = $1`, [fid])).estado === 'PAGADA'
+  && (await val(`select aprobado_en is not null a from facturas where id = $1`, [fid])).a)
 check('el comprobante no se proyecta como deuda en el Flujo', (await val(`select count(*)::int n from flujo_lineas where origen_id = $1`, [fid])).n === 0)
 await servidor()
 await db.query(`update facturas set estado_xubio = 'SUBIDA', xubio_id = 'X1' where id = $1`, [fid])
@@ -207,9 +208,9 @@ await db.query(`select aprobar_factura($1, 'PROVEEDORES LOCALES', 'TRANSFERENCIA
 await como('teso@prueba.com')
 await db.query(`select definir_pago_factura($1, 'ANTICIPO_PARCIAL', 30)`, [fac])
 let tr = await filas(`select ocurrencia, fecha, importe::float from flujo_lineas where origen_id = $1 order by ocurrencia`, [fac])
-const manana = (await val(`select dia_habil_desde(hoy_ar() + 1) d`)).d
-check('anticipo 30 %: 300 el próximo día hábil y 700 al vencimiento',
-  tr.length === 2 && tr[0].ocurrencia === 'ANTICIPO' && tr[0].importe === -300 && +tr[0].fecha === +manana && tr[1].importe === -700 && tr[1].fecha.toISOString().startsWith(vto), JSON.stringify(tr))
+const habilHoy = (await val(`select dia_habil_desde(hoy_ar()) d`)).d  // 0043: el anticipo va al día hábil de hoy (antes, mañana)
+check('anticipo 30 %: 300 el día hábil de hoy y 700 al vencimiento',
+  tr.length === 2 && tr[0].ocurrencia === 'ANTICIPO' && tr[0].importe === -300 && +tr[0].fecha === +habilHoy && tr[1].importe === -700 && tr[1].fecha.toISOString().startsWith(vto), JSON.stringify(tr))
 await falla('el % va solo con anticipo parcial', `select definir_pago_factura($1, 'CUENTA_CORRIENTE', 30)`, [fac], /porcentaje/)
 
 // ---------------------------------------------------------------- Ajustes: mover, editar, eliminar (lo de hoy con los PFP)

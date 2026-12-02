@@ -283,6 +283,17 @@ function enviadorFalso(falla = false) {
 }
 
 check('hoy en Buenos Aires a las 11 UTC es el mismo día', control.hoyBuenosAires(AHORA) === '2026-11-26' && control.hoyBuenosAires(new Date('2026-11-27T01:00:00Z')) === '2026-11-26')
+// 0042: los avisos de facturas fuera del Flujo llegan con nombre legible, como "revisar".
+{
+  const mf = control.armarMailControl('2026-12-01', { india: 'INDIA ADV S.A.' }, [
+    { empresa_id: 'india', control: 'FACTURA_SIN_FILA', sujeto: 'D Y R INSUMOS S.R.L.', fecha: '2026-12-01', detalle: 'India · Factura A 00001-00006492 · Queda en "Sin clasificar"', importe: 250450, gravedad: 2 },
+    { empresa_id: 'india', control: 'FACTURA_FUERA_FLUJO', sujeto: 'OLEA', fecha: '2026-12-01', detalle: 'sin línea', importe: 360000, gravedad: 2 },
+    { empresa_id: 'india', control: 'FACTURA_SIN_APROBAR', sujeto: 'GALINDO', fecha: '2026-11-12', detalle: 'Pendiente de aprobación', importe: 80000, gravedad: 2 },
+  ])
+  check('mail: los tres avisos de facturas con nombre legible y sin urgentes en el asunto',
+    /Factura sin renglón en el Flujo/.test(mf.html) && /Factura para pagar que no está en el Flujo/.test(mf.html) && /Factura sin aprobar/.test(mf.html) &&
+      /3 pendientes/.test(mf.asunto) && !/urgente/.test(mf.asunto), mf.asunto)
+}
 
 m = mundo({ control_bancos: hallazgos() })
 let ev = enviadorFalso()

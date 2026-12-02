@@ -31,7 +31,7 @@ import type {
 import type { DatosTesoreria, PendienteXubio } from './fuente'
 import { PLAN_CUENTAS, PROVEEDORES } from './demo'
 import { addDays, iso, parseIso } from '../lib/format'
-import { diaHabilAnterior, diaHabilDesde, ocurrenciasProyeccion, sumarHabiles, textoBanco } from '../lib/tesoreria'
+import { diaHabilAnterior, diaHabilDesde, ocurrenciasProyeccion, saldoActualLocal, sumarHabiles, textoBanco } from '../lib/tesoreria'
 
 export interface AjusteDemo {
   id: string
@@ -580,8 +580,7 @@ export function lineasFlujo(e: EstadoTesoreria, facturas: Factura[], hoyIso: str
       concepto: `Cheque ${ch.numero}`,
     })
   }
-  const manana = iso(addDays(parseIso(hoyIso), 1))
-  // PROYECTADO · facturas por pagar, en tramos (anticipo pendiente el próximo día hábil, resto a su fecha).
+  // PROYECTADO · facturas por pagar, en tramos (anticipo pendiente el día hábil de hoy, resto a su fecha). 0043: antes, mañana.
   for (const f of facturas) {
     if (f.estado !== 'PARA_PAGAR' && f.estado !== 'PAGADA_PARCIAL') continue
     if (/cr[eé]dito/i.test(f.tipo)) continue
@@ -593,7 +592,7 @@ export function lineasFlujo(e: EstadoTesoreria, facturas: Factura[], hoyIso: str
     const fechaSaldo =
       f.fechaPago ?? ((f.metodoPago === 'CHEQUE' || f.metodoPago === 'ECHEQ') && f.diasCheque ? iso(addDays(parseIso(f.fecha), f.diasCheque)) : f.vencimiento)
     const tramos: [string, string, number][] = [
-      ['ANTICIPO', diaHabilDesde(f.fecha > manana ? f.fecha : manana, fer), anticipoPend],
+      ['ANTICIPO', diaHabilDesde(f.fecha > hoyIso ? f.fecha : hoyIso, fer), anticipoPend],
       ['SALDO', fechaSaldo, r2(f.total - f.pagado - anticipoPend)],
     ]
     for (const [oc, fecha, imp] of tramos) {
@@ -767,6 +766,16 @@ export function vistaTesoreria(e: EstadoTesoreria, facturas: Factura[], hoyIso: 
     filas: e.filas,
     lineas,
     control: controlFlujo(e, lineas),
+    saldoActual: saldoActualLocal({
+      unidades: e.unidades,
+      cuentas: e.cuentas,
+      saldos: e.saldos,
+      cheques: e.cheques,
+      pagos: pagos.map((p) => ({ empresaId: p.empresaId, fecha: p.fecha, importe: p.importe, medio: p.medio, estado: p.estado, cuentaId: e.cuentas.find((c) => c.nombre === p.cuentaOrigen)?.id })),
+      feriados: new Set(e.feriados),
+      hoy: hoyIso,
+      desde: iso(addDays(parseIso(hoyIso), -45)),
+    }),
     proyecciones: e.proyecciones,
     fotos: e.fotos ?? [],
     cuentasContables: [...new Set([...PLAN_CUENTAS, ...usadas, 'IVA COMPRAS', 'Fondos Comun de Inversion Bancos'])].sort((a, b) => a.localeCompare(b)),

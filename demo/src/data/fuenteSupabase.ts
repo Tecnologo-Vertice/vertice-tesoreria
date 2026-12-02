@@ -3,7 +3,8 @@
 // funciones de Netlify porque necesitan claves que nunca van al navegador.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Auditoria, ComprobanteEjemplo, CuentaOrigen, Documento, Empresa, EstadoEspejo, Factura, LecturaComprobante, Pago, Proveedor, Usuario } from '../types'
+import type {
+  SaldoActual, Auditoria, ComprobanteEjemplo, CuentaOrigen, Documento, Empresa, EstadoEspejo, Factura, LecturaComprobante, Pago, Proveedor, Usuario } from '../types'
 import type { AlcanceProyeccion, CambioLinea, DatosTesoreria, NuevaProyeccion, NuevoCheque, OpcionesExtracto, PendienteXubio, ResultadoCorridaBancos, ResultadoExtracto } from './fuente'
 import { leerResultadoExtracto } from './resultadoExtracto'
 import type {
@@ -178,7 +179,7 @@ export class FuenteSupabase implements Fuente {
   }
 
   async cargar(): Promise<Datos> {
-    const [empresas, proveedores, cuentasOrigen, plan, facturas, pagosRaw, vinculos, auditoria, documentos, espejo, productos, ncs, plazoEnvioXubioSeg] = await Promise.all([
+    const [empresas, proveedores, cuentasOrigen, plan, facturas, pagosRaw, vinculos, auditoria, documentos, espejo, productos, ncs, plazoEnvioXubioSeg, duplicados] = await Promise.all([
       this.lista<Empresa>('empresas', (r) => ({ id: String(r.id), nombre: String(r.nombre), corto: String(r.nombre_corto), cuit: String(r.cuit), erp: String(r.erp) as Empresa['erp'], organizacionId: s(r.organizacion_id) })),
       this.lista<Proveedor>('proveedores', (r) => ({
         id: String(r.id),
@@ -256,11 +257,15 @@ export class FuenteSupabase implements Fuente {
       this.lista<{ factura: string; nc: string; importe: number }>('notas_credito_aplicadas', (r) => ({ factura: String(r.factura_id), nc: String(r.nc_id), importe: n(r.importe) })).catch(() => [] as { factura: string; nc: string; importe: number }[]),
       // Plazo para dar por cortado un envío a Xubio (0016). Sin la migración, sin dato: la pantalla no ofrece liberar.
       this.rpc<number>('plazo_envio_xubio_segundos', {}).then((v) => (typeof v === 'number' && v > 0 ? v : undefined)).catch(() => undefined),
+      // Posible duplicado de las facturas sin aprobar (0042). Sin la migración, vacío.
+      this.posiblesDuplicados().catch(() => new Map<string, string>()),
     ])
     this.organizacionDe = new Map(empresas.flatMap((e) => (e.organizacionId ? [[e.id, e.organizacionId] as [string, string]] : [])))
     for (const f of facturas) {
       const a = ncs.filter((x) => x.factura === f.id)
       if (a.length) f.ncAplicadas = a.map((x) => ({ ncId: x.nc, importe: x.importe }))
+      const dup = duplicados.get(f.id)
+      if (dup) f.posibleDuplicado = dup
     }
     const comunes = plan.filter((c) => !c.empresa && c.activa).map((c) => c.nombre)
     const planPorEmpresa: Record<string, string[]> = {}
@@ -750,6 +755,7 @@ export class FuenteSupabase implements Fuente {
         filas,
         lineas,
         control,
+        saldoActual: await this.saldoActual(desde),
         proyecciones,
         fotos: await this.fotosFlujo(),
         cuentasContables: [...new Set(filas.map((f) => f.cuentaContable).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b)),
@@ -775,6 +781,7 @@ export class FuenteSupabase implements Fuente {
         filas: [],
         lineas: [],
         control: [],
+        saldoActual: [],
         proyecciones: [],
         fotos: [],
         cuentasContables: [],
@@ -810,6 +817,31 @@ export class FuenteSupabase implements Fuente {
     const { data, error } = await this.db.from('avisos_fci').select('cuenta_origen_id, cuenta, madre, fecha, detalle').order('fecha', { ascending: false }).limit(200)
     if (error) return []
     return (data as Row[]).map((r) => ({ cuentaId: String(r.cuenta_origen_id), cuenta: String(r.cuenta), madre: String(r.madre), fecha: String(r.fecha), detalle: String(r.detalle) }))
+  }
+
+  /** Saldo actual del Flujo (0042, flujo_saldo_actual_rango) desde una fecha hasta hoy. Sin la migración, lista vacía. */
+  private async saldoActual(desde: string): Promise<SaldoActual[]> {
+    const { data, error } = await this.db.rpc('flujo_saldo_actual_rango', { p_desde: desde, p_hasta: null })
+    if (error) return []
+    return ((data ?? []) as Row[]).map((r) => ({
+      unidadId: String(r.unidad_id),
+      fecha: String(r.fecha),
+      fechaAnterior: String(r.fecha_anterior),
+      saldoBancosAnterior: nu(r.saldo_bancos_anterior),
+      cuentas: n(r.cuentas),
+      cuentasConSaldo: n(r.cuentas_con_saldo),
+      chequesDelDia: n(r.cheques_del_dia),
+      pagosDelDia: n(r.pagos_del_dia),
+      saldoActual: nu(r.saldo_actual),
+      completo: r.completo === true,
+    }))
+  }
+
+  /** Avisos de posible duplicado de las facturas sin aprobar (vista facturas_posible_duplicado, 0042). Sin la migración, vacío. */
+  private async posiblesDuplicados(): Promise<Map<string, string>> {
+    const { data, error } = await this.db.from('facturas_posible_duplicado').select('factura_id, posible_duplicado').limit(5000)
+    if (error) return new Map()
+    return new Map((data as Row[]).map((r) => [String(r.factura_id), String(r.posible_duplicado)]))
   }
 
   /** saldos_arrastrados (0040) de los últimos 20 días. Sin la migración, lista vacía. */

@@ -83,6 +83,8 @@ check('el ajuste ELIMINAR saca la línea del Flujo', (await uno(`select count(*)
 
 // Reglas del Flujo
 check('Mapa: PROVEEDOR → regla con texto y fila', (await uno(`select count(*)::int n from flujo_reglas r join flujo_filas f on f.id = r.fila_id where r.si_texto = 'ASEGURADORA FICTICIA' and f.etiqueta = '53001007 SEGUROS'`)).n >= 1)
+check('Mapa: PROVEEDOR_PRIMERO → regla de proveedor antes que las de cuenta', (await uno(`select count(*)::int n from flujo_reglas r where r.si_texto = 'SEGUROS PRIMERO' and r.si_cuenta_contable is null and r.prioridad < 10 * 100 - 99`)).n === 1)
+check('Mapa: PROVEEDOR_PRIMERO "PROVEEDOR|CUENTA" → proveedor y cuenta en la misma regla', (await uno(`select count(*)::int n from flujo_reglas where si_texto = 'PRESTADOR FICTICIO' and si_cuenta_contable = 'HONORARIOS PROFESIONALES'`)).n === 1)
 check('Mapa: "(banco)" queda cubierto por la regla general', control.tablas.flujo_reglas.motivosCubiertas['"(banco)": la regla general ya pone la cuenta en la fila de la unidad del banco'] === 1)
 check('Llave: dos filas del mismo proveedor y cuenta → una regla', (await uno(`select count(*)::int n from flujo_reglas where si_texto = 'Proveedor Ficticio SRL' and not excluir`)).n === 1)
 check('Llave: transferencia propia → regla que excluye pagos', (await uno(`select count(*)::int n from flujo_reglas where si_texto = 'INDIA ADV SA' and excluir and si_origen = 'PAGO'`)).n === 1)

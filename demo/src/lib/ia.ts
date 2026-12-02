@@ -3,6 +3,7 @@
 // El contrato queda igual: archivo entra, JSON tipado sale.
 
 import type { ComprobanteEjemplo, Factura, LecturaComprobante, OrigenSugerencia, Pago, Proveedor } from '../types'
+import { esVep, esVepIibb } from './cuentas'
 
 export function leerComprobante(c: ComprobanteEjemplo): Promise<LecturaComprobante> {
   const demora = 900 + Math.round(Math.random() * 900)
@@ -29,6 +30,13 @@ export function sugerirCuenta(args: {
   const { proveedor, facturas, descripcion, pagosPrevios } = args
   if (facturas.length && facturas[0].cuentaContable) {
     return { cuenta: facturas[0].cuentaContable, origen: 'REGLA', confianza: 0.99, motivo: 'Cuenta de la factura aprobada' }
+  }
+  // VEP de ARCA (VBI+ v163): no se usa la memoria del proveedor ni la sugerencia de cuentas propias. El de Ingresos Brutos
+  // va a INGRESOS BRUTOS A PAGAR; el resto lo elige la persona entre las cuentas de impuestos de la empresa.
+  if (esVep(`${descripcion} ${proveedor?.nombre ?? ''}`)) {
+    if (esVepIibb(`${descripcion} ${proveedor?.nombre ?? ''}`))
+      return { cuenta: 'INGRESOS BRUTOS A PAGAR', origen: 'REGLA', confianza: 0.9, motivo: 'VEP de Ingresos Brutos (convenio multilateral)' }
+    return { cuenta: undefined, origen: 'REGLA', confianza: 0.5, motivo: 'Pago de impuestos por VEP: elegí la cuenta de impuestos de la empresa' }
   }
   if (proveedor) {
     const previo = pagosPrevios.find((p) => p.proveedorId === proveedor.id && p.cuentaContable)
@@ -57,7 +65,9 @@ export function sugerirCuenta(args: {
 
 export function formaDeCarga(facturas: Factura[], descripcion: string): Pago['formaCargaXubio'] {
   if (facturas.length) return 'ORDEN_PAGO'
-  if (/impuesto|iibb|arca|afip|vep|sueldo/i.test(descripcion)) return 'ASIENTO_MANUAL'
+  // VEP de ARCA: salida de fondos, como en VBI+ (v163). Antes iba como asiento manual.
+  if (esVep(descripcion)) return 'SALIDA_FONDOS'
+  if (/impuesto|sueldo/i.test(descripcion)) return 'ASIENTO_MANUAL'
   return 'SALIDA_FONDOS'
 }
 

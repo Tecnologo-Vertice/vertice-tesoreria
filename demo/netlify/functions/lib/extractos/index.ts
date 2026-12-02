@@ -4,12 +4,15 @@
 
 import { abrirArchivo } from './abrir'
 import { brubankXlsx } from './brubank-xlsx'
+import { chubutCsv } from './chubut-csv'
 import { credicoopXls } from './credicoop-xls'
 import { galiciaXlsx } from './galicia-xlsx'
 import { hipotecarioCsv } from './hipotecario-csv'
 import { hipotecarioFciPdf } from './hipotecario-fci-pdf'
+import { icbcCsv } from './icbc-csv'
 import { macroFciXls } from './macro-fci-xls'
 import { macroXls } from './macro-xls'
+import { santanderCsv } from './santander-csv'
 import { huellaArchivo } from './normalizar'
 import { ErrorExtracto, type Banco, type Lector, type LecturaExtracto, type OpcionesLectura } from './tipos'
 
@@ -18,14 +21,12 @@ export { ErrorExtracto } from './tipos'
 export type { CuentaLeida, LecturaExtracto, MovimientoExtracto, ParteCuenta, SaldoExtracto } from './tipos'
 
 /** Formatos probados con un ejemplo real del banco (estructura) y fixtures ficticios. */
-export const LECTORES: Lector[] = [hipotecarioCsv, hipotecarioFciPdf, brubankXlsx, credicoopXls, galiciaXlsx, macroXls, macroFciXls]
+// santanderCsv, icbcCsv y chubutCsv (0044, 02/12/2026): portados de VBI+ (iebParse_) sin archivo real en el repo; validar con el primero.
+export const LECTORES: Lector[] = [hipotecarioCsv, hipotecarioFciPdf, brubankXlsx, credicoopXls, galiciaXlsx, macroXls, macroFciXls, santanderCsv, icbcCsv, chubutCsv]
 
 /** Formatos del grupo que todavía no tienen lector porque no hay un archivo de ejemplo. No se inventan. */
 export const PENDIENTES: { banco: Banco; formato: string; nota: string }[] = [
-  { banco: 'ICBC', formato: 'CC (CSV "<fecha>_<cuenta>_movimientos.csv")', nota: '[FALTA ejemplo]' },
   { banco: 'ICBC', formato: 'Tenencia FCI Alpha (CSV)', nota: '[FALTA ejemplo]' },
-  { banco: 'SANTANDER', formato: 'CC', nota: '[FALTA ejemplo]' },
-  { banco: 'CHUBUT', formato: 'CC (CSV "BEE_Reporte_*.csv")', nota: '[FALTA ejemplo]' },
   { banco: 'MP', formato: 'Mercado Pago', nota: '[FALTA ejemplo] del grupo; el resumen PDF de MP viene cifrado: hace falta el Excel/CSV' },
   { banco: 'GALICIA', formato: 'Tenencia FCI', nota: '[FALTA ejemplo]' },
   { banco: 'BBVA', formato: 'Tenencia FCI', nota: '[FALTA ejemplo]' },

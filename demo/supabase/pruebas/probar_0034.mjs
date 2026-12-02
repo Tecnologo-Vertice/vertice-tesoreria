@@ -104,7 +104,8 @@ check('una percepción de IIBB (dice PERCEPCION) sigue en el comprobante', (awai
     alter default privileges in schema public grant all on sequences to service_role;
     alter default privileges in schema public grant execute on functions to service_role;`)
   const archivos = readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()
-  for (const f of archivos.filter((x) => !x.startsWith('0034'))) {
+  // La base "de antes": hasta la 0033 (las migraciones posteriores, como la 0045, pueden usar funciones de la 0034).
+  for (const f of archivos.filter((x) => x < '0034')) {
     if (f.startsWith('0021')) await db2.exec(`
       alter default privileges in schema public grant all on tables to anon, authenticated;
       alter default privileges in schema public grant all on sequences to anon, authenticated;

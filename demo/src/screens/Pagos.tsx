@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { Badge, BadgeVencimiento, Btn, Desplegable, Empty, Field, inputCls, Modal, SelectorCuenta } from '../components/ui'
-import { cuentasOrigenDe, cuentasPara, enLista } from '../lib/cuentas'
+import { cuentasImpuestos, cuentasOrigenDe, cuentasPara, enLista, esVep } from '../lib/cuentas'
 import { SelectorEmpresa, useFiltro } from '../components/Filtros'
 import { ModalFormaPago, etiquetaFormaPago } from '../components/Tesoreria'
 import { addDays, diasHasta, fecha, fmtCuit, iso, money, nroComprobante, parseIso, pendiente } from '../lib/format'
@@ -832,6 +832,10 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
   const excede = vinculadas.length > 0 && importe > totalVinculado + 1
 
   const marcar = (campo: string) => setEditados((s) => new Set(s).add(campo))
+  // VEP de ARCA (VBI+ v163 y v164): la carga ofrece las cuentas de impuestos de la empresa para elegir con un toque.
+  const textoPago = `${obs} ${lectura?.beneficiario ?? ''} ${lectura?.referencia ?? ''} ${proveedor(proveedorId)?.nombre ?? ''}`
+  const vep = vinculadas.length === 0 && esVep(textoPago)
+  const impuestosEmpresa = vep ? cuentasImpuestos(catalogos, empresaId) : []
 
   /** La IA lee "Banco Galicia"; Xubio necesita el nombre exacto de la cuenta ("Banco Galicia CC $").
    *  Solo se completa si hay una única cuenta de la empresa que coincide; si no, elige la persona. */
@@ -894,7 +898,7 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
     const s = sugerirCuenta({
       proveedor: proveedor(proveedorId),
       facturas: facturasEmpresa.filter((f) => vinculadas.includes(f.id)),
-      descripcion: `${obs} ${lectura?.referencia ?? ''} ${lectura?.beneficiario ?? ''}`,
+      descripcion: textoPago,
       pagosPrevios: pagos,
     })
     setSug(s)
@@ -956,7 +960,7 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
       cuentaContable: cuenta || undefined,
       sugerenciaOrigen: editados.has('cuenta') ? 'MANUAL' : sug?.origen,
       sugerenciaConfianza: editados.has('cuenta') ? 1 : sug?.confianza,
-      formaCargaXubio: formaDeCarga(facturasEmpresa.filter((f) => vinculadas.includes(f.id)), obs),
+      formaCargaXubio: formaDeCarga(facturasEmpresa.filter((f) => vinculadas.includes(f.id)), textoPago),
       comprobante,
       proyeccionId: vinculadas.length === 0 ? proyDelPago?.proyeccionId : undefined,
       proyeccionOcurrencia: vinculadas.length === 0 ? proyDelPago?.ocurrencia : undefined,
@@ -1214,8 +1218,27 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
               placeholder="Vacío: Guido la define al contabilizar"
             />
           </Field>
+          {vep && (
+            <div className="rounded-md border border-dorado/40 p-2 text-xs text-crema">
+              <p className="text-dorado mb-1">Es un VEP de ARCA: ¿a qué cuenta de impuestos de la empresa va?</p>
+              {impuestosEmpresa.length === 0 && <p className="text-seco">No hay cuentas de impuestos en el plan de esta empresa. Elegila en la lista.</p>}
+              {impuestosEmpresa.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => {
+                    setCuenta(c)
+                    marcar('cuenta')
+                  }}
+                  className={`m-0.5 px-2 py-1 rounded border text-xs ${c === cuenta ? 'bg-dorado text-black border-dorado' : 'border-dorado/40 hover:bg-dorado/20'}`}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+          )}
           <p className="text-xs text-seco">
-            Forma de carga en Xubio: <span className="text-crema">{formaDeCarga(facturasEmpresa.filter((f) => vinculadas.includes(f.id)), obs).replace('_', ' ')}</span>
+            Forma de carga en Xubio: <span className="text-crema">{formaDeCarga(facturasEmpresa.filter((f) => vinculadas.includes(f.id)), textoPago).replace('_', ' ')}</span>
             {esCheque && (
               <>
                 {' '}

@@ -85,7 +85,7 @@ export function FlujoDiario() {
   const grilla = useMemo(
     () =>
       tesoreria && unidadId
-        ? armarGrilla({ unidadId, dias: periodo, filas: tesoreria.filas, lineas: tesoreria.lineas, cuentas: tesoreria.cuentas, saldos: tesoreria.saldos, control: tesoreria.control, feriados: fer })
+        ? armarGrilla({ unidadId, dias: periodo, filas: tesoreria.filas, lineas: tesoreria.lineas, cuentas: tesoreria.cuentas, saldos: tesoreria.saldos, control: tesoreria.control, saldoActual: tesoreria.saldoActual, feriados: fer })
         : null,
     [tesoreria, unidadId, periodo, fer],
   )
@@ -105,6 +105,8 @@ export function FlujoDiario() {
   // KPIs
   const futuras = periodo.filter((d) => d >= hoyHabil)
   const cajaHoy = grilla.cajaFinal[hoyHabil] ?? 0
+  // Saldo actual (0042): lo que queda hoy en los bancos antes del extracto. Puede no estar si la base no tiene 0042.
+  const saldoActualHoy = tesoreria?.saldoActual?.find((x) => x.unidadId === unidadId && x.fecha === hoyHabil)
   const minimo = futuras.reduce<{ d: string; v: number } | null>((m, d) => (!m || grilla.cajaFinal[d] < m.v ? { d, v: grilla.cajaFinal[d] } : m), null)
   const en7 = new Date(`${hoy}T00:00:00Z`)
   en7.setUTCDate(en7.getUTCDate() + 6)
@@ -179,8 +181,14 @@ export function FlujoDiario() {
 
   return (
     <div ref={bloqueRef} className="space-y-6 bg-botella [&:fullscreen]:p-6 [&:fullscreen]:overflow-auto">
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <Kpi label="Caja hoy" value={montoCorto(cajaHoy)} tone={cajaHoy < 0 ? 'rojo' : 'dorado'} sub={unidad ? nombreUnidad(unidad) : undefined} />
+        <Kpi
+          label="Saldo actual"
+          value={saldoActualHoy?.saldoActual !== undefined ? montoCorto(saldoActualHoy.saldoActual) : '—'}
+          tone={saldoActualHoy?.saldoActual !== undefined && saldoActualHoy.saldoActual < 0 ? 'rojo' : 'crema'}
+          sub={saldoActualHoy ? (saldoActualHoy.completo ? 'bancos de ayer − cheques y pagos de hoy' : 'falta el extracto de ayer') : 'sin datos'}
+        />
         <Kpi label="Caja mínima del período" value={minimo ? montoCorto(minimo.v) : '—'} tone={minimo && minimo.v < 0 ? 'rojo' : 'crema'} sub={minimo ? diaCorto(minimo.d) : undefined} />
         <Kpi label="Egresos próximos 7 días" value={montoCorto(egresos7)} sub="programado + proyectado" />
         <Kpi label="Vencido sin pagar" value={montoCorto(vencido)} tone={vencido > 0 ? 'rojo' : 'crema'} sub={`${bloquesVencidos} bloque${bloquesVencidos === 1 ? '' : 's'} en el período`} />

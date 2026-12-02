@@ -81,7 +81,7 @@ export function Flujo() {
   const grilla = useMemo(
     () =>
       tesoreria
-        ? armarGrilla({ unidadId, dias, filas: tesoreria.filas, lineas: tesoreria.lineas, cuentas: tesoreria.cuentas, saldos: tesoreria.saldos, control: tesoreria.control, feriados: fer })
+        ? armarGrilla({ unidadId, dias, filas: tesoreria.filas, lineas: tesoreria.lineas, cuentas: tesoreria.cuentas, saldos: tesoreria.saldos, control: tesoreria.control, saldoActual: tesoreria.saldoActual, feriados: fer })
         : null,
     [tesoreria, unidadId, dias, fer],
   )
@@ -534,6 +534,26 @@ export function Flujo() {
                   return <span className="text-seco/50">—</span>
                 },
                 'border-t border-borde/60',
+              )}
+              {filaTotal(
+                <span title="Bancos del día hábil anterior − cheques que se debitan ese día − pagos del día (transferencias y débitos)">Saldo actual</span>,
+                (d) => {
+                  const sa = grilla.saldoActual[d]
+                  if (!sa) return <span className="text-seco/50">{d > hoy ? '' : '—'}</span>
+                  const detalle = `Bancos al ${fecha(sa.fechaAnterior)}: ${sa.saldoBancosAnterior === undefined ? 'falta' : money(sa.saldoBancosAnterior)} (${sa.cuentasConSaldo} de ${sa.cuentas} cuentas) · cheques del día ${money(sa.chequesDelDia)} · pagos del día ${money(sa.pagosDelDia)}`
+                  if (sa.saldoActual === undefined)
+                    return (
+                      <span title={detalle}>
+                        <Badge tone="naranja">Falta extracto</Badge>
+                      </span>
+                    )
+                  return (
+                    <span title={detalle} className={`font-bold ${sa.saldoActual < 0 ? 'text-red-300' : 'text-crema'}`}>
+                      {num(sa.saldoActual)}
+                    </span>
+                  )
+                },
+                'bg-dorado/10',
               )}
             </tbody>
           </table>

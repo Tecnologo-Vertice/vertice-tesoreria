@@ -281,7 +281,8 @@ export function transformar(planillas, op) {
     const T = 'flujo_reglas'
     ctl.fuente(T, 'Motor › Mapa Flujo'); ctl.fuente(T, 'Motor › Llave Flujo v2')
     ctl.fuente('feriados', 'Motor › Mapa Flujo (TIPO = FERIADO)')
-    const prioridad = { CUENTA: 10, PROVEEDOR: 20, DETALLE: 30, CATEGORIA: 40 }
+    // PROVEEDOR_PRIMERO (Motor, 01/12/2026): el proveedor manda antes que la cuenta. "PROVEEDOR|CUENTA" = las dos cosas a la vez.
+    const prioridad = { PROVEEDOR_PRIMERO: 5, CUENTA: 10, PROVEEDOR: 20, DETALLE: 30, CATEGORIA: 40 }
     hoja(M, 'Mapa Flujo', 'Motor').slice(1).forEach((f, i) => {
       const tipo = norm(texto(f, 0)), valor = texto(f, 2), pest = texto(f, 3), etiqueta = texto(f, 4), nota = texto(f, 5)
       if (!tipo || !valor) return
@@ -302,9 +303,13 @@ export function transformar(planillas, op) {
       if (!pe || pe.empresa !== emp) return ctl.noMapeada(T, emp, 0n, ref, `pestaña "${pest}" desconocida o de otra empresa`)
       const fila = filaDe(pe.unidad, etiqueta)
       if (!fila) return ctl.noMapeada(T, emp, 0n, ref, `la fila "${etiqueta}" no existe en ${pest} v2`)
+      const [vTexto, vCuenta] = tipo === 'PROVEEDOR_PRIMERO' ? valor.split('|').map((x) => x.trim()) : [valor, '']
       plan.flujo_reglas.push({
         clave: clave('MAPA', tipo, emp, valor), empresa: emp, prioridad: prioridad[tipo] * 100 - Math.min(valor.length, 99),
-        si_origen: null, si_cuenta_contable: tipo === 'CUENTA' ? valor : null, si_texto: tipo === 'CUENTA' ? null : valor, si_categoria: null,
+        si_origen: null,
+        si_cuenta_contable: tipo === 'CUENTA' ? valor : vCuenta || null,
+        si_texto: tipo === 'CUENTA' ? null : vTexto,
+        si_categoria: null,
         unidad: pe.unidad, fila: fila.etiqueta, excluir: false, nota: `Mapa Flujo · ${tipo} ${valor}${nota ? ' · ' + nota : ''}`,
       })
       ctl.cargar(T, emp)

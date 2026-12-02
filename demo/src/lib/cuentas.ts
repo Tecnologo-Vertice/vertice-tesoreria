@@ -73,3 +73,29 @@ export function sugerirCuentaOrigen(cuentas: CuentaOrigen[], banco: string | und
   const ordenadas = [...candidatas].sort((x, y) => (y.usos ?? 0) - (x.usos ?? 0))
   return { cuenta: ordenadas[0].nombre, revisar: true, nota: `Hay ${candidatas.length} cuentas de ${banco}: se propone la más usada, confirmala` }
 }
+
+// ---------------------------------------------------------------- VEP de ARCA (VBI+ v163 y v164, 01/12/2026)
+
+/** El pago es un VEP de ARCA (o AFIP): lo dice el destino, la descripción o la referencia. */
+export function esVep(texto: string | undefined | null): boolean {
+  return /\bVEP\b|\bARCA\b|\bAFIP\b|convenio multilateral|ingresos brutos|\bIIBB\b/i.test(String(texto ?? ''))
+}
+
+/** VEP de Ingresos Brutos (convenio multilateral): va a INGRESOS BRUTOS A PAGAR, como en el Apps Script. */
+export function esVepIibb(texto: string | undefined | null): boolean {
+  return /convenio multilateral|ingresos brutos|\bIIBB\b/i.test(String(texto ?? ''))
+}
+
+// Solo lo que se cancela con un VEP: deudas fiscales y de seguridad social, anticipos, planes de pago y retenciones a depositar
+// (cuentasImpuestosEmpresa de VBI+, mismas expresiones).
+const IMPUESTOS_SI = /A PAGAR|ANTICIPO|FACILIDADES|\bPFP\b|AUTONOM|GANANCIA|IMPUESTOS Y TASAS|TASA SEGURIDAD|RETENCI[OÓ]N.* A (PROVEEDORES|DEPOSITAR)|RETENCI[OÓ]N (IVA|GANANCIAS|IIBB|SUSS) A /i
+const IMPUESTOS_NO = /BANCARIO|DEB\/CRED|SIRCREB|PROVEEDORES LOCALES|A FAVOR|PERCEPCI|SUFRID|EFECTUAD|CLIENTES|VENTAS|COMPRAS|DIFERID|PROVISI|LIBRE DISPONIBILIDAD|M[IÍ]NIMA PRESUNTA|DIVIDENDOS|SUELDOS|SINDICATO|INTERESES A DEVENGAR/i
+
+/** Cuentas de impuestos de la empresa para elegir en un pago por VEP: primero las "A PAGAR", después por nombre, sin repetidas. */
+export function cuentasImpuestos(c: Catalogos, empresaId: string): string[] {
+  const vistos = new Set<string>()
+  return cuentasPara(c, empresaId)
+    .filter((n) => IMPUESTOS_SI.test(n) && !IMPUESTOS_NO.test(n))
+    .filter((n) => (vistos.has(norm(n)) ? false : (vistos.add(norm(n)), true)))
+    .sort((a, b) => Number(/A PAGAR/i.test(b)) - Number(/A PAGAR/i.test(a)) || a.localeCompare(b))
+}

@@ -7,6 +7,7 @@ import { useFiltro } from '../components/Filtros'
 import { FormFactura } from '../components/FormFactura'
 import { addDays, fecha, fechaHora, fmtCuit, iso, money, nroComprobante } from '../lib/format'
 import { puede } from '../lib/permisos'
+import { posibleDuplicadoLocal } from '../lib/duplicados'
 import type { Documento, Factura, MetodoPago } from '../types'
 
 const METODOS: { id: MetodoPago; label: string }[] = [
@@ -196,10 +197,12 @@ function TarjetaDocumento({ d }: { d: Documento }) {
 }
 
 function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | 'ERRORES' | 'HISTORIAL'; nueva?: boolean }) {
-  const { modo: modoApp, proveedor, empresa, catalogos, usuario, aprobarFactura, aprobarYaPagada, rechazarFactura, abrirArchivo } = useStore()
+  const { modo: modoApp, facturas, proveedor, empresa, catalogos, usuario, aprobarFactura, aprobarYaPagada, rechazarFactura, abrirArchivo } = useStore()
   const opcionesCuenta = cuentasFactura(catalogos, f.empresaId)
   const p = proveedor(f.proveedorId) ?? { nombre: f.proveedorId, cuit: '', cuentaHabitual: undefined }
   const e = empresa(f.empresaId)
+  // Posible duplicado (0042): lo arma la base; en la demo, con la misma regla en el navegador. Solo aviso: no bloquea.
+  const duplicado = f.posibleDuplicado ?? (modoApp === 'demo' ? posibleDuplicadoLocal(f, facturas, (id) => proveedor(id)?.cuit) : undefined)
   const puedeAprobar = puede(usuario.rol, 'APROBAR')
   const [abierta, setAbierta] = useState(false)
   const [cuenta, setCuenta] = useState(f.cuentaContable ?? p.cuentaHabitual ?? '')
@@ -255,6 +258,11 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
             <Badge>{f.origen}</Badge>
             <Badge>{CATEGORIAS[f.categoriaVertice] ?? f.categoriaVertice}</Badge>
             {f.tipo === 'Factura M' && <Badge tone="naranja">Factura M: revisar retención</Badge>}
+            {duplicado && modo !== 'HISTORIAL' && (
+              <Badge tone="naranja" title={`Se parece a: ${duplicado}`}>
+                Posible duplicado
+              </Badge>
+            )}
             {!f.validacionOk && <Badge tone="rojo">Validación con error</Badge>}
             {f.validacionOk && modo !== 'HISTORIAL' && <Badge tone="verde">CAE y totales OK</Badge>}
             {f.estado === 'RECHAZADA' && <Badge tone="rojo">Rechazada</Badge>}
@@ -315,6 +323,11 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
                 ],
               ]}
             />
+            {duplicado && modo !== 'HISTORIAL' && (
+              <div className="p-3 rounded-xl bg-amber-950/40 border border-amber-700/60 text-amber-200 text-[0.8125rem]">
+                <strong>Posible duplicado</strong> de: {duplicado}. Revisala antes de aprobar; si es la misma factura, rechazala con el motivo «duplicada».
+              </div>
+            )}
             {f.advertencia && (
               <div className="p-3 rounded-xl bg-amber-950/40 border border-amber-900 text-amber-200 text-[0.8125rem]">
                 <strong>Aviso:</strong> {f.advertencia}

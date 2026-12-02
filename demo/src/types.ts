@@ -79,6 +79,8 @@ export interface Factura {
   pdfPath?: string
   /** Avisos que no bloquean: redondeo, Factura M, CAE vencido después de emitir. */
   advertencia?: string
+  /** Facturas parecidas de la misma empresa (mismo proveedor, total ±$1, fecha ±5 días): solo aviso, no bloquea (0042). */
+  posibleDuplicado?: string
   /** Categoría genérica que sugirió la IA. No es la cuenta contable. */
   categoriaIa?: string
   /** Id en Xubio (para imputar pagos) y por qué falló la última subida. */
@@ -532,6 +534,21 @@ export interface ControlFlujo {
   realDelPeriodo: number
   diferencia: number
   estado: EstadoControlFlujo
+}
+
+/** flujo_saldo_actual_entre (0042): bancos del día hábil anterior − cheques del día − pagos del día, por unidad y día. */
+export interface SaldoActual {
+  unidadId: string
+  fecha: string
+  fechaAnterior: string
+  saldoBancosAnterior?: number
+  cuentas: number
+  cuentasConSaldo: number
+  chequesDelDia: number
+  pagosDelDia: number
+  /** Sin todos los saldos del día anterior no hay saldo actual. */
+  saldoActual?: number
+  completo: boolean
 }
 
 export type Recurrencia = 'UNICA' | 'SEMANAL' | 'QUINCENAL' | 'MENSUAL'

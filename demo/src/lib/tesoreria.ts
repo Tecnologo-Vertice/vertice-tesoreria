@@ -15,6 +15,7 @@ import type {
   LineaFlujo,
   Pago,
   Proyeccion,
+  SaldoActual,
   SaldoBancario,
   SeccionFlujo,
 } from '../types'
@@ -203,6 +204,8 @@ export interface Grilla {
   bancos: { cuenta: CuentaBancaria; saldos: Record<string, SaldoBancario | undefined> }[]
   totalBancos: Record<string, number | undefined>
   control: Record<string, ControlFlujo | undefined>
+  /** Saldo actual (0042): bancos del día hábil anterior − cheques del día − pagos del día. */
+  saldoActual: Record<string, SaldoActual | undefined>
 }
 
 /** Lo que cae en sábado, domingo o feriado (una fecha de pago o un vencimiento) se muestra el día hábil siguiente, como en la planilla. */
@@ -225,6 +228,8 @@ export function armarGrilla(args: {
   cuentas: CuentaBancaria[]
   saldos: SaldoBancario[]
   control: ControlFlujo[]
+  /** Opcional: sin la 0042 la fila "Saldo actual" queda vacía. */
+  saldoActual?: SaldoActual[]
   feriados: Set<string>
 }): Grilla {
   const { unidadId, dias, feriados } = args
@@ -294,8 +299,69 @@ export function armarGrilla(args: {
   }
   const control: Record<string, ControlFlujo | undefined> = {}
   for (const d of dias) control[d] = args.control.find((c) => c.unidadId === unidadId && c.fecha === d)
+  const saldoActual: Record<string, SaldoActual | undefined> = {}
+  for (const d of dias) saldoActual[d] = args.saldoActual?.find((x) => x.unidadId === unidadId && x.fecha === d)
 
-  return { dias, bloques, internas, neto, cajaInicial, cajaFinal, cajaInicialReal, bancos, totalBancos, control }
+  return { dias, bloques, internas, neto, cajaInicial, cajaFinal, cajaInicialReal, bancos, totalBancos, control, saldoActual }
+}
+
+/**
+ * Saldo actual del Flujo (VBI+ v159) para la demo: la base lo calcula en flujo_saldo_actual_entre (0042) con las
+ * mismas reglas. Por unidad y día hábil hasta hoy: bancos del día hábil anterior (todas las cuentas con extracto)
+ * − cheques que se debitan ese día (marcados ese día o con fecha de pago ese día hábil; ni anulados ni rechazados)
+ * − pagos del día por transferencia o débito (los de cheque cuentan por el cheque; caja y tarjeta no tocan bancos).
+ */
+export function saldoActualLocal(args: {
+  unidades: { id: string; empresaId: string; porDefecto?: boolean }[]
+  cuentas: CuentaBancaria[]
+  saldos: SaldoBancario[]
+  cheques: Cheque[]
+  pagos: { empresaId: string; fecha: string; importe: number; medio: string; estado: string; cuentaId?: string }[]
+  feriados: Set<string>
+  hoy: string
+  desde: string
+}): SaldoActual[] {
+  const r: SaldoActual[] = []
+  const r2 = (x: number) => Math.round(x * 100) / 100
+  const dias: string[] = []
+  for (let d = diaHabilDesde(args.desde, args.feriados); d <= args.hoy; d = diaHabilDesde(iso(addDays(parseIso(d), 1)), args.feriados)) dias.push(d)
+  for (const u of args.unidades) {
+    const cuentas = args.cuentas.filter((c) => c.unidadId === u.id && c.requiereExtracto)
+    if (!cuentas.length) continue
+    const ids = new Set(cuentas.map((c) => c.id))
+    for (const d of dias) {
+      const ant = diaHabilAnterior(d, args.feriados)
+      const ss = cuentas.map((c) => args.saldos.find((s) => s.cuentaId === c.id && s.fecha === ant))
+      const conSaldo = ss.filter(Boolean).length
+      const saldo = r2(ss.reduce((a, s) => a + (s?.saldo ?? 0), 0))
+      const cheques = r2(
+        args.cheques
+          .filter((ch) => ids.has(ch.cuentaId) && ch.estado !== 'ANULADO' && ch.estado !== 'RECHAZADO')
+          .filter((ch) => (ch.debitadoEn ?? diaHabilDesde(ch.fechaPago, args.feriados)) === d)
+          .reduce((a, ch) => a + ch.importe, 0),
+      )
+      const pagos = r2(
+        args.pagos
+          .filter((p) => p.fecha === d && p.estado !== 'ANULADO' && (p.medio === 'TRANSFERENCIA' || p.medio === 'DEBITO'))
+          .filter((p) => (p.cuentaId ? ids.has(p.cuentaId) : u.porDefecto && p.empresaId === u.empresaId))
+          .reduce((a, p) => a + p.importe, 0),
+      )
+      const completo = conSaldo === cuentas.length
+      r.push({
+        unidadId: u.id,
+        fecha: d,
+        fechaAnterior: ant,
+        saldoBancosAnterior: conSaldo ? saldo : undefined,
+        cuentas: cuentas.length,
+        cuentasConSaldo: conSaldo,
+        chequesDelDia: cheques,
+        pagosDelDia: pagos,
+        saldoActual: completo ? r2(saldo - cheques - pagos) : undefined,
+        completo,
+      })
+    }
+  }
+  return r
 }
 
 // ---------------------------------------------------------------- Exportar la grilla (fbExportar)

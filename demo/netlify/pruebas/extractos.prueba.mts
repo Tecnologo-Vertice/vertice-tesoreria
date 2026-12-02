@@ -543,7 +543,44 @@ check('Macro FCI: la fecha se puede indicar a mano', l.cuentas[0].saldos[0].fech
 check('CSV desconocido: dice qué bancos faltan', /ICBC.*\[?FALTA|Sin lector todavía: ICBC/.test(falla(() => leerExtracto('x.csv', enc.encode('a;b;c\n1;2;3')))))
 check('HTML guardado como .xls: pide guardarlo como .xlsx', /página web/.test(falla(() => leerExtracto('x.xls', enc.encode('<html><table><tr><td>1</td></tr></table></html>')))))
 check('archivo binario cualquiera: no se reconoce', /No se reconoce/.test(falla(() => leerExtracto('x.bin', new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 0, 0, 0, 0])))))
-check('los bancos sin ejemplo quedan listados como [FALTA ejemplo]', ['ICBC', 'SANTANDER', 'CHUBUT', 'MP', 'BBVA'].every((b) => PENDIENTES.some((p) => p.banco === b && p.nota.includes('[FALTA ejemplo]'))))
+check('los bancos sin ejemplo quedan listados como [FALTA ejemplo]', ['ICBC', 'MP', 'BBVA'].every((b) => PENDIENTES.some((p) => p.banco === b && p.nota.includes('[FALTA ejemplo]'))))
+
+// ================================================================ 0044: Santander, ICBC CC y Chubut (portados de VBI+ iebParse_)
+// Fixtures armados con las posiciones que usa VBI+ (no hay archivo real en el repo). Importes con coma decimal.
+const csvSantander = [
+  'Cuenta Corriente en pesos Nro. 217-008767/2;;;;;;;',
+  'Fecha;Sucursal;Cod;Desc. cod;Referencia;Descripcion;Importe;Saldo',
+  '02/12/2026;001;1;x;555;Transferencia recibida;1.000,50;10.500,50',
+  '02/12/2026;001;2;x;777;Pago cheque 12345;-500,00;9.500,00',
+  '01/12/2026;001;3;x;;Comision mantenimiento;-100,00;10.000,00',
+  ';;;;;;;',
+].join('\r\n')
+l = leerExtracto('descargaUltimosMovimientos.csv', latin(csvSantander))
+const mS = l.cuentas[0].movimientos
+check('Santander CSV: lo reconoce y lee 3 movimientos con la fecha como texto', l.banco === 'SANTANDER' && l.formato === 'SANTANDER_CSV' && mS.length === 3, JSON.stringify(mS.map((m) => [m.fecha, m.importe])))
+check('Santander CSV: del más viejo al más nuevo y la cadena de saldos cierra', mS[0].fecha === '2026-12-01' && mS[2].fecha === '2026-12-02' && l.avisos.length === 0, JSON.stringify(l.avisos))
+check('Santander CSV: importes con signo y total de control (1.000,50 − 600 = 400,50)', Math.round(mS.reduce((a, m) => a + m.importe, 0) * 100) / 100 === 400.5)
+check('Santander CSV: lo reconoce por el encabezado aunque el archivo se llame distinto', leerExtracto('movs.csv', latin(csvSantander)).banco === 'SANTANDER')
+
+const csvIcbc = [
+  'Fecha contable;Cod de concepto;Concepto;Debito;Credito;Saldo;Referencia;Cheque',
+  '02/12/2026;100;DEB. CHEQUE;-2.000,00;;8.000,00;REF1;00012345',
+  '01/12/2026;200;CRED. TRANSFERENCIA;;5.000,00;10.000,00;REF2;',
+].join('\n')
+l = leerExtracto('20261202_0867_movimientos.csv', enc.encode(csvIcbc))
+const mI = l.cuentas[0].movimientos
+check('ICBC CSV: lo reconoce y lee débito y crédito', l.banco === 'ICBC' && mI.length === 2 && mI[0].importe === 5000 && mI[1].importe === -2000, JSON.stringify(mI))
+check('ICBC CSV: número de cheque sin ceros a la izquierda', mI[1].numero_cheque === '12345', String(mI[1].numero_cheque))
+
+const csvChubut = [
+  'CUIT cuenta;Cuenta;Fecha;Importe;Comprobante;Descripcion;Saldo',
+  '30000000001;0140008;01/12/2026;-1.234,56;C1;Impuesto ley 25413;',
+  '30000000001;0140008;01/12/2026;10.000,00;C2;Transferencia;20.000,00',
+].join('\n')
+l = leerExtracto('BEE_Reporte_20261201.csv', enc.encode(csvChubut))
+const mC = l.cuentas[0].movimientos
+check('Chubut CSV: lo reconoce; el saldo vacío queda sin saldo', l.banco === 'CHUBUT' && mC.length === 2 && mC.some((m) => m.saldo === null) && mC.some((m) => m.saldo === 20000), JSON.stringify(mC))
+
 
 // ================================================================ POST /api/bancos/extracto
 const ORG = 'org-prueba'

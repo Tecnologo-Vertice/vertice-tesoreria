@@ -19,6 +19,7 @@ export interface LecturaComprobante {
 const PROMPT = `Actuá como un extractor experto en comprobantes bancarios argentinos (transferencias, cheques, e-cheqs, débitos, recibos).
 Extraé la siguiente información en formato JSON estricto:
 - BENEFICIARIO: nombre o razón social de quien RECIBE el pago.
+- OJO VEP: si es un comprobante de pago de VEP (Volante Electrónico de Pago de ARCA/AFIP), BENEFICIARIO = "ARCA - VEP" (el "CUIT contribuyente" es quien PAGA, nunca el destino) y en DESCRIPCION poné el detalle del VEP (ej. "Convenio Multilateral") y el número de VEP.
 - PAGADOR: nombre o razón social de quien REALIZA el pago.
 - DESCRIPCION: concepto o motivo del pago.
 - BANCO_ORIGEN: banco desde donde SALE el dinero.

@@ -10,6 +10,7 @@ import type {
   Cheque,
   Conciliacion,
   ControlFlujo,
+  SaldoActual,
   CuentaBancaria,
   DocumentoBancario,
   Extracto,
@@ -172,6 +173,8 @@ export interface DatosTesoreria {
   filas: FilaFlujo[]
   lineas: LineaFlujo[]
   control: ControlFlujo[]
+  /** Saldo actual por unidad y día (0042). Vacío si la base no tiene 0042. */
+  saldoActual: SaldoActual[]
   proyecciones: Proyeccion[]
   /** Fotos mensuales de la proyección (0038). Vacío si la base no tiene 0038. */
   fotos: FotoFlujo[]

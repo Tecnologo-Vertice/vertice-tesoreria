@@ -68,6 +68,10 @@ const NOMBRE_CONTROL: Record<string, string> = {
   RENDIMIENTO_A_REVISAR: 'Rendimiento de FCI a revisar',
   FCI_SIN_CONTRAPARTE: 'Suscripción o rescate sin fondo asignado',
   SIN_COMPROBANTE: 'Gasto del banco sin comprobante',
+  // 0042 (VBI+ v162): facturas que no aparecen en el Flujo
+  FACTURA_SIN_FILA: 'Factura sin renglón en el Flujo',
+  FACTURA_FUERA_FLUJO: 'Factura para pagar que no está en el Flujo',
+  FACTURA_SIN_APROBAR: 'Factura sin aprobar (no se proyecta)',
 }
 
 export function armarMailControl(fecha: string, empresas: Record<string, string>, hallazgos: Hallazgo[]): { asunto: string; html: string } {
@@ -77,7 +81,7 @@ export function armarMailControl(fecha: string, empresas: Record<string, string>
     : `Control diario de bancos ${ddmm(fecha)} · sin pendientes`
   const td = 'style="border:1px solid #ccc;padding:4px 8px;font-size:13px"'
   const partes = [`<div style="font-family:Arial,sans-serif"><h2 style="font-size:16px">Control diario de bancos · ${esc(ddmm(fecha))}</h2>`]
-  if (!hallazgos.length) partes.push('<p>Todo en orden: no hay extractos faltantes, diferencias ni pendientes con Xubio.</p>')
+  if (!hallazgos.length) partes.push('<p>Todo en orden: no hay extractos faltantes, diferencias, pendientes con Xubio ni facturas fuera del Flujo.</p>')
   const porEmpresa = new Map<string, Hallazgo[]>()
   for (const h of hallazgos) porEmpresa.set(h.empresa_id, [...(porEmpresa.get(h.empresa_id) ?? []), h])
   for (const [empresaId, lista] of [...porEmpresa].sort((a, b) => (empresas[a[0]] ?? a[0]).localeCompare(empresas[b[0]] ?? b[0]))) {

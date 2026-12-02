@@ -100,6 +100,8 @@ export function planillasFicticias() {
       ['PROVEEDOR', 'India', 'ASEGURADORA FICTICIA', 'India', '53001007 SEGUROS'],
       ['CUENTA', 'India', 'IMPUESTO DEB/CRED BANCARIO', '(banco)', '55001005 IMPUESTO'],
       ['CUENTA', 'India', 'CUENTA SIN FILA', 'India', 'NO EXISTE'],
+      ['PROVEEDOR_PRIMERO', 'India', 'SEGUROS PRIMERO', 'India', '53001007 SEGUROS'],
+      ['PROVEEDOR_PRIMERO', 'India', 'PRESTADOR FICTICIO|HONORARIOS PROFESIONALES', 'India', '53001007 SEGUROS'],
       ['FERIADO', '', { fecha: '2026-12-08' }],
     ]),
     hoja('Llave Flujo v2', [
