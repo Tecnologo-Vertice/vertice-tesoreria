@@ -36,21 +36,21 @@
     "test:cierre": "node --import ./netlify/pruebas/resolver.mjs netlify/pruebas/cierre-vep.prueba.mts"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.117.3",
-    "@tailwindcss/vite": "^4.3.3",
-    "react": "^19.2.8",
-    "react-dom": "^19.2.8",
+    "@supabase/supabase-js": "^2.119.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.3"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.3.7",
-    "@netlify/functions": "^6.0.2",
+    "@electric-sql/pglite": "^0.6.1",
+    "@netlify/functions": "^6.1.2",
     "@types/node": "^24.13.3",
-    "@types/react": "^19.2.18",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.2.7",
-    "@vitejs/plugin-react": "^6.1.1",
-    "oxlint": "^1.81.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "oxlint": "^1.95.0",
     "typescript": "~6.0.2",
-    "vite": "^8.3.0"
+    "vite": "^8.4.0"
   }
 }
