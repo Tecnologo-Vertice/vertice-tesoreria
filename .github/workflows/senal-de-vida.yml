@@ -1,0 +1,38 @@
+# Señal de vida para Supabase: en el plan gratis el proyecto se pausa tras 7 días sin actividad.
+# Hoy lo mantienen vivo las tareas programadas de Netlify; esto lo cubre aunque Netlify se frene
+# (sin créditos, en el pasaje de cuenta). Una consulta mínima por día, de solo lectura.
+# Necesita dos secretos del repositorio: SUPABASE_URL y SUPABASE_ANON_KEY (la clave pública del front).
+name: Señal de vida Supabase
+
+on:
+  schedule:
+    - cron: '17 12 * * *' # 09:17 de Argentina, todos los días
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  latido:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Consultar la base
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::Faltan los secretos SUPABASE_URL o SUPABASE_ANON_KEY"
+            exit 1
+          fi
+          # Sin sesión la seguridad por fila no devuelve datos, pero la consulta llega a la base.
+          codigo=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 \
+            -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            "$SUPABASE_URL/rest/v1/empresas?select=id&limit=1" || echo 000)
+          echo "Respuesta de Supabase: $codigo"
+          # 2xx o 4xx = la base respondió. 5xx o sin respuesta = caída o pausada: revisar el panel de Supabase.
+          if [ "$codigo" = "000" ] || [ "$codigo" -ge 500 ]; then
+            echo "::error::Supabase no respondió ($codigo). Puede estar pausada: reactivarla desde el panel."
+            exit 1
+          fi
