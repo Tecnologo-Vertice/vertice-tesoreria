@@ -107,7 +107,7 @@ await pago('india', 500, 'CAJA', cCaja)                       // no toca bancos
 await pago('india', 600, 'TARJETA', c1)                       // no toca bancos
 await pago('india', 700, 'TRANSFERENCIA', c1, { estado: 'ANULADO' })
 await pago('india', 800, 'TRANSFERENCIA', cCaja)              // cuenta sin extracto
-await pago('india', 900, 'TRANSFERENCIA', c1, { fecha: dia(-1) })
+await pago('india', 900, 'TRANSFERENCIA', c1, { fecha: ant })   // el día hábil anterior (con dia(-1) fallaba los lunes y después de feriados)
 
 // Flujo: una fila con cuenta para India; lo que no tiene fila va a "Sin clasificar".
 const fAlq = (await val(

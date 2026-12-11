@@ -182,12 +182,15 @@ check('anular un asiento subido lo deja pendiente de anular en Xubio (25/11)', (
 
 // ---------------------------------------------------------------- Cheques
 await como('teso@prueba.com')
+// Fecha de pago siempre futura (un día hábil a 30 días de hoy): con una fecha fija, al pasar ese día
+// el cheque queda vencido, el Flujo lo corre a hoy y la prueba fallaba sola (pasó el 11/12/2026).
+const pagoCheque = (await val(`select to_char(dia_habil_desde(hoy_ar() + 30), 'YYYY-MM-DD') d`)).d
 const chq = (await val(`select emitir_cheque($1) id`, [{ empresa_id: 'india', cuenta_origen_id: ca, tipo: 'ECHEQ', numero: '13506485',
-  beneficiario: 'COOPERATIVA UNICRED', importe: 768767.13, fecha_emision: '2026-11-20', fecha_pago: '2026-12-10', origen: 'FINANCIERA' }])).id
+  beneficiario: 'COOPERATIVA UNICRED', importe: 768767.13, fecha_emision: '2026-11-20', fecha_pago: pagoCheque, origen: 'FINANCIERA' }])).id
 l = await val(`select naturaleza, fecha, importe from flujo_lineas where origen_tipo = 'CHEQUE' and origen_id = $1`, [chq])
-check('cheque emitido: proyectado en su fecha de pago', l.naturaleza === 'PROYECTADO' && l.fecha.toISOString().startsWith('2026-12-10') && n(l.importe) === -768767.13)
+check('cheque emitido: proyectado en su fecha de pago', l.naturaleza === 'PROYECTADO' && l.fecha.toISOString().startsWith(pagoCheque) && n(l.importe) === -768767.13)
 await falla('cheque repetido (misma chequera y número) se rechaza', `select emitir_cheque($1)`, [{ empresa_id: 'india', cuenta_origen_id: ca, tipo: 'ECHEQ', numero: '13506485',
-  beneficiario: 'X', importe: 1, fecha_emision: '2026-11-20', fecha_pago: '2026-12-10' }], /unique|duplicate|duplicad/i)
+  beneficiario: 'X', importe: 1, fecha_emision: '2026-11-20', fecha_pago: pagoCheque }], /unique|duplicate|duplicad/i)
 await falla('marcar debitado con otro número no marca nada', `select marcar_cheque_debitado($1, '13506490', '2026-11-25')`, [chq], /no coincide/)
 // La fecha del débito va entre la emisión y hoy (0031): antes la prueba marcaba un débito con fecha futura.
 await db.query(`select marcar_cheque_debitado($1, '13506485', '2026-11-25')`, [chq])

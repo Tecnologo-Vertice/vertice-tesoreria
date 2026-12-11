@@ -584,7 +584,10 @@ check('[8g] el panel de esa organización dice que no está habilitado', (await 
 await servidor()
 check('[8g] no se crea ninguna corrida para ella', (await val(`select count(*)::int n from robot_corridas where organizacion_id = $1`, [orgB])).n === 0)
 const aB = (await val(`select robot_pedir_automatica($1, '13:00', false, false) r`, [orgB])).r
-check('[8g] la corrida automática tampoco la pide para esa organización', aB.pedida === false && /no atiende/.test(aB.motivo), JSON.stringify(aB))
+// Un día no hábil la función corta antes ("hoy no es día hábil"): el motivo solo se puede exigir un día hábil.
+// (Sin esto la prueba fallaba los fines de semana y feriados.)
+const hoyHabil = (await val(`select es_dia_habil(hoy_ar()) h`)).h
+check('[8g] la corrida automática tampoco la pide para esa organización', aB.pedida === false && (hoyHabil ? /no atiende/.test(aB.motivo) : /no es día hábil/.test(aB.motivo)), JSON.stringify(aB))
 check('[8g] el robot sigue trabajando para la proveedora', (await val(`select robot_organizacion() o`)).o === org)
 
 // ================================================================ 7. Seguridad de las tablas y fechas
