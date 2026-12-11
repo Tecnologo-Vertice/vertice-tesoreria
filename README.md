@@ -1,43 +1,34 @@
-# proyecto_futuro · Vértice Tesorería fuera de Apps Script
+# Vértice Tesorería · la app que reemplaza a VBI+
 
-Carpeta del sistema nuevo. Acá vive todo lo que reemplaza, por etapas, al Apps Script de producción. Nada de esta carpeta toca Xubio, Gmail, Drive ni la hoja de Santi.
+La app nueva de Tesorería: facturas, aprobación, pagos, cheques, bancos y Flujo de caja para las ocho empresas del grupo. Reemplaza por módulos a VBI+, el sistema en Apps Script que el equipo usa hoy.
+
+Publicada en https://verticetesoreria.netlify.app (con login de Google). Netlify publica solo cada push a `main` que toque la app.
 
 ## Qué hay
 
 | Carpeta / archivo | Qué es |
 |---|---|
-| [demo/](demo/) | La app (Vite + React + TypeScript + Tailwind). Corre en **modo demo** con datos ficticios, o en **modo conectado** con base real. Incluye `supabase/` (SQL), `netlify/functions/` (IA, Xubio, ingesta) y `gas/` (puente del Apps Script). |
+| [demo/](demo/) | La app: React + TypeScript + Tailwind (Vite), base Postgres en Supabase (`supabase/`: migraciones y pruebas) y funciones de Netlify (`netlify/functions/`: Xubio, bancos, IA, ingesta, tareas programadas). `gas/` tiene los carteros de Apps Script que todavía traen facturas desde Gmail y Drive. |
 | [docs/](docs/README.md) | Documentación: índice con lo vigente y, aparte, lo histórico (la etapa de octubre). |
-| `vertice_desarrollo_*_2026-11-26*/` | Copias de solo lectura del Apps Script (VBI+) del 26/11. **Tienen claves: no se commitean** (fuera de git). Las copias más viejas están en `../_archivo_2026-12/`. |
+| [.github/](.github/) | CI (tipos, lint, pruebas, build), CodeQL, Dependabot y la señal de vida diaria de Supabase. |
+| [CLAUDE.md](CLAUDE.md) | Reglas del proyecto (base real, permisos, fechas, pruebas, git). |
+
+Fuera de git, en la misma carpeta de Drive: `agentes/` (estado, decisiones, paridad), las copias de solo lectura de VBI+ (`vertice_desarrollo_*_2026-11-26*/`, tienen claves), y al lado `../herramientas_base/` (respaldar, ensayar y aplicar migraciones) y `../respaldos_base/`.
 
 ## Correr la demo
 
-```bash
-cd demo
-npm install
-npm run dev        # http://localhost:5173
-npm run build      # genera dist/ para publicar
-npm run preview    # sirve dist/ en http://localhost:4173
-```
-
-## Publicar en Netlify (cuenta de la empresa)
-
-Opción A, desde la terminal:
+La demo corre con datos ficticios, sin login ni base real. **No instalar dentro de la carpeta de Google Drive** (las librerías quedan rotas): usar una copia de git fuera de Drive.
 
 ```bash
-npm install -g netlify-cli
 cd demo
-netlify login
-netlify init          # crear sitio nuevo, build "npm run build", publish "dist"
-netlify deploy --prod
+npm ci
+npm run dev        # http://127.0.0.1:5173
+npm test           # todas las pruebas (también typecheck, lint y build)
 ```
 
-Opción B, sin instalar nada: `npm run build` y arrastrar la carpeta `demo/dist` en https://app.netlify.com/drop.
+## Reglas
 
-El archivo `demo/netlify.toml` ya trae el comando de build, el redirect para la SPA y el header `noindex`.
-
-## Reglas de esta carpeta
-
-- Solo datos ficticios. Si algún día entra un PDF o CUIT real, va a `.gitignore` y no se commitea.
-- Ninguna clave en el código. Cuando haya backend, las claves van a variables de entorno de Netlify o a Supabase Vault.
-- Lo que se decide con Santi se anota en `docs/` como decisión fechada, no en el chat.
+- Sin datos reales en el repositorio (PDF, CUIT, planillas): van fuera de git.
+- Ninguna clave en el código: van en las variables de entorno de Netlify.
+- Lo que escribe afuera (Xubio, bancos, mails, robot) está apagado por defecto detrás de `*_ENVIO_REAL`.
+- Las decisiones con Santi se anotan en `agentes/00-orquestador/DECISIONES.md`, no en el chat.
