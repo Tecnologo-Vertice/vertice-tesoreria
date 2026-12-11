@@ -26,13 +26,20 @@ jobs:
             echo "::error::Faltan los secretos SUPABASE_URL o SUPABASE_ANON_KEY"
             exit 1
           fi
-          # Sin sesión la seguridad por fila no devuelve datos, pero la consulta llega a la base.
-          codigo=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 \
-            -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+          # Sin sesión no se ve ningún dato: el usuario anónimo no tiene permiso sobre empresas y Postgres
+          # contesta "permiso denegado" (código 42501). Esa respuesta la da la base, así que cuenta como actividad.
+          cuerpo=$(mktemp)
+          codigo=$(curl -sS -o "$cuerpo" -w '%{http_code}' --max-time 30 \
+            -H "apikey: $SUPABASE_ANON_KEY" \
             "$SUPABASE_URL/rest/v1/empresas?select=id&limit=1" || echo 000)
           echo "Respuesta de Supabase: $codigo"
-          # 2xx o 4xx = la base respondió. 5xx o sin respuesta = caída o pausada: revisar el panel de Supabase.
-          if [ "$codigo" = "000" ] || [ "$codigo" -ge 500 ]; then
-            echo "::error::Supabase no respondió ($codigo). Puede estar pausada: reactivarla desde el panel."
+          if [ "$codigo" = "200" ] || grep -q '"42501"' "$cuerpo"; then
+            echo "La base respondió."
+          elif [ "$codigo" = "401" ]; then
+            echo "::error::La clave no sirve (401 sin respuesta de la base). Revisar el secreto SUPABASE_ANON_KEY."
+            exit 1
+          else
+            echo "::error::Supabase no respondió bien ($codigo). Puede estar pausada: reactivarla desde el panel."
+            head -c 300 "$cuerpo"
             exit 1
           fi
