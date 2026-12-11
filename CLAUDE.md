@@ -7,10 +7,11 @@ Este archivo es el contexto común del proyecto en cualquier compu (casa y traba
 - Trabaja Brian, del área de Tecnología de Vértice BI, solo. Escribir en español rioplatense simple (voseo).
 - El equipo trabaja todos los días en **VBI+**, el sistema hecho en Apps Script (sus pantallas, no planillas a mano). VBI+ ya escribe solo en Xubio y avisa a los proveedores. Referencia: la presentación "VBI+ — De la factura al Flujo de caja".
 - Equipo (roles según esa presentación):
-  - Santi: controller. Sube los extractos, revisa las F, carga ajustes en el Flujo. Mantiene VBI+, el motor del Flujo y las planillas.
+  - Santi: controller. Sube los extractos, concilia los bancos (Ok o F), carga ajustes en el Flujo. Mantiene VBI+, el motor del Flujo y las planillas.
+  - Agustín: Contabilidad, compañero nuevo (diciembre 2026). Concilia junto con Santi.
   - Vivi: Tesorería. Decide qué pagar con el Flujo, paga y carga el pago.
-  - Guido y Mariela: Administración. Aprueban facturas, corrigen lo que la IA no leyó y resuelven rechazos de Xubio. Guido contabiliza en Xubio. (Quién concilia, Guido o Santi: a confirmar.)
-  - Felipe: administrador en la app; rol en Tesorería a definir.
+  - Guido y Mariela: Administración. Aprueban facturas, corrigen lo que la IA no leyó y resuelven rechazos de Xubio. Guido contabiliza en Xubio.
+  - Felipe: jefe de Brian. En el sistema mira sobre todo el Flujo de caja.
 - Ocho empresas del grupo: cinco con Xubio y tres con Ralpharma, que no tiene API.
 - Objetivo: la app nueva (`demo/`) tiene que hacer todo lo que hace VBI+, con todo el contenido de Santi, para reemplazarlo. El pase es por módulo: el mismo día se apagan en VBI+ las tareas de ese módulo y se prenden las de la app. Comparar siempre "la misma pantalla en VBI+ y en la app".
 - Claude trabaja como orquestador de agentes (`agentes/`, ver `agentes/README.md`). Delegar en modelos más baratos (Sonnet) y cuidar los tokens.
