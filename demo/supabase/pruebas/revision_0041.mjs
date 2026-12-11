@@ -46,7 +46,7 @@ await db.exec(`
 // La base "real" ya tiene 0001-0040 con datos; 0041 se aplica después.
 const todas = readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()
 const f41 = todas.find((x) => x.startsWith('0041'))
-for (const f of todas.filter((x) => !x.startsWith('0041'))) {
+for (const f of todas.filter((x) => !x.startsWith('0041') && x < '0047')) {
   if (f.startsWith('0021')) await db.exec(`
     alter default privileges in schema public grant all on tables to anon, authenticated;
     alter default privileges in schema public grant all on sequences to anon, authenticated;
@@ -75,6 +75,7 @@ await db.exec(`insert into pagos (empresa_id, fecha, importe, medio, cargado_por
   select 'india', hoy_ar() - 60, 100 + g, 'TRANSFERENCIA', 'hoja', 'ORDEN_PAGO', 'CARGADO', 'HOJA' from generate_series(1, 937) g`)
 try { await db.exec(sqlDe(f41)); check('0041 aplica sobre una base con 937 pagos de la hoja', true) } catch (e) { console.log('BUG 0041 no aplica: ' + e.message); process.exit(1) }
 try { await db.exec(sqlDe(f41)); check('0041 se puede ejecutar dos veces', true) } catch (e) { check('0041 se puede ejecutar dos veces', false, e.message) }
+for (const f of todas.filter((x) => x >= '0047')) { try { await db.exec(sqlDe(f)) } catch (e) { console.log(`BUG migración ${f} no aplica: ${e.message}`); process.exit(1) } }
 
 let nro = 800
 const factura = async (empresa, total, extra = {}) => comoServidor(async () => (await val(

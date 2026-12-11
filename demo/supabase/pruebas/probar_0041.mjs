@@ -50,7 +50,7 @@ await db.exec(`
   alter default privileges in schema public grant execute on functions to service_role;
 `)
 // Todas las migraciones menos la 0041: con ellas se arma el Flujo "de antes" para comparar.
-for (const f of readdirSync(dir).filter((x) => x.endsWith('.sql') && !x.startsWith('0041')).sort()) {
+for (const f of readdirSync(dir).filter((x) => x.endsWith('.sql') && !x.startsWith('0041') && x < '0047').sort()) {
   if (f.startsWith('0021')) await db.exec(`
     alter default privileges in schema public grant all on tables to anon, authenticated;
     alter default privileges in schema public grant all on sequences to anon, authenticated;
@@ -125,6 +125,8 @@ try { await db.exec(sqlDe(f41)); check('0041 aplica', true) } catch (e) { check(
 try { await db.exec(sqlDe(f41)); check('0041 se puede ejecutar dos veces', true) } catch (e) { check('0041 se puede ejecutar dos veces', false, e.message) }
 check('re-ejecutada no duplica los CUIT propios (3 de la lista)', (await val(`select count(*)::int n from cuits_propios`)).n === 3)
 check('0041 no cambia flujo_lineas_entre (misma definición)', (await val(`select md5(pg_get_functiondef('flujo_lineas_entre(date,date,uuid,boolean)'::regprocedure)) h`)).h === defAntes)
+// Las migraciones posteriores a 0041 que dependen de ella (0047 usa las columnas de pagos) se aplican después de comparar la definición.
+for (const f of readdirSync(dir).filter((x) => x.endsWith('.sql') && x >= '0047').sort()) { try { await db.exec(sqlDe(f)) } catch (e) { check(`migración ${f}`, false, e.message); process.exit(1) } }
 const despues = await lineasFlujo()
 check('el Flujo existente no cambia con 0041 (mismas líneas, mismo contenido)', despues.h === antes.h && despues.n === antes.n && despues.p === antes.p && despues.r === antes.r,
   JSON.stringify({ antes, despues }))
