@@ -44,4 +44,4 @@ Para el modo conectado en local: copiar `.env.example` a `.env`, completar, y us
 
 ## Qué falta en modo conectado
 
-Ver `../docs/07-puesta-en-produccion.md`, sección "Lo que todavía no está".
+Ver `../docs/historico/07-puesta-en-produccion.md`, sección "Lo que todavía no está".

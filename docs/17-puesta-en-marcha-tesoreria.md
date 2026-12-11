@@ -98,8 +98,8 @@ Leídas de cada `.mts` y de `netlify/functions/lib/`. Las claves van solo a Netl
 | `XUBIO_BANCOS_ENVIO_REAL=true` | Sube comprobantes "Extracto Bancario" y asientos del banco; procesa anulaciones; prende el programado de 15 min | Paso 6, después de ver una corrida en seco limpia | `[FIRMA SANTIAGO]` |
 | `XUBIO_BORRAR_ASIENTO_CONFIRMADO=true` | Borrar asientos en Xubio por API (`DELETE asientoContableManualBean/{id}`) | Recién después de probarlo con un asiento de $1 en Xubio real | `[FIRMA SANTIAGO]` |
 | `CONTROL_DIARIO_ENVIO_REAL=true` | Mail del control diario | Cuando haya proveedor de mail | `[FIRMA SANTIAGO]` |
-| `XUBIO_FACTURAS_ENVIO_REAL=true` | Facturas de proveedores a Xubio | Ya documentado en [11](11-puesta-en-marcha-hoy.md) | `[FIRMA SANTIAGO]` |
-| `XUBIO_ENVIO_REAL=true`, `XUBIO_PAGO_EN_FACTURA=true` | Pagos a Xubio / pago dentro de la factura | Ya documentado en [11](11-puesta-en-marcha-hoy.md) y [08](08-flujo-de-trabajo-y-preguntas.md) | `[FIRMA SANTIAGO]` |
+| `XUBIO_FACTURAS_ENVIO_REAL=true` | Facturas de proveedores a Xubio | Ya documentado en [11](historico/11-puesta-en-marcha-hoy.md) | `[FIRMA SANTIAGO]` |
+| `XUBIO_ENVIO_REAL=true`, `XUBIO_PAGO_EN_FACTURA=true` | Pagos a Xubio / pago dentro de la factura | Ya documentado en [11](historico/11-puesta-en-marcha-hoy.md) y [08](historico/08-flujo-de-trabajo-y-preguntas.md) | `[FIRMA SANTIAGO]` |
 
 Credenciales de Xubio: por empresa en la base (cifradas con `CREDENCIALES_CLAVE`, se cargan desde la app) o, mientras tanto, `XUBIO_CREDS_JSON`. `[FIRMA SANTIAGO]` generar la clave y cargar las credenciales.
 
