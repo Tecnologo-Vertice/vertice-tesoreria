@@ -56,7 +56,7 @@ Al cerrar una tanda, actualizar `ESTADO_ACTUAL.md`.
 
 ## Reglas técnicas de la base (Supabase / Postgres)
 
-- **Permisos:** desde la 0021 las funciones no tienen EXECUTE por defecto. Toda función nueva o redefinida lleva `revoke execute ... from public, anon` y `grant execute ... to authenticated` y/o `service_role`. Las pruebas con PGlite no detectan un grant faltante.
+- **Permisos:** desde la 0021 las funciones no tienen EXECUTE por defecto. Toda función nueva o redefinida lleva `revoke execute ... from public, anon` y `grant execute ... to authenticated` y/o `service_role`. Las pruebas con PGlite no detectan un grant faltante. Desde la 0051 el rol `postgres` crea funciones sin EXECUTE para PUBLIC en cualquier esquema: si se instala una extensión, revisar los grants de sus funciones.
 - **Funciones que escriben:** SECURITY DEFINER con `set search_path = public`, `exigir_rol` y `exigir_empresa`, y auditoría. Las tablas nuevas llevan RLS con `empresas_visibles()`. Las vistas, `security_invoker`.
 - **Fechas:** siempre `hoy_ar()`, nunca `current_date` (es UTC; después de las 21 da el día siguiente). Días hábiles con `es_dia_habil` y `dia_habil_desde`, que tienen en cuenta los feriados.
 - **Migraciones:** `demo/supabase/migrations/00XX_nombre.sql`, que se puedan correr dos veces. Al redefinir una función, partir de su última definición vigente. Después, `npm run sql:unir` regenera `supabase/instalar_todo.sql`.
