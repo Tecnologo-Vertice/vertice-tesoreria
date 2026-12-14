@@ -197,6 +197,8 @@ export interface Pago {
   avisoImporte?: string
   /** Qué pasó en Xubio (texto de producción o del envío en seco). */
   detalleXubio?: string
+  /** CARGAR_A_MANO: lo carga el robot de e-cheqs (0039); no se contabiliza por API. */
+  estadoXubioPago?: string
   /** Cuándo se reservó para enviarlo a Xubio. Con fecha y sin contabilizar = envío sin confirmar (trabado). */
   envioXubioEn?: string
   /** Anulado: quién, cuándo y por qué. */

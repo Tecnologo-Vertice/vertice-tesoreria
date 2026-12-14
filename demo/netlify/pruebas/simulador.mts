@@ -53,6 +53,8 @@ function cumple(fila: Fila, filtros: [string, string][]): boolean {
     if (cond.startsWith('eq.')) return String(v) === cond.slice(3)
     if (cond.startsWith('in.(')) return cond.slice(4, -1).split(',').map((x) => x.replace(/^"|"$/g, '')).includes(String(v))
     if (cond === 'is.null') return v == null
+    if (cond === 'not.is.null') return v != null
+    if (cond.startsWith('neq.')) return String(v) !== cond.slice(4)
     throw new Error(`El simulador no entiende el filtro ${col}=${cond}`)
   })
 }

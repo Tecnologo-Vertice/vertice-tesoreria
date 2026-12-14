@@ -139,6 +139,61 @@ check('Xubio acepta: el pago queda contabilizado con su número y la cuenta de o
 const ordenEnviada = envios(m)[0]?.cuerpo as { proveedor?: { ID?: number } }
 check('…y la orden de pago fue al proveedor que coincide por CUIT', ordenEnviada?.proveedor?.ID === 501)
 
+// (0049) Dos cuotas iguales al mismo proveedor: la segunda no toma la OP de Xubio que ya tiene la primera.
+const ID2 = '66666666-7777-8888-9999-000000000000'
+const OP_777 = { transaccionid: 777, proveedor: { ID: 501 }, transaccionInstrumentoDePago: [{ importe: 60500 }] }
+const OP_778 = { transaccionid: 778, proveedor: { ID: 501 }, transaccionInstrumentoDePago: [{ importe: 60500 }] }
+const xubioConOps = (ops: Fila[], envio: Externo): Externo => (p, corte) => (p.metodo === 'GET' && p.ruta.endsWith('/pagoBean') ? json(ops) : xubioCon(envio)(p, corte))
+/** La cuota 1 (ID) ya está contabilizada con la OP 777; la cuota 2 (ID2) es la que se contabiliza ahora. */
+function mundoCuotas(ops: Fila[], envio: Externo): Mundo {
+  const mm = mundo({ empresa_id: 'beratung', estado: 'CONTABILIZADO', xubio_id: 'OP-777', fecha: '2026-10-19' }, { xubio: xubioConOps(ops, envio) })
+  mm.tablas.pagos.push({ ...mm.tablas.pagos[0], id: ID2, empresa_id: 'beratung', estado: 'CARGADO', xubio_id: null, fecha: '2026-10-22', descripcion: 'Cuota 2' })
+  const el = (a: Fila) => mm.tablas.pagos.find((x) => x.id === a.p_id)!
+  mm.rpc.marcar_pago_contabilizado = (a) => void Object.assign(el(a), { estado: 'CONTABILIZADO', cuenta_contable: a.p_cuenta, xubio_id: a.p_xubio_id })
+  return mm
+}
+const pedirCuota2 = () => contabilizar(pedido('guido', { pagoId: ID2, cuentaContable: 'Gastos Generales', formaCargaXubio: 'ORDEN_PAGO', cuentaOrigen: CUENTA_ELEGIDA }))
+m = mundoCuotas([OP_777], () => json({ ID: 9003 }))
+r = await pedirCuota2()
+cuerpo = await r.json()
+check('cuota 2 igual a la cuota 1: la OP 777 ya tiene dueño, se crea la OP de la cuota 2 (no queda contabilizada sin mandarse)', r.status === 200 && cuerpo.id === 'OP-9003' && envios(m).length === 1
+  && m.tablas.pagos[1].xubio_id === 'OP-9003', JSON.stringify(cuerpo) + ' · ' + envios(m).length + ' envío(s)')
+m = mundoCuotas([OP_777, OP_778], () => json({ ID: 9004 }))
+r = await pedirCuota2()
+cuerpo = await r.json()
+check('si Xubio ya tiene la OP de la cuota 2 (la 778), se toma esa y no se manda otra', r.status === 200 && cuerpo.id === 'OP-778' && envios(m).length === 0 && m.tablas.pagos[1].xubio_id === 'OP-778', JSON.stringify(cuerpo))
+m = mundoCuotas([OP_777], () => json({ ID: 9005 }))
+m.tablas.pagos[0].estado = 'ANULADO'
+r = await pedirCuota2()
+cuerpo = await r.json()
+check('la OP de un pago anulado sí se puede volver a tomar (no cuenta como usada)', r.status === 200 && cuerpo.id === 'OP-777' && envios(m).length === 0, JSON.stringify(cuerpo))
+
+// (0049) Con miles de pagos en la empresa solo se consultan las OP candidatas de Xubio (un .in), no toda la tabla.
+m = mundoCuotas([OP_777, OP_778], () => json({ ID: 9008 }))
+for (let i = 0; i < 1500; i++) m.tablas.pagos.push({ id: `relleno-${i}`, empresa_id: 'beratung', estado: 'CONTABILIZADO', xubio_id: `OP-${100000 + i}` })
+m.tablas.pagos.push({ id: 'otra-empresa', empresa_id: 'india', estado: 'CONTABILIZADO', xubio_id: 'OP-778' })   // otra empresa: no cuenta
+r = await pedirCuota2()
+cuerpo = await r.json()
+const consulta = m.pedidos.find((x) => x.metodo === 'GET' && x.ruta.endsWith('/pagos') && x.url.includes('xubio_id=in.'))
+check('con 1.500 pagos más, la consulta de OP usadas filtra por las candidatas (in.) y sigue dando la OP 778', r.status === 200 && cuerpo.id === 'OP-778' && !!consulta
+  && decodeURIComponent(consulta.url).includes('in.(777,778,OP-777,OP-778)'), JSON.stringify(cuerpo) + ' · ' + consulta?.url)
+// (0049) El rechazo del índice/trigger de la base llega con un mensaje claro, y la OP ya se había creado recién después de los chequeos
+m = mundoCuotas([], () => json({ ID: 777 }))   // Xubio crea una OP cuyo número ya tiene la cuota 1 (no debería pasar: es la red de seguridad)
+m.rpc.marcar_pago_contabilizado = () => { throw new Error('La OP 777 ya está asignada a otro pago de la empresa') }
+r = await pedirCuota2()
+cuerpo = await r.json()
+check('si la base rechaza la OP repetida, el mensaje es claro (con el id de Xubio para buscarla)', r.status === 500 && /OP-777/.test(cuerpo.error) && /ya está asignada a otro pago de la empresa/.test(cuerpo.error), `${r.status} ${cuerpo.error}`)
+// (0049) E-cheq marcado para el robot (CARGAR_A_MANO): no se contabiliza por API, aunque se elija otra cuenta de origen.
+m = mundo({ estado: 'REVISADO', estado_xubio_pago: 'CARGAR_A_MANO', numero_cheque: '29598', cuenta_contable: 'Gastos Generales' }, { xubio: xubioCon(() => json({ ID: 9006 })) })
+r = await pedir()
+cuerpo = await r.json()
+check('e-cheq CARGAR_A_MANO: se rechaza (400) con un mensaje claro y no se manda nada a Xubio', r.status === 400 && /lo cargue el robot/.test(cuerpo.error) && envios(m).length === 0 && cambios(m).length === 0 && pago(m).estado === 'REVISADO', `${r.status} ${cuerpo.error}`)
+process.env.XUBIO_ENVIO_REAL = 'false'
+m = mundo({ estado: 'REVISADO', estado_xubio_pago: 'cargar_a_mano' }, { xubio: xubioCon(() => json({ ID: 9007 })) })
+r = await pedir()
+check('…tampoco en seco (y sin importar mayúsculas)', r.status === 400 && cambios(m).length === 0)
+process.env.XUBIO_ENVIO_REAL = 'true'
+
 // Proveedor sin CUIT en el pago: no se elige el primero de Xubio que tampoco tenga CUIT.
 m = mundo({ proveedores: { nombre: 'Proveedor Nuevo SA', cuit: '' } }, { xubio: xubioCon(() => json({ ID: 9002 })) })
 r = await pedir()

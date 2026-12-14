@@ -65,6 +65,7 @@ const ops = [
 check('pago ya en Xubio: mismo proveedor e importe (suma de instrumentos, ±1 peso)', pagoYaExiste(ops, 501, 60500) === '777')
 check('mismo importe de otro proveedor: no es el mismo pago', pagoYaExiste(ops, 502, 60500) === null)
 check('mismo proveedor, otro importe: no es el mismo pago', pagoYaExiste(ops, 501, 61000) === null)
+check('(0049) una OP que ya tiene otro pago no se toma otra vez', pagoYaExiste(ops, 501, 60500, new Set(['777'])) === null)
 
 console.log(`\n${ok} OK · ${mal} MAL`)
 process.exit(mal ? 1 : 0)

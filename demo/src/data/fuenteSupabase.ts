@@ -140,6 +140,7 @@ function mapPago(r: Row, facturaIds: string[]): Pago {
     avisoImporte: s(r.aviso_importe),
     detalleXubio: s(r.xubio_detalle) ?? s(r.detalle_contabilizacion),
     envioXubioEn: s(r.envio_xubio_en),
+    estadoXubioPago: s(r.estado_xubio_pago),
     anuladoPor: s(r.anulado_por),
     anuladoEn: s(r.anulado_en),
     motivoAnulacion: s(r.motivo_anulacion),

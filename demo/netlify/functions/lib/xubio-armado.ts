@@ -210,14 +210,20 @@ export function facturaYaExiste(lista: Record<string, unknown>[], numeroDoc: str
 /**
  * ¿Ya hay en Xubio una orden de pago a este proveedor por este importe? (buscarPagoXubioExistente_ de producción:
  * mismo proveedor, mismo importe ±1 peso; la lista viene filtrada a ±5 días). Devuelve el número de la OP.
+ * `usadas`: números de OP (sin el prefijo OP-) que ya tienen otros pagos de la empresa; no se vuelven a tomar.
  */
-export function pagoYaExiste(lista: Record<string, unknown>[], proveedorId: number, importe: number): string | null {
-  const hit = lista.find((p) => {
-    const pr = p.proveedor as { ID?: number; id?: number } | undefined
-    if (!pr || Number(pr.ID ?? pr.id) !== proveedorId) return false
-    const instrumentos = Array.isArray(p.transaccionInstrumentoDePago) ? (p.transaccionInstrumentoDePago as { importe?: unknown }[]) : []
-    const total = instrumentos.reduce((a, i) => a + (Number(i.importe) || 0), 0)
-    return Math.abs(total - importe) < 1
-  })
-  return hit ? String(hit.transaccionid ?? hit.transaccionId ?? hit.numeroRecibo ?? 's/n') : null
+export function pagoYaExiste(lista: Record<string, unknown>[], proveedorId: number, importe: number, usadas: ReadonlySet<string> = new Set()): string | null {
+  const hit = lista.find((p) => coincidePago(p, proveedorId, importe) && !usadas.has(idOp(p)))
+  return hit ? idOp(hit) : null
 }
+
+const idOp = (p: Record<string, unknown>) => String(p.transaccionid ?? p.transaccionId ?? p.numeroRecibo ?? 's/n')
+function coincidePago(p: Record<string, unknown>, proveedorId: number, importe: number): boolean {
+  const pr = p.proveedor as { ID?: number; id?: number } | undefined
+  if (!pr || Number(pr.ID ?? pr.id) !== proveedorId) return false
+  const instrumentos = Array.isArray(p.transaccionInstrumentoDePago) ? (p.transaccionInstrumentoDePago as { importe?: unknown }[]) : []
+  const total = instrumentos.reduce((a, i) => a + (Number(i.importe) || 0), 0)
+  return Math.abs(total - importe) < 1
+}
+/** (0049) Números de las OP de Xubio que podrían ser este pago (mismo proveedor e importe): son las únicas que hace falta mirar si ya tienen dueño. */
+export const opsCandidatas = (lista: Record<string, unknown>[], proveedorId: number, importe: number): string[] => lista.filter((p) => coincidePago(p, proveedorId, importe)).map(idOp)

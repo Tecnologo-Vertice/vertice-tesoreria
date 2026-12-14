@@ -99,7 +99,7 @@ const factura = async (extra = {}) => (await val(
 const pago = async (extra = {}) => {
   const id = await pagoNuevo(extra)
   const est = extra.estado ?? 'REVISADO'
-  await db.query(`update pagos set estado = $2::estado_pago, cuenta_contable = $3, xubio_id = case when $2 = 'CONTABILIZADO' then 'OP-1' end, contabilizado_por = case when $2 = 'CONTABILIZADO' then 'u' end where id = $1`,
+  await db.query(`update pagos set estado = $2::estado_pago, cuenta_contable = $3, xubio_id = case when $2 = 'CONTABILIZADO' then 'OP-' || abs(hashtext($1::text)) end, contabilizado_por = case when $2 = 'CONTABILIZADO' then 'u' end where id = $1`,
     [id, est, est === 'CARGADO' ? null : 'PROVEEDORES LOCALES'])
   return id
 }

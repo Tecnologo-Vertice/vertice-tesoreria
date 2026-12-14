@@ -11,7 +11,7 @@
 import type { Config } from '@netlify/functions'
 import { env, exigirEmpresa, exigirRol, json, leerJson, manejar, supabaseAdmin, usuarioDesde, ErrorHttp } from './lib/comun'
 import * as xubio from './lib/xubio'
-import { itemPagoEnFactura, pagoYaExiste } from './lib/xubio-armado'
+import { itemPagoEnFactura, opsCandidatas, pagoYaExiste } from './lib/xubio-armado'
 
 interface Body {
   pagoId: string
@@ -38,6 +38,9 @@ export default manejar(async (req) => {
   if (error || !pago) throw new ErrorHttp(404, 'Pago inexistente')
   await exigirEmpresa(u, pago.empresas?.id)
   if (!['CARGADO', 'REVISADO'].includes(pago.estado)) throw new ErrorHttp(409, `El pago está en estado ${pago.estado}`)
+  // (0049) Un e-cheq marcado para el robot (CARGAR_A_MANO) lo carga el robot: crearlo también por API lo duplicaría.
+  if (String(pago.estado_xubio_pago ?? '').toUpperCase() === 'CARGAR_A_MANO')
+    throw new ErrorHttp(400, 'Este e-cheq está marcado para que lo cargue el robot en Xubio (CARGAR_A_MANO): no se contabiliza por API para no duplicarlo.')
   if (pago.empresas.erp !== 'XUBIO') throw new ErrorHttp(422, 'Esta empresa no usa Xubio: confirmá la carga en Ralpharma')
   if (!(Number(pago.importe) > 0)) throw new ErrorHttp(422, 'Falta el importe del pago: la IA no lo leyó del comprobante')
 
@@ -114,7 +117,20 @@ export default manejar(async (req) => {
   if (t && b.formaCargaXubio === 'ORDEN_PAGO' && proveedor?.ID) {
     let existente: string | null = null
     try {
-      existente = pagoYaExiste(await xubio.listarPagos(t, masDias(pago.fecha, -5), masDias(pago.fecha, 5)), proveedor.ID, datos.importe)
+      // (0049) Las OP que ya tienen otros pagos de esta empresa (no anulados) no se reutilizan: con dos cuotas iguales al mismo
+      // proveedor, la segunda tomaba la OP de la primera y nunca se mandaba.
+      // Se mira solo si tienen dueño las OP candidatas que devolvió Xubio (la consulta no depende de cuántos pagos hay). Todo esto va ANTES
+      // de crear nada en Xubio: si falla, con el envío real no se envía (502); el índice único de la base es solo la red de seguridad.
+      const ops = await xubio.listarPagos(t, masDias(pago.fecha, -5), masDias(pago.fecha, 5))
+      const candidatas = opsCandidatas(ops, proveedor.ID, datos.importe)
+      const usadas = new Set<string>()
+      if (candidatas.length) {
+        const { data: otras, error: eu } = await db.from('pagos').select('xubio_id').eq('empresa_id', pago.empresas.id).neq('id', pago.id).neq('estado', 'ANULADO')
+          .in('xubio_id', [...candidatas, ...candidatas.map((c) => 'OP-' + c)])
+        if (eu) throw new Error(eu.message)
+        for (const o of (otras ?? []) as { xubio_id: string | null }[]) usadas.add(String(o.xubio_id ?? '').replace(/^OP-/, ''))
+      }
+      existente = pagoYaExiste(ops, proveedor.ID, datos.importe, usadas)
     } catch (e) {
       if (envioReal) throw new ErrorHttp(502, `No se pudo verificar en Xubio si el pago ya está cargado (${e instanceof Error ? e.message : e}). No se envía para no duplicar.`)
       notas.push('no se pudo verificar si ya estaba en Xubio')

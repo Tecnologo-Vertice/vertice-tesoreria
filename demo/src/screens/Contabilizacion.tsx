@@ -142,6 +142,8 @@ function TarjetaPago({ p, empresaNombre, erp, nueva }: { p: Pago; empresaNombre:
   const cuentaValida = enLista(planEmpresa, cuenta)
   const sinLeer = p.estadoExtraccion === 'REVISION_MANUAL' || /^ERROR/.test(p.estadoExtraccion ?? '')
   const echeq = !!p.numeroCheque && (origenes.find((c) => c.nombre === origen)?.tipoCuenta === 4 || /cheq|chec/i.test(origen))
+  // (0049) Un e-cheq marcado para el robot lo carga el robot: contabilizarlo por API lo duplicaría.
+  const loCargaElRobot = !hecho && (p.estado === 'CARGADO' || p.estado === 'REVISADO') && (p.estadoXubioPago ?? '').toUpperCase() === 'CARGAR_A_MANO'
   const falta = p.importe <= 0 ? 'Falta el importe del pago' : !origen ? 'Falta la cuenta de origen' : !cuentaValida ? 'Falta la cuenta contable' : ''
 
   async function contabilizar() {
@@ -287,7 +289,14 @@ function TarjetaPago({ p, empresaNombre, erp, nueva }: { p: Pago; empresaNombre:
               )}
             </div>
           )}
-          {!hecho && puedeContabilizar && erp === 'XUBIO' && (
+          {loCargaElRobot && (
+            <div className="rounded-lg border border-borde bg-suave p-3">
+              <p className="text-[0.8125rem] text-seco leading-snug">
+                <b className="text-crema">Lo carga el robot</b>: este e-cheq está marcado para que lo cargue el robot en Xubio. No se contabiliza desde acá para no duplicarlo.
+              </p>
+            </div>
+          )}
+          {!hecho && !loCargaElRobot && puedeContabilizar && erp === 'XUBIO' && (
             <>
               <Field
                 label="Cuenta de origen (de dónde salió la plata)"
