@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { useStore } from '../store'
-import type { LineaFlujo } from '../types'
+import type { AlertaFlujo, LineaFlujo } from '../types'
 import { Badge, Btn, Card, Desplegable, Kpi } from '../components/ui'
 import { AvisoTesoreria } from '../components/Tesoreria'
 import { alDiaHabil, armarGrilla, diaCorto, diaHabilAnterior, diaHabilDesde, diasHabiles, num, saldoAl, sumarHabiles } from '../lib/tesoreria'
@@ -29,6 +29,8 @@ export function montoCorto(n: number): string {
 }
 // `|| 0` evita el "-0" de los días sin pagos.
 const pesos = (n: number) => `$ ${(Math.round(n) || 0).toLocaleString('es-AR')}`
+
+const TEXTO_ALERTA: Record<AlertaFlujo['tipo'], string> = { FLUJO_F: 'Control en F', SIN_EXTRACTO: 'Falta extracto', EXTRACTO_ATRASADO: 'Extracto atrasado' }
 
 const ORIGEN: Record<LineaFlujo['origenTipo'], string> = {
   PAGO: 'Pago',
@@ -97,6 +99,7 @@ export function FlujoDiario() {
   const unidad = unidades.find((u) => u.id === unidadId)
   const nombreUnidad = (u: (typeof unidades)[number]) => (unidades.filter((x) => x.nombre === u.nombre).length > 1 ? `${empresa(u.empresaId).corto} · ${u.nombre}` : u.nombre)
 
+  const alertasUnidad = t.alertasFlujo.filter((a) => a.unidadId === unidadId)
   const internas = new Set(t.filas.filter((f) => f.unidadId === unidadId && f.tipo === 'INTERNO').map((f) => f.id))
   const lineasU = alDiaHabil(t.lineas.filter((l) => l.unidadId === unidadId), fer)
   // Lo que se ve en las tarjetas: sin los traspasos entre cuentas propias.
@@ -217,6 +220,26 @@ export function FlujoDiario() {
           </Btn>
         </div>
       </div>
+
+      {alertasUnidad.length > 0 && (
+        <Card className="p-4 border-red-700/60" >
+          <p className="text-[0.625rem] uppercase tracking-[0.16em] font-bold text-red-300 mb-2" data-testid="alertas-flujo">
+            Alertas del Flujo · {alertasUnidad.length}
+          </p>
+          <ul className="space-y-1 text-[0.8125rem]">
+            {alertasUnidad.map((a) => (
+              <li key={a.clave} className="flex flex-wrap items-center gap-2">
+                <Badge tone={a.gravedad === 1 ? 'rojo' : 'naranja'}>{TEXTO_ALERTA[a.tipo]}</Badge>
+                <span>
+                  {a.sujeto}
+                  {a.fecha && a.tipo !== 'EXTRACTO_ATRASADO' ? ` ${diaCorto(a.fecha)}` : ''}: {a.detalle}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-seco mt-2">Las mismas que le llegan por mail al Controller (revisión cada hora, de 9 a 19 h, en días hábiles).</p>
+        </Card>
+      )}
 
       <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5" data-testid="consulta-diaria">
         <Card className="p-4">
