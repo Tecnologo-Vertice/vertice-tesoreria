@@ -601,3 +601,66 @@ export interface FotoFlujo {
   tomadaEn: string
   tomadaPor: string
 }
+
+// ---------------------------------------------------------------- Gastos del mes y alertas del Flujo (0050)
+
+/** Qué hizo la carga con el renglón de la planilla GASTOS: cruzó con una factura, quedó pendiente de factura o se salteó (vencido). */
+export type ResultadoGastoMes = 'CON_FACTURA' | 'PENDIENTE' | 'SALTEADA'
+/** Control ±1 %: CUADRA, DIFERENCIA (cruzó pero el importe se pasa), SIN_DATO (carga anterior a 0050), SIN_FACTURA o SALTEADA. */
+export type EstadoGastoMes = 'CUADRA' | 'DIFERENCIA' | 'SIN_DATO' | 'SIN_FACTURA' | 'SALTEADA'
+
+/** gastos_mes_control_vista (0050): un renglón de la planilla GASTOS cargada y su control contra la factura. */
+export interface GastoMes {
+  id: string
+  empresaId: string
+  unidadId: string
+  unidad: string
+  anio: number
+  mes: number
+  archivo?: string
+  orden: number
+  hoja?: string
+  nombre: string
+  cuit?: string
+  factura?: string
+  importe: number
+  fecha?: string
+  pami: boolean
+  fila?: string
+  resultado: ResultadoGastoMes
+  fechaFlujo?: string
+  facturaNumero?: string
+  facturaProveedor?: string
+  importeFactura?: number
+  diferencia?: number
+  diferenciaPct?: number
+  estado: EstadoGastoMes
+  cargadoPor: string
+  cargadoEn: string
+}
+
+/** gastos_mes_control: las filas y los meses donde manda la planilla (en ellos lo del Flujo sale de la planilla). */
+export interface ControlGastoMes {
+  unidadId: string
+  empresaId: string
+  fila: string
+  /** MM/AAAA */
+  mes: string
+  archivo?: string
+}
+
+export type TipoAlertaFlujo = 'FLUJO_F' | 'SIN_EXTRACTO' | 'EXTRACTO_ATRASADO'
+
+/** alertas_flujo (0050): lo que VBI+ avisa por mail cada hora (verificarAlertasFlujo). */
+export interface AlertaFlujo {
+  empresaId: string
+  unidadId?: string
+  tipo: TipoAlertaFlujo
+  clave: string
+  fecha?: string
+  sujeto: string
+  detalle: string
+  importe?: number
+  /** 1 urgente, 2 para revisar. */
+  gravedad: number
+}

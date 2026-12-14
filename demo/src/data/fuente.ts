@@ -3,9 +3,13 @@
 //  - fuenteSupabase: base PostgreSQL en Supabase + funciones en Netlify (modo "conectado").
 // Las pantallas no saben cuál está activa.
 
+import type { LineaPlanilla } from '../lib/gastosMes'
 import type {
+  AlertaFlujo,
   Auditoria,
   AvisoFci,
+  ControlGastoMes,
+  GastoMes,
   CategoriaMovimiento,
   Cheque,
   Conciliacion,
@@ -178,6 +182,12 @@ export interface DatosTesoreria {
   proyecciones: Proyeccion[]
   /** Fotos mensuales de la proyección (0038). Vacío si la base no tiene 0038. */
   fotos: FotoFlujo[]
+  /** Planilla GASTOS del mes cargada, con el control ±1 % contra las facturas (0050). Vacío si la base no tiene 0050. */
+  gastosMes: GastoMes[]
+  /** Filas y meses donde manda la planilla GASTOS (gastos_mes_control, 0038). */
+  gastosControl: ControlGastoMes[]
+  /** Alertas vigentes del Flujo: control en F, falta de extracto, extractos atrasados (0050). Vacío si la base no tiene 0050. */
+  alertasFlujo: AlertaFlujo[]
   /** Cuentas contables para reclasificar (plan común + las usadas en el Flujo). */
   cuentasContables: string[]
 }
@@ -374,5 +384,7 @@ export interface Fuente {
   /** Saca la foto del mes de las unidades que ve la persona. Dice qué pasó en cada una. */
   sacarFotoFlujo(forzar: boolean, u: Usuario): Promise<{ unidad: string; resultado: string }[]>
   cancelarProyeccion(id: string, motivo: string, u: Usuario): Promise<void>
+  /** Carga la planilla GASTOS de una unidad (reemplaza la carga anterior de esa unidad). Dice cuántos renglones cruzaron, quedaron pendientes o se saltearon (0043). */
+  cargarGastosMes(unidadId: string, anio: number, mes: number, archivo: string, lineas: LineaPlanilla[], u: Usuario): Promise<{ lineas: number; conFactura: number; pendientes: number; salteadas: number }>
   definirPagoFactura(id: string, tipoPago: TipoPagoFactura, anticipoPct: number | null, unidadId: string | null, u: Usuario): Promise<void>
 }

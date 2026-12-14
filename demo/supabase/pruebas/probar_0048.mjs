@@ -182,7 +182,9 @@ await db.query(`update usuarios set empresas_a_cargo = null where email = 'admin
 const antes = (await val(`select md5(string_agg(pg_get_functiondef(p.oid), '' order by p.oid::regprocedure::text)) h from pg_proc p where p.proname = any($1)`, [Object.keys(PERDIDAS)])).h
 await servidor()
 let dosVeces = null
-try { await db.exec(sqlDe(f48)); await db.exec(sqlDe(f48)) } catch (e) { dosVeces = e.message }
+// Las migraciones posteriores a 0048 pueden redefinir alguna de estas funciones (0050 guarda importe_factura en cargar_gastos_mes):
+// después de reaplicar 0048 se reaplican, para comparar contra el estado final y no contra el de 0048.
+try { await db.exec(sqlDe(f48)); await db.exec(sqlDe(f48)); for (const f of migraciones.filter((x) => x > f48)) await db.exec(sqlDe(f)) } catch (e) { dosVeces = e.message }
 check('[5] 0048 se aplica dos veces más sin errores', dosVeces === null, dosVeces ?? '')
 const despues = (await val(`select md5(string_agg(pg_get_functiondef(p.oid), '' order by p.oid::regprocedure::text)) h from pg_proc p where p.proname = any($1)`, [Object.keys(PERDIDAS)])).h
 check('[5] y las funciones quedan idénticas', antes === despues)

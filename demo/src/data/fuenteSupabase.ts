@@ -8,7 +8,10 @@ import type {
 import type { AlcanceProyeccion, CambioLinea, DatosTesoreria, NuevaProyeccion, NuevoCheque, OpcionesExtracto, PendienteXubio, ResultadoCorridaBancos, ResultadoExtracto } from './fuente'
 import { leerResultadoExtracto } from './resultadoExtracto'
 import type {
+  AlertaFlujo,
   AvisoFci,
+  ControlGastoMes,
+  GastoMes,
   CategoriaMovimiento,
   Cheque,
   Conciliacion,
@@ -29,6 +32,7 @@ import type {
   Unidad,
 } from '../types'
 import { addDays, iso } from '../lib/format'
+import { lineasParaBase, type LineaPlanilla } from '../lib/gastosMes'
 import type { Bucket, Datos, DatosAprobacion, ResultadoAprobacion, ResultadoVinculo, DatosContabilizacion, DatosEdicion, DatosLiberacion, DatosYaPagada, Fuente, ResultadoLiberacion, ResultadoYaPagada, ResultadoEdicion, NuevoPago, ProyeccionParaPago, ResultadoSubida, ResultadoXubio, ResultadoXubioFactura } from './fuente'
 import { archivoABase64, llamarFuncion } from '../lib/supabase'
 import { rutaComprobante } from '../lib/rutas'
@@ -764,6 +768,9 @@ export class FuenteSupabase implements Fuente {
         saldoActual: await this.saldoActual(desde),
         proyecciones,
         fotos: await this.fotosFlujo(),
+        gastosMes: await this.gastosMes(),
+        gastosControl: await this.gastosControl(),
+        alertasFlujo: await this.alertasFlujo(),
         cuentasContables: [...new Set(filas.map((f) => f.cuentaContable).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b)),
       }
     } catch (e) {
@@ -790,6 +797,9 @@ export class FuenteSupabase implements Fuente {
         saldoActual: [],
         proyecciones: [],
         fotos: [],
+        gastosMes: [],
+        gastosControl: [],
+        alertasFlujo: [],
         cuentasContables: [],
       }
     }
@@ -815,6 +825,64 @@ export class FuenteSupabase implements Fuente {
       parcial: r.parcial === true,
       tomadaEn: String(r.tomada_en),
       tomadaPor: String(r.tomada_por),
+    }))
+  }
+
+  /** Vista gastos_mes_control_vista (0050): la planilla GASTOS cargada con su control ±1 %. Sin la migración, lista vacía. */
+  private async gastosMes(): Promise<GastoMes[]> {
+    const { data, error } = await this.db.from('gastos_mes_control_vista').select('*').order('unidad', { ascending: true }).order('orden', { ascending: true }).limit(5000)
+    if (error) return []
+    return (data as Row[]).map((r) => ({
+      id: String(r.id),
+      empresaId: String(r.empresa_id),
+      unidadId: String(r.unidad_id),
+      unidad: String(r.unidad),
+      anio: n(r.anio),
+      mes: n(r.mes),
+      archivo: s(r.archivo),
+      orden: n(r.orden),
+      hoja: s(r.hoja),
+      nombre: String(r.nombre),
+      cuit: s(r.cuit),
+      factura: s(r.factura),
+      importe: n(r.importe),
+      fecha: d10(r.fecha),
+      pami: r.pami === true,
+      fila: s(r.fila),
+      resultado: String(r.resultado) as GastoMes['resultado'],
+      fechaFlujo: d10(r.fecha_flujo),
+      facturaNumero: s(r.factura_numero),
+      facturaProveedor: s(r.factura_proveedor),
+      importeFactura: nu(r.importe_factura),
+      diferencia: nu(r.diferencia),
+      diferenciaPct: nu(r.diferencia_pct),
+      estado: String(r.estado) as GastoMes['estado'],
+      cargadoPor: String(r.cargado_por),
+      cargadoEn: String(r.cargado_en),
+    }))
+  }
+
+  /** Tabla gastos_mes_control (0038): las filas y los meses donde manda la planilla. */
+  private async gastosControl(): Promise<ControlGastoMes[]> {
+    const { data, error } = await this.db.from('gastos_mes_control').select('unidad_id, empresa_id, fila, mes, archivo').order('fila', { ascending: true }).limit(5000)
+    if (error) return []
+    return (data as Row[]).map((r) => ({ unidadId: String(r.unidad_id), empresaId: String(r.empresa_id), fila: String(r.fila), mes: String(r.mes), archivo: s(r.archivo) }))
+  }
+
+  /** alertas_flujo (0050): lo que ve la persona según sus empresas. Sin la migración, lista vacía. */
+  private async alertasFlujo(): Promise<AlertaFlujo[]> {
+    const { data, error } = await this.db.rpc('alertas_flujo', { p_organizacion: null })
+    if (error) return []
+    return ((data ?? []) as Row[]).map((r) => ({
+      empresaId: String(r.empresa_id),
+      unidadId: s(r.unidad_id),
+      tipo: String(r.tipo) as AlertaFlujo['tipo'],
+      clave: String(r.clave),
+      fecha: d10(r.fecha),
+      sujeto: String(r.sujeto ?? ''),
+      detalle: String(r.detalle ?? ''),
+      importe: nu(r.importe),
+      gravedad: n(r.gravedad),
     }))
   }
 
@@ -1039,6 +1107,17 @@ export class FuenteSupabase implements Fuente {
   async sacarFotoFlujo(forzar: boolean): Promise<{ unidad: string; resultado: string }[]> {
     const r = await this.rpc<{ unidad: string; resultado: string }[]>('sacar_fotos_flujo', { p_organizacion: null, p_forzar: forzar })
     return r ?? []
+  }
+
+  async cargarGastosMes(unidadId: string, anio: number, mes: number, archivo: string, lineas: LineaPlanilla[]) {
+    const r = await this.rpc<{ lineas: number; con_factura: number; pendientes: number; salteadas: number }>('cargar_gastos_mes', {
+      p_unidad: unidadId,
+      p_anio: anio,
+      p_mes: mes,
+      p_archivo: archivo,
+      p_lineas: lineasParaBase(lineas),
+    })
+    return { lineas: n(r.lineas), conFactura: n(r.con_factura), pendientes: n(r.pendientes), salteadas: n(r.salteadas) }
   }
 
   async cancelarProyeccion(id: string, motivo: string) {

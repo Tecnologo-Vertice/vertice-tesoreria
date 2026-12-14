@@ -10,6 +10,9 @@
 //   · Mercado Pago de Dax Salud no tiene el extracto de ayer: hay que subirlo o confirmar "Sin movimientos".
 
 import type {
+  AlertaFlujo,
+  ControlGastoMes,
+  GastoMes,
   CategoriaMovimiento,
   Cheque,
   Conciliacion,
@@ -31,7 +34,8 @@ import type {
 import type { DatosTesoreria, PendienteXubio } from './fuente'
 import { PLAN_CUENTAS, PROVEEDORES } from './demo'
 import { addDays, iso, parseIso } from '../lib/format'
-import { diaHabilAnterior, diaHabilDesde, ocurrenciasProyeccion, saldoActualLocal, sumarHabiles, textoBanco } from '../lib/tesoreria'
+import { diaHabilAnterior, diaHabilDesde, esDiaHabil, ocurrenciasProyeccion, saldoActualLocal, sumarHabiles, textoBanco } from '../lib/tesoreria'
+import { clasificarImporte } from '../lib/gastosMes'
 
 export interface AjusteDemo {
   id: string
@@ -73,6 +77,9 @@ export interface EstadoTesoreria {
   ajustes: AjusteDemo[]
   /** Fotos mensuales de la proyección (0038). */
   fotos?: FotoFlujo[]
+  /** Planilla GASTOS del mes cargada (0050) y las filas y meses donde manda. */
+  gastosMes?: GastoMes[]
+  gastosControl?: ControlGastoMes[]
   reglas: ReglaDemo[]
   /** Pagos anulados en el sistema que siguen en Xubio (en la demo los pagos viven aparte: se simulan acá). */
   anulacionesPago?: AnulacionPagoDemo[]
@@ -404,7 +411,80 @@ export function tesoreriaInicial(hoyIso: string): EstadoTesoreria {
   const anulacionesPago: AnulacionPagoDemo[] = [
     { id: 'pa-op1', empresaId: 'india', fecha: d[3], descripcion: 'Seguridad Integral Modelo · ORDEN_PAGO · Pago duplicado', importe: 120_000, xubioId: 'OP-0001-00000871', estado: 'ERROR' },
   ]
-  return { unidades, cuentas, feriados: FERIADOS, movimientos, saldos, lecturasXubio, documentos, extractos, cheques, filas, proyecciones, ajustes, reglas: [...REGLAS], anulacionesPago }
+  const { gastosMes, gastosControl } = gastosMesInicial(hoyIso, fer)
+  return { unidades, cuentas, feriados: FERIADOS, movimientos, saldos, lecturasXubio, documentos, extractos, cheques, filas, proyecciones, ajustes, gastosMes, gastosControl, reglas: [...REGLAS], anulacionesPago }
+}
+
+// ---------------------------------------------------------------- Gastos del mes y alertas (0050)
+
+/** Arma un renglón de la planilla GASTOS ya clasificado, como lo devuelve gastos_mes_control_vista. */
+export function renglonGastoMes(base: Omit<GastoMes, 'resultado' | 'estado' | 'diferencia' | 'diferenciaPct'> & { resultado: GastoMes['resultado'] }): GastoMes {
+  if (base.resultado !== 'CON_FACTURA' || base.importeFactura == null) {
+    return { ...base, estado: base.resultado === 'CON_FACTURA' ? 'SIN_DATO' : base.resultado === 'PENDIENTE' ? 'SIN_FACTURA' : 'SALTEADA' }
+  }
+  const dif = r2(base.importe - base.importeFactura)
+  return { ...base, diferencia: dif, diferenciaPct: base.importeFactura ? r2((dif / Math.abs(base.importeFactura)) * 100) : undefined, estado: clasificarImporte(base.importe, base.importeFactura) }
+}
+
+/** La planilla del mes de Dax Salud, con un renglón de cada estado, para ver el control en la demo. */
+function gastosMesInicial(hoyIso: string, fer: Set<string>): { gastosMes: GastoMes[]; gastosControl: ControlGastoMes[] } {
+  const anio = Number(hoyIso.slice(0, 4))
+  const mes = Number(hoyIso.slice(5, 7))
+  const txtMes = `${hoyIso.slice(5, 7)}/${anio}`
+  const archivo = `GASTOS ${MESES_GASTOS[mes - 1]}.xlsx`
+  const comun = { empresaId: 'beratung', unidadId: 'u-dax', unidad: 'Dax Salud', anio, mes, archivo, cargadoPor: 'Santi', cargadoEn: `${hoyIso}T08:30:00` }
+  const f = (k: number) => sumarHabiles(hoyIso, k, fer)
+  const filas: Parameters<typeof renglonGastoMes>[0][] = [
+    { ...comun, id: 'gm1', orden: 1, hoja: 'COLABORADORES', nombre: 'GOMEZ JUAN', factura: '00001-00000123', importe: 410_000, fecha: f(3), pami: false, fila: 'Honorarios profesionales', resultado: 'CON_FACTURA', fechaFlujo: f(3), facturaNumero: '1-123', facturaProveedor: 'GOMEZ JUAN', importeFactura: 408_000 },
+    { ...comun, id: 'gm2', orden: 2, hoja: 'COLABORADORES', nombre: 'PEREZ MARIA', factura: '', importe: 295_000, fecha: f(4), pami: false, fila: 'Honorarios profesionales', resultado: 'CON_FACTURA', fechaFlujo: f(4), facturaNumero: '1-456', facturaProveedor: 'PEREZ MARIA', importeFactura: 295_000 },
+    { ...comun, id: 'gm3', orden: 3, hoja: 'HONORARIOS', nombre: 'LOPEZ ANA', factura: '00001-00000457', importe: 330_000, fecha: f(5), pami: false, fila: 'Insumos', resultado: 'CON_FACTURA', fechaFlujo: f(5), facturaNumero: '1-457', facturaProveedor: 'LOPEZ ANA', importeFactura: 300_000 },
+    { ...comun, id: 'gm4', orden: 4, hoja: 'HONORARIOS', nombre: 'ROSALES NOEMI', factura: '', importe: 180_000, pami: true, fila: 'Prestaciones médicas', resultado: 'PENDIENTE', fechaFlujo: f(8) },
+    { ...comun, id: 'gm5', orden: 5, hoja: 'HONORARIOS', nombre: 'RUIZ CARLOS', factura: '', importe: 50_000, fecha: f(-3), pami: false, fila: 'Insumos', resultado: 'SALTEADA' },
+  ]
+  const gastosMes = filas.map(renglonGastoMes)
+  const gastosControl: ControlGastoMes[] = [
+    ...new Set(gastosMes.filter((g) => g.fila && g.resultado !== 'SALTEADA').flatMap((g) => [`${g.fila}|${txtMes}`, `${g.fila}|${(g.fechaFlujo ?? hoyIso).slice(5, 7)}/${(g.fechaFlujo ?? hoyIso).slice(0, 4)}`])),
+  ].map((k) => ({ unidadId: 'u-dax', empresaId: 'beratung', fila: k.split('|')[0], mes: k.split('|')[1], archivo }))
+  return { gastosMes, gastosControl }
+}
+
+const MESES_GASTOS = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE']
+
+/**
+ * Como alertas_flujo (0050): control del Flujo en F en los últimos 10 días hábiles (sin hoy), falta de extracto de un día
+ * entre hace 10 y hace 2 días hábiles, y cuentas con el extracto atrasado (último hace más de 2 días hábiles y hasta 30 días).
+ */
+export function alertasDemo(e: EstadoTesoreria, control: ControlFlujo[], hoyIso: string): AlertaFlujo[] {
+  const fer = new Set(e.feriados)
+  const atras = (n: number) => {
+    let d = hoyIso
+    for (let i = 0; i < n; i++) d = diaHabilAnterior(d, fer)
+    return d
+  }
+  const desde = atras(10)
+  const limite = atras(2)
+  const r: AlertaFlujo[] = []
+  for (const c of control) {
+    if (c.estado !== 'F' || c.fecha < desde || c.fecha >= hoyIso) continue
+    const u = e.unidades.find((x) => x.id === c.unidadId)
+    r.push({ empresaId: u?.empresaId ?? '', unidadId: c.unidadId, tipo: 'FLUJO_F', clave: `FLUJO_F|${c.unidadId}|${c.fecha}`, fecha: c.fecha, sujeto: u?.nombre ?? '', detalle: `Diferencia real de $ ${Math.round(c.diferencia).toLocaleString('es-AR')} entre bancos y caja acumulada`, importe: c.diferencia, gravedad: 1 })
+  }
+  const hace30 = iso(addDays(parseIso(hoyIso), -30))
+  const enUso = e.cuentas
+    .filter((c) => c.requiereExtracto)
+    .map((c) => ({ c, ultimo: e.saldos.filter((s) => s.cuentaId === c.id && s.origen !== 'MANUAL').map((s) => s.fecha).sort().pop() }))
+    .filter((x): x is { c: CuentaBancaria; ultimo: string } => !!x.ultimo && x.ultimo >= hace30)
+  for (const u of e.unidades) {
+    for (let d = desde; d <= limite; d = iso(addDays(parseIso(d), 1))) {
+      if (!esDiaHabil(d, fer)) continue
+      const faltan = enUso.filter((x) => x.c.unidadId === u.id && d > x.ultimo).map((x) => x.c.nombre).sort()
+      if (faltan.length) r.push({ empresaId: u.empresaId, unidadId: u.id, tipo: 'SIN_EXTRACTO', clave: `SIN_EXTRACTO|${u.id}|${d}`, fecha: d, sujeto: u.nombre, detalle: `Falta el extracto de ${faltan.join(', ')}`, gravedad: 1 })
+    }
+  }
+  for (const x of enUso.filter((y) => y.ultimo < limite)) {
+    r.push({ empresaId: x.c.empresaId, unidadId: x.c.unidadId, tipo: 'EXTRACTO_ATRASADO', clave: `EXTRACTO_ATRASADO|${x.c.id}|${x.ultimo}`, fecha: x.ultimo, sujeto: `${x.c.empresaId} · ${x.c.nombre}`, detalle: `Último extracto importado: ${x.ultimo.slice(8, 10)}/${x.ultimo.slice(5, 7)}`, gravedad: 2 })
+  }
+  return r.sort((a, b) => a.gravedad - b.gravedad || String(a.fecha).localeCompare(String(b.fecha)))
 }
 
 // ---------------------------------------------------------------- Vistas (como en la base)
@@ -764,6 +844,7 @@ export function vistaTesoreria(e: EstadoTesoreria, facturas: Factura[], hoyIso: 
   const conc = conciliacion(e)
   const lineas = lineasFlujo(e, facturas, hoyIso, conc, pagos)
   const usadas = e.filas.map((f) => f.cuentaContable).filter((x): x is string => !!x)
+  const control = controlFlujo(e, lineas)
   return {
     disponible: true,
     hoy: hoyIso,
@@ -782,7 +863,7 @@ export function vistaTesoreria(e: EstadoTesoreria, facturas: Factura[], hoyIso: 
     saldosArrastrados: [],
     filas: e.filas,
     lineas,
-    control: controlFlujo(e, lineas),
+    control,
     saldoActual: saldoActualLocal({
       unidades: e.unidades,
       cuentas: e.cuentas,
@@ -795,6 +876,9 @@ export function vistaTesoreria(e: EstadoTesoreria, facturas: Factura[], hoyIso: 
     }),
     proyecciones: e.proyecciones,
     fotos: e.fotos ?? [],
+    gastosMes: e.gastosMes ?? [],
+    gastosControl: e.gastosControl ?? [],
+    alertasFlujo: alertasDemo(e, control, hoyIso),
     cuentasContables: [...new Set([...PLAN_CUENTAS, ...usadas, 'IVA COMPRAS', 'Fondos Comun de Inversion Bancos'])].sort((a, b) => a.localeCompare(b)),
   }
 }

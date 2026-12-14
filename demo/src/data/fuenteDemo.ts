@@ -4,7 +4,8 @@
 import type { Auditoria, ComprobanteEjemplo, Documento, Factura, LecturaComprobante, Pago, Usuario } from '../types'
 import type { AlcanceProyeccion, CambioLinea, DatosTesoreria, NuevaProyeccion, NuevoCheque, OpcionesExtracto, ResultadoCorridaBancos, ResultadoExtracto } from './fuente'
 import type { CategoriaMovimiento, Cheque, MovimientoBancario, OrigenSaldo, Proyeccion, RefLinea, TipoPagoFactura } from '../types'
-import { pendientesXubioDemo, reglaPara, tesoreriaInicial, vistaTesoreria, type EstadoTesoreria } from './tesoreriaDemo'
+import { pendientesXubioDemo, reglaPara, renglonGastoMes, tesoreriaInicial, vistaTesoreria, type EstadoTesoreria } from './tesoreriaDemo'
+import { clasificarImporte, type LineaPlanilla } from '../lib/gastosMes'
 import { diaHabilAnterior, diasDelMes, ocurrenciasProyeccion, resumenDias, textoBanco } from '../lib/tesoreria'
 import type { Datos, DatosAprobacion, ResultadoAprobacion, ResultadoVinculo, DatosContabilizacion, DatosEdicion, DatosLiberacion, DatosYaPagada, Fuente, ResultadoLiberacion, ResultadoYaPagada, ResultadoEdicion, NuevoPago, ProyeccionParaPago, ResultadoSubida, ResultadoXubio, ResultadoXubioFactura } from './fuente'
 import {
@@ -365,6 +366,7 @@ export class FuenteDemo implements Fuente {
 
   /** Misma validación que editar_factura en SQL. En la demo el proveedor no cambia (los CUIT son ficticios). */
   async editarFactura(id: string, d: DatosEdicion, u: Usuario): Promise<ResultadoEdicion> {
+    this.exigirRol(u, ['APROBADOR', 'ADMINISTRACION', 'ADMIN'])  // CAMBIAR_FECHAS (0048): Tesorería no cambia fechas de una factura
     const f = this.e.facturas.find((x) => x.id === id)
     if (!f) throw new Error('Factura inexistente')
     if (f.pagado > 0 || !['PENDIENTE_APROBACION', 'ERROR', 'PARA_PAGAR'].includes(f.estado)) throw new Error('Solo se editan facturas sin pagos')
@@ -716,7 +718,7 @@ export class FuenteDemo implements Fuente {
   }
 
   async registrarSaldo(cuentaId: string, fecha: string, saldo: number, origen: Extract<OrigenSaldo, 'TENENCIA' | 'MANUAL'>, u: Usuario) {
-    this.exigirRol(u, ['TESORERIA', 'ADMINISTRACION', 'ADMIN'])
+    this.exigirRol(u, ['ADMINISTRACION', 'ADMIN'])
     const c = this.t.cuentas.find((x) => x.id === cuentaId)
     if (!c) throw new Error('Cuenta bancaria inexistente')
     this.t.saldos = [...this.t.saldos.filter((s) => !(s.cuentaId === cuentaId && s.fecha === fecha)), { cuentaId, fecha, saldo: Math.round(saldo * 100) / 100, origen }]
@@ -873,7 +875,7 @@ export class FuenteDemo implements Fuente {
   }
 
   async ajustarLineaFlujo(ref: RefLinea, cambio: CambioLinea, motivo: string, u: Usuario) {
-    this.exigirRol(u, ['TESORERIA', 'ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
+    this.exigirRol(u, ['ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
     if (!motivo.trim()) throw new Error('Falta el motivo')
     const empresa = this.empresaDeLinea(ref)
     if (ref.origenTipo === 'FACTURA' && !['ANTICIPO', 'SALDO'].includes(ref.ocurrencia)) throw new Error('Ocurrencia de factura inválida')
@@ -908,7 +910,7 @@ export class FuenteDemo implements Fuente {
   }
 
   async restaurarLineaFlujo(ref: RefLinea, u: Usuario) {
-    this.exigirRol(u, ['TESORERIA', 'ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
+    this.exigirRol(u, ['ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
     this.empresaDeLinea(ref)
     const ahora = new Date().toISOString()
     this.t.ajustes = this.t.ajustes.map((a) =>
@@ -920,7 +922,7 @@ export class FuenteDemo implements Fuente {
 
   async crearProyeccion(p0: NuevaProyeccion, u: Usuario): Promise<string> {
     let p = p0
-    this.exigirRol(u, ['TESORERIA', 'ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
+    this.exigirRol(u, ['ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
     const fila = this.t.filas.find((f) => f.id === p.filaId)
     const unidad = this.t.unidades.find((x) => x.id === p.unidadId)
     if (!fila || !unidad || fila.unidadId !== p.unidadId || unidad.empresaId !== p.empresaId) throw new Error('La fila no es de esa unidad o la unidad no es de esa empresa')
@@ -942,7 +944,7 @@ export class FuenteDemo implements Fuente {
 
   /** Como cambiar_proyeccion() (0038): solo esta ocurrencia, o esta y las siguientes (corta la serie y crea otra). */
   async cambiarProyeccion(id: string, ocurrencia: string, alcance: AlcanceProyeccion, accion: 'EDITAR' | 'BORRAR', cambio: { importe?: number; fecha?: string }, motivo: string, u: Usuario): Promise<string | null> {
-    this.exigirRol(u, ['TESORERIA', 'ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
+    this.exigirRol(u, ['ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
     if (!motivo.trim()) throw new Error('Falta el motivo')
     const borrar = accion === 'BORRAR'
     if (!borrar && cambio.importe === undefined && !cambio.fecha) throw new Error('No hay nada para cambiar: falta el importe o la fecha')
@@ -1004,7 +1006,7 @@ export class FuenteDemo implements Fuente {
 
   /** Como marcar_fila_flujo() (0038): solo una fila de personas físicas por unidad, y solo de cuenta. */
   async marcarFilaFlujo(filaId: string, manual: boolean, personaFisica: boolean, u: Usuario) {
-    this.exigirRol(u, ['TESORERIA', 'ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
+    this.exigirRol(u, ['ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
     const f = this.t.filas.find((x) => x.id === filaId)
     if (!f) throw new Error('La fila no existe')
     if (f.tipo !== 'CUENTA' && f.tipo !== 'APERTURA') throw new Error('Solo las filas de cuenta se marcan')
@@ -1016,7 +1018,7 @@ export class FuenteDemo implements Fuente {
 
   /** Como sacar_fotos_flujo() (0038): una foto por unidad y por mes; si ya hay una (que no sea parcial) no se saca otra, salvo que se fuerce. */
   async sacarFotoFlujo(forzar: boolean, u: Usuario): Promise<{ unidad: string; resultado: string }[]> {
-    this.exigirRol(u, ['TESORERIA', 'ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
+    this.exigirRol(u, ['ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
     const hoyIso = iso(new Date())
     const mes = hoyIso.slice(0, 7)
     const txt = `${hoyIso.slice(5, 7)}/${hoyIso.slice(0, 4)}`
@@ -1043,8 +1045,59 @@ export class FuenteDemo implements Fuente {
     return r
   }
 
+  /** Como cargar_gastos_mes() (0043 y 0050): reemplaza la carga anterior de la unidad y cruza cada renglón con las facturas por pagar. */
+  async cargarGastosMes(unidadId: string, anio: number, mes: number, archivo: string, lineas: LineaPlanilla[], u: Usuario) {
+    this.exigirRol(u, ['ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
+    const un = this.t.unidades.find((x) => x.id === unidadId)
+    if (!un) throw new Error('La unidad no existe')
+    if (mes < 1 || mes > 12 || anio < 2000 || anio > 2100) throw new Error('El mes o el año de la planilla no es válido')
+    if (lineas.length > 2000) throw new Error('Son demasiadas líneas (máximo 2000)')
+    const hoyIso = iso(new Date())
+    const tokens = (x: string) => textoBanco(x).split(' ').filter((w) => w.length > 3)
+    const mismoProv = (a: string, b: string) => tokens(a).some((w) => tokens(b).includes(w))
+    const cerca = (a: number, b: number) => clasificarImporte(a, b) === 'CUADRA'
+    const clave = (x: string) => {
+      const p = x.replace(/[^0-9-]/g, ' ').split('-').map((y) => y.split(' ').join('')).filter(Boolean)
+      return p.length < 2 ? '' : `${Number(p[0])}-${Number(p[p.length - 1])}`
+    }
+    const porPagar = this.e.facturas.filter((f) => f.empresaId === un.empresaId && f.estado === 'PARA_PAGAR' && pendiente(f) > 0)
+    const usadas = new Set<string>()
+    const ahora = new Date().toISOString()
+    const validas = lineas.filter((l) => l.importe !== 0 && l.nombre.trim())
+    const renglones = validas.map((l, i) => {
+      const nf = clave(l.factura)
+      const f = porPagar.find((x) => {
+        if (usadas.has(x.id)) return false
+        const prov = PROVEEDORES.find((p) => p.id === x.proveedorId)?.nombre ?? ''
+        const saldo = pendiente(x)
+        return (!!nf && nf === `${x.puntoVenta}-${x.numero}` && (mismoProv(l.nombre, prov) || cerca(l.importe, saldo))) || (mismoProv(l.nombre, prov) && cerca(l.importe, saldo))
+      })
+      if (f) usadas.add(f.id)
+      const resultado = f ? 'CON_FACTURA' : l.pami || (l.fecha && l.fecha >= hoyIso) ? 'PENDIENTE' : 'SALTEADA'
+      return renglonGastoMes({
+        id: `gm${Date.now()}-${i}`, empresaId: un.empresaId, unidadId, unidad: un.nombre, anio, mes, archivo, orden: i + 1,
+        hoja: l.hoja || undefined, nombre: l.nombre.trim(), cuit: l.cuit || undefined, factura: l.factura || undefined, importe: l.importe,
+        fecha: l.fecha ?? undefined, pami: l.pami, fila: l.fila || undefined, resultado, fechaFlujo: resultado === 'SALTEADA' ? undefined : (l.fecha ?? hoyIso),
+        facturaNumero: f ? `${f.puntoVenta}-${f.numero}` : undefined, facturaProveedor: f ? PROVEEDORES.find((p) => p.id === f.proveedorId)?.nombre : undefined,
+        importeFactura: f ? pendiente(f) : undefined, cargadoPor: u.nombre, cargadoEn: ahora,
+      })
+    })
+    const mesTxt = `${String(mes).padStart(2, '0')}/${anio}`
+    const control = [...new Set(renglones.filter((r) => r.fila && r.resultado !== 'SALTEADA').flatMap((r) => [`${r.fila}|${mesTxt}`, `${r.fila}|${(r.fechaFlujo ?? hoyIso).slice(5, 7)}/${(r.fechaFlujo ?? hoyIso).slice(0, 4)}`]))]
+    this.t.gastosMes = [...(this.t.gastosMes ?? []).filter((g) => g.unidadId !== unidadId), ...renglones]
+    this.t.gastosControl = [...(this.t.gastosControl ?? []).filter((c) => c.unidadId !== unidadId), ...control.map((k) => ({ unidadId, empresaId: un.empresaId, fila: k.split('|')[0], mes: k.split('|')[1], archivo }))]
+    this.log(u, { accion: 'GASTOS_MES', entidad: 'FLUJO', entidadId: unidadId, detalle: `${mesTxt} · ${archivo} · ${renglones.length} renglones · ${renglones.filter((r) => r.resultado === 'CON_FACTURA').length} con factura` })
+    this.commit()
+    return {
+      lineas: renglones.length,
+      conFactura: renglones.filter((r) => r.resultado === 'CON_FACTURA').length,
+      pendientes: renglones.filter((r) => r.resultado === 'PENDIENTE').length,
+      salteadas: renglones.filter((r) => r.resultado === 'SALTEADA').length,
+    }
+  }
+
   async cancelarProyeccion(id: string, motivo: string, u: Usuario) {
-    this.exigirRol(u, ['TESORERIA', 'ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
+    this.exigirRol(u, ['ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
     if (!motivo.trim()) throw new Error('Falta el motivo')
     if (!this.t.proyecciones.some((p) => p.id === id)) throw new Error('Proyección inexistente')
     this.t.proyecciones = this.t.proyecciones.map((p) => (p.id === id ? { ...p, estado: 'CANCELADA', nota: [p.nota, motivo].filter(Boolean).join(' · ') } : p))
