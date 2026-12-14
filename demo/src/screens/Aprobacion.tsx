@@ -226,7 +226,7 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
   const [fechaYa, setFechaYa] = useState(() => new Date().toISOString().slice(0, 10))
   const [chequeYa, setChequeYa] = useState('')
   const [acreditaYa, setAcreditaYa] = useState('')
-  const editable = puedeAprobar && modo !== 'HISTORIAL' && f.pagado === 0 && f.estadoXubio !== 'SUBIDA'
+  const editable = puedeAprobar && puede(usuario.rol, 'CAMBIAR_FECHAS') && modo !== 'HISTORIAL' && f.pagado === 0 && f.estadoXubio !== 'SUBIDA'
   const esCheque = metodo === 'CHEQUE' || metodo === 'ECHEQ'
   const cuentaValida = enLista(opcionesCuenta, cuenta)
   const pideFechaPago = !esCheque && metodo !== 'TARJETA' && !f.tipo.startsWith('Nota de Cr')

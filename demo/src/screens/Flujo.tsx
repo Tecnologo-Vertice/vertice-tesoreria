@@ -4,6 +4,7 @@ import type { Factura, FilaFlujo, LineaFlujo, Proyeccion, RefLinea } from '../ty
 import { Badge, Btn, Card, Desplegable, Field, inputCls, Kpi, Modal, Tabs } from '../components/ui'
 import { AvisoTesoreria, CampoMonto, ModalFormaPago, ModalMotivo, etiquetaFormaPago } from '../components/Tesoreria'
 import { fecha, money } from '../lib/format'
+import { puede as tienePermiso } from '../lib/permisos'
 import {
   armarGrilla,
   bloqueDetalle,
@@ -23,7 +24,6 @@ import {
 } from '../lib/tesoreria'
 
 const COLUMNAS = 15
-const PUEDE = ['TESORERIA', 'ADMINISTRACION', 'CONTROLLER', 'ADMIN']
 const ORIGEN: Record<LineaFlujo['origenTipo'], string> = {
   PAGO: 'Pago',
   CHEQUE: 'Cheque',
@@ -196,7 +196,7 @@ export function Flujo() {
   if (!tesoreria || !tesoreria.disponible || !grilla) return <AvisoTesoreria />
   const t = tesoreria
   const hoy = t.hoy
-  const puede = PUEDE.includes(usuario.rol)
+  const puede = tienePermiso(usuario.rol, 'EDITAR_FLUJO')
   const unidad = unidades.find((u) => u.id === unidadId)
   const lineasCelda = celda ? alDiaHabil(t.lineas.filter((l) => l.unidadId === unidadId && l.filaId === celda.filaId), fer).filter((l) => l.fecha === celda.dia) : []
   const filaCelda = celda ? t.filas.find((f) => f.id === celda.filaId) : undefined
@@ -570,7 +570,7 @@ export function Flujo() {
               <span className="inline-block px-1.5 rounded-md border border-dorado/60 bg-dorado/10 text-acento">1.234,56</span> se puede arrastrar a otro día de la misma fila
             </span>
           ) : (
-            <span>Tu rol solo consulta el Flujo: no mueve proyectados.</span>
+            <span>Tu rol solo consulta el Flujo: no mueve ni edita nada.</span>
           )}
           <span>Caja inicial en gris: no están todos los extractos del día anterior, se arrastra la caja proyectada.</span>
         </div>
@@ -648,8 +648,10 @@ export function Flujo() {
                         </button>
                         <span className="text-[0.6875rem] text-seco">sale de {ORIGEN[l.origenTipo].toLowerCase()}</span>
                       </>
-                    ) : puede ? (
+                    ) : puede || (f && tienePermiso(usuario.rol, 'PAGAR')) ? (
                       <>
+                        {puede && (
+                          <>
                         <button className="text-acento underline" onClick={() => setAccion({ tipo: 'mover', linea: l })}>
                           Mover de día
                         </button>
@@ -664,7 +666,9 @@ export function Flujo() {
                             Restaurar
                           </button>
                         )}
-                        {f && (
+                          </>
+                        )}
+                        {f && tienePermiso(usuario.rol, 'PAGAR') && (
                           <button className="text-acento underline" onClick={() => setFormaPago(f)}>
                             Forma de pago
                           </button>
@@ -1019,7 +1023,7 @@ function ModalFotos({ unidadId, onClose }: { unidadId: string; onClose: () => vo
   const { tesoreria, usuario, sacarFotoFlujo } = useStore()
   const t = tesoreria!
   const unidad = t.unidades.find((u) => u.id === unidadId)!
-  const puede = PUEDE.includes(usuario.rol)
+  const puede = tienePermiso(usuario.rol, 'EDITAR_FLUJO')
   const fer = useMemo(() => new Set(t.feriados), [t])
   const mesActual = t.hoy.slice(0, 7)
   const delUnidad = t.fotos.filter((f) => f.unidadId === unidadId)

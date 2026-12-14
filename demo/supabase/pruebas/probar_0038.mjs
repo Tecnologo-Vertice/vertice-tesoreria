@@ -10,6 +10,7 @@
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { flujoComoControl } from './_flujo_como_control.mjs'
 
 const dir = process.argv[2] ?? 'supabase/migrations'
 const db = new PGlite()
@@ -97,6 +98,8 @@ const lineasDe = (id, desde = hoy, hasta = dia(120)) => filas(
 const proy = async (id) => val(`select estado, hasta::text, cuotas, importe::float as importe, fecha_inicio::text, dia_mes, origen, nota from proyecciones where id = $1`, [id])
 
 // ================================================================ 1. "Esta y las siguientes"
+// Desde 0048 Tesorería no modifica el Flujo: esas llamadas de preparación salen como Controller (ver _flujo_como_control.mjs).
+await flujoComoControl(db)
 await como('teso@prueba.com')
 const serie = await crear({ recurrencia: 'SEMANAL', cuotas: 5, importe: -100 })        // dia 7, 14, 21, 28 y 35
 let ls = await lineasDe(serie)
@@ -486,7 +489,7 @@ check('[6] sacar la foto del mes devuelve el mismo mensaje del Apps Script y gua
 const fd = fs.find((f) => f.d === fHoy)
 await checkDia('[6] el día de hoy tiene lo proyectado: ingresos +5000, gastos -1000, socios -200', () => fd?.ing === base.ing + 5000 && fd.gas === base.gas - 1000 && fd.soc === base.soc - 200, JSON.stringify({ fd, base }))
 await checkDia('[6] el subtotal es ingresos + costos + gastos + impuestos (4000) y la variación de caja es todo lo que mueve la caja (3800)', () => fd?.sub === base.sub + 4000 && fd.var === base.var + 3800, JSON.stringify({ fd, base }))
-check('[6] queda quién la sacó, y no es parcial', fs.length > 0 && fs.every((f) => f.tomada_por === 'teso@prueba.com' && f.parcial === false))
+check('[6] queda quién la sacó, y no es parcial', fs.length > 0 && fs.every((f) => f.tomada_por === 'flujo.todas@prueba.com' && f.parcial === false))
 check('[6] todos los días de la foto son del mes', fs.every((f) => f.d.startsWith(hoyMesTxt.m)))
 check('[6] segunda vez: "Ya hay foto de MM/AAAA" y no cambia nada', (await val(`select sacar_foto_flujo_unidad($1) m`, [uIndia])).m === `Ya hay foto de ${hoyMesTxt.t}` && (await fotos()).length === fs.length)
 // El Flujo cambia después: la foto no, la comparación sí.
@@ -525,7 +528,7 @@ check('[6] el servidor recorre todas las unidades de la organización; las que y
   && srv.filter((x) => /^Foto de /.test(x.resultado)).length === nUnidades - 3, JSON.stringify(srv))
 check('[6] la foto del servidor queda a nombre de la tarea programada y en la auditoría', (await val(`select count(*)::int n from flujo_fotos where tomada_por = 'Sistema (tarea programada)'`)).n > 0
   && (await val(`select count(*)::int n from auditoria where accion = 'FLUJO_FOTO' and usuario = 'Sistema (tarea programada)'`)).n > 0)
-check('[6] cada foto de una persona queda en la auditoría con su nombre', (await val(`select count(*)::int n from auditoria where accion = 'FLUJO_FOTO' and usuario = 'Teso'`)).n >= 3)
+check('[6] cada foto de una persona queda en la auditoría con su nombre', (await val(`select count(*)::int n from auditoria where accion = 'FLUJO_FOTO' and usuario = 'Controller (flujo)'`)).n >= 3)
 const otra = await val(`select o.id from organizaciones o where o.id <> $1 limit 1`, [org])
 check('[6] una organización sin unidades devuelve una lista vacía (no toca las de otra)', (await val(`select jsonb_array_length(sacar_fotos_flujo(gen_random_uuid(), false)) n`)).n === 0)
 

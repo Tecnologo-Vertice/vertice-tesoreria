@@ -13,6 +13,7 @@
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { flujoComoControl } from './_flujo_como_control.mjs'
 
 const dir = process.argv[2] ?? 'supabase/migrations'
 const db = new PGlite()
@@ -102,6 +103,8 @@ const pagoSF = alServidor(async (empresa, importe, gestion = 'SISTEMA', medio = 
    values ($1, $2, $3, $5, 'teso@prueba.com', 'ORDEN_PAGO', 'CARGADO', $4) returning id`, [empresa, hoy, importe, gestion, medio])).id)
 
 // ---------------------------------------------------------------- El Flujo de antes de 0041 (para comparar)
+// Desde 0048 Tesorería no modifica el Flujo: esas llamadas de preparación salen como Controller (ver _flujo_como_control.mjs).
+await flujoComoControl(db)
 await como('teso@prueba.com')
 await crear({ concepto: 'Alquiler base', importe: -700, fecha_inicio: dia(12) })
 await crear({ concepto: 'Cobro base', fila_id: fCobr, importe: 900, fecha_inicio: dia(9) })

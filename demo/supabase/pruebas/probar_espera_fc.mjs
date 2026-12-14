@@ -5,6 +5,7 @@
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { flujoComoControl } from './_flujo_como_control.mjs'
 
 const dir = process.argv[2] ?? 'supabase/migrations'
 const db = new PGlite()
@@ -132,6 +133,8 @@ check('con 600 sin factura: ANTICIPO desaparece y del SALDO quedan −400',
   tr2.length === 1 && tr2[0].ocurrencia === 'SALDO' && tr2[0].importe === '-400.00', JSON.stringify(tr2.map((t) => [t.ocurrencia, t.importe])))
 
 // ---------------------------------------------------------------- Ajustes y control siguen andando
+// Desde 0048 Tesorería no modifica el Flujo: esas llamadas de preparación salen como Controller (ver _flujo_como_control.mjs).
+await flujoComoControl(db)
 await como('teso@prueba.com')
 await db.query(`select ajustar_linea_flujo('FACTURA', $1, 'SALDO', null, 50, false, 'Acordamos 50')`, [fT])
 check('un ajuste manual de importe sigue mandando sobre la línea descontada', (await total(fT)) === '-50.00')

@@ -5,6 +5,7 @@
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { flujoComoControl } from './_flujo_como_control.mjs'
 
 const dir = process.argv[2] ?? 'supabase/migrations'
 const db = new PGlite()
@@ -116,6 +117,8 @@ c = await conc(ca, '2026-11-24')
 check('lectura de Xubio: se asocia a la cuenta y muestra la diferencia (850 − 845 = 5)', n(c.saldo_xubio) === 845 && n(c.diferencia_xubio) === 5)
 
 // ---------------------------------------------------------------- FCI: el rendimiento sale de la tenencia (caso India 25/11)
+// Desde 0048 Tesorería no modifica el Flujo: esas llamadas de preparación salen como Controller (ver _flujo_como_control.mjs).
+await flujoComoControl(db)
 await como('teso@prueba.com')
 await db.query(`select registrar_saldo($1, '2026-11-24', 7902.63)`, [fci])
 await db.query(`select registrar_saldo($1, '2026-11-25', 7907.01)`, [fci])

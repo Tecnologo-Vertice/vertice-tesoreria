@@ -5,6 +5,7 @@
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { flujoComoControl } from './_flujo_como_control.mjs'
 
 const dir = process.argv[2] ?? 'supabase/migrations'
 const db = new PGlite()
@@ -94,6 +95,8 @@ check('…la conciliación saca el rendimiento 4,38 de la tenencia (origen TENEN
 check('…la auditoría dice IMPORTAR_TENENCIA', (await val(`select count(*)::int n from auditoria where accion = 'IMPORTAR_TENENCIA' and detalle like '%2 saldo(s) de tenencia%'`)).n === 1)
 
 // Un saldo MANUAL no se pisa; uno de EXTRACTO sí pasa a TENENCIA
+// Desde 0048 Tesorería no modifica el Flujo: esas llamadas de preparación salen como Controller (ver _flujo_como_control.mjs).
+await flujoComoControl(db)
 await como('teso@prueba.com')
 await db.query(`select registrar_saldo($1, '2026-11-26', 8000, 'MANUAL')`, [fci])
 await servidor()

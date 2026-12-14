@@ -1055,7 +1055,8 @@ export async function usuarioActual(db: SupabaseClient): Promise<Usuario | null>
   const { data: sesion } = await db.auth.getSession()
   const email = sesion.session?.user.email
   if (!email) return null
-  const { data } = await db.from('usuarios').select('nombre, rol, email, activo').eq('email', email.toLowerCase()).maybeSingle()
+  const { data } = await db.from('usuarios').select('nombre, rol, email, activo, empresas_a_cargo').eq('email', email.toLowerCase()).maybeSingle()
   if (!data || !data.activo) return null
-  return { nombre: String(data.nombre), rol: String(data.rol) as Usuario['rol'], email: String(data.email) }
+  const aCargo = Array.isArray(data.empresas_a_cargo) ? (data.empresas_a_cargo as string[]) : null
+  return { nombre: String(data.nombre), rol: String(data.rol) as Usuario['rol'], email: String(data.email), empresasACargo: aCargo && aCargo.length ? aCargo : null }
 }

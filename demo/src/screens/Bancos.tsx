@@ -3,6 +3,7 @@ import { useStore } from '../store'
 import type { CategoriaMovimiento, Conciliacion, CuentaBancaria, MovimientoBancario } from '../types'
 import type { OpcionesExtracto, PendienteXubio, ResultadoCorridaBancos, ResultadoExtracto } from '../data/fuente'
 import { Badge, Btn, Card, Desplegable, Empty, Field, inputCls, Kpi, Modal, SelectorCuenta, Table, Tabs } from '../components/ui'
+import { puede as tienePermiso } from '../lib/permisos'
 import { AvisoTesoreria, CampoMonto, ModalAnulacionManual, PUEDE_ANULAR_XUBIO_A_MANO } from '../components/Tesoreria'
 import { fecha, fechaHora, money } from '../lib/format'
 import { FaltantesTab } from './BancosFaltantes'
@@ -63,7 +64,7 @@ export function Bancos({ tab }: { tab: TabBancos }) {
 // ---------------------------------------------------------------- Movimientos bancarios
 
 function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: string; puede: boolean }) {
-  const { tesoreria, empresa, subirExtracto, borrarExtracto, generarComprobanteGastos, generarAsientoBancario, asignarContraparte } = useStore()
+  const { tesoreria, empresa, usuario, subirExtracto, borrarExtracto, generarComprobanteGastos, generarAsientoBancario, asignarContraparte } = useStore()
   const t = tesoreria!
   const [resultado, setResultado] = useState<{ cuenta: string; r: ResultadoExtracto } | null>(null)
   const [subiendo, setSubiendo] = useState<string | null>(null)
@@ -242,7 +243,7 @@ function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: 
                               Sin movimientos
                             </button>
                           )}
-                          {(c.clase === 'FCI' || c.clase === 'REMUNERADA') && (
+                          {(c.clase === 'FCI' || c.clase === 'REMUNERADA') && tienePermiso(usuario.rol, 'CARGAR_SALDOS') && (
                             <button className="text-acento underline" onClick={() => setTenencia(c)}>
                               Cargar tenencia
                             </button>

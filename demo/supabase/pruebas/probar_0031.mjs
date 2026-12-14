@@ -4,6 +4,7 @@
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { flujoComoControl } from './_flujo_como_control.mjs'
 
 const dir = process.argv[2] ?? 'supabase/migrations'
 const db = new PGlite()
@@ -107,6 +108,8 @@ check('[2] dígito de las cuentas que ya estaban: la que tiene comprobantes 0999
 check('[2] el movimiento que quedó en el comprobante de otra cuenta se soltó',
   (await val(`select count(*)::int n from movimientos_bancarios where cuenta_origen_id = $1 and factura_id is not null`, [legCa])).n === 0
   && (await val(`select count(*)::int n from movimientos_bancarios where cuenta_origen_id = $1 and factura_id = $2`, [legCc, legFactura])).n === 2)
+// Desde 0048 Tesorería no modifica el Flujo: esas llamadas de preparación salen como Controller (ver _flujo_como_control.mjs).
+await flujoComoControl(db)
 await como('teso@prueba.com')
 const legNuevo = (await val(`select generar_comprobante_gastos($1, '2026-11-10') id`, [legCa])).id
 const legMismo = (await val(`select generar_comprobante_gastos($1, '2026-11-10') id`, [legCc])).id

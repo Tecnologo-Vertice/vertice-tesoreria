@@ -20,8 +20,13 @@ export type TabContabilizacion = 'PENDIENTES' | 'SIN_NUMERO' | 'HECHOS'
 export function Contabilizacion({ tab }: { tab: TabContabilizacion }) {
   const { pagos, empresa, proveedor, usuario, catalogosXubio } = useStore()
   const [trayendo, setTrayendo] = useState(false)
-  const pendientes = pagos.filter((p) => p.estado === 'CARGADO' || p.estado === 'REVISADO').sort((a, b) => b.cargadoEn.localeCompare(a.cargadoEn))
-  const todosHechos = pagos.filter(estaContabilizado).sort((a, b) => (b.contabilizadoEn ?? '').localeCompare(a.contabilizadoEn ?? ''))
+  // Cada persona arranca viendo las empresas que le tocan (usuarios.empresas_a_cargo, 0048); puede pasar a ver todas las que tiene permitidas.
+  const aCargo = usuario.empresasACargo?.length ? usuario.empresasACargo : null
+  const [soloMias, setSoloMias] = useState(true)
+  const deMisEmpresas = (p: Pago) => !aCargo || !soloMias || aCargo.includes(p.empresaId)
+  const pagosVista = pagos.filter(deMisEmpresas)
+  const pendientes = pagosVista.filter((p) => p.estado === 'CARGADO' || p.estado === 'REVISADO').sort((a, b) => b.cargadoEn.localeCompare(a.cargadoEn))
+  const todosHechos = pagosVista.filter(estaContabilizado).sort((a, b) => (b.contabilizadoEn ?? '').localeCompare(a.contabilizadoEn ?? ''))
   // "N° OP / Asiento": contabilizados en Xubio a los que les falta el número. "Contabilizados" es el resto.
   const sinNumero = todosHechos.filter((p) => faltaNumeroOp(p, empresa(p.empresaId).erp))
   const hechos = todosHechos.filter((p) => !sinNumero.includes(p))
@@ -64,6 +69,15 @@ export function Contabilizacion({ tab }: { tab: TabContabilizacion }) {
           </Btn>
         )}
       </div>
+
+      {aCargo && (
+        <div className="flex flex-wrap items-center gap-3 text-sm" data-testid="empresas-a-cargo">
+          <span className="text-seco">{soloMias ? `Mostrando tus empresas: ${aCargo.map((id) => empresa(id).corto).join(', ')}.` : 'Mostrando todas las empresas que ves.'}</span>
+          <button className="text-acento underline" onClick={() => setSoloMias(!soloMias)}>
+            {soloMias ? 'Ver todas' : 'Ver solo las mías'}
+          </button>
+        </div>
+      )}
 
       <p className="text-sm text-seco tabular">
         {listaActual.length} {listaActual.length === 1 ? 'pago' : 'pagos'} · {moneyShort(listaActual.reduce((a, p) => a + p.importe, 0))}

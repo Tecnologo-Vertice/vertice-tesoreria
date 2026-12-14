@@ -6,6 +6,7 @@
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { flujoComoControl } from './_flujo_como_control.mjs'
 
 const dir = process.argv[2] ?? 'supabase/migrations'
 const db = new PGlite()
@@ -94,6 +95,8 @@ const netoFlujo = async (proyId, pagos) => (await val(
    where (origen_tipo = 'PROYECCION' and origen_id = $1) or (origen_tipo = 'PAGO' and origen_id = any($2::uuid[]))`, [proyId, pagos])).s
 
 // ================================================================ A. Fecha de pago: ¿se puede saltear?
+// Desde 0048 Tesorería no modifica el Flujo: esas llamadas de preparación salen como Controller (ver _flujo_como_control.mjs).
+await flujoComoControl(db)
 await como('aprob@prueba.com')
 {
   const priv = async (rol, f) => (await val(`select has_function_privilege($1, $2, 'execute') ok`, [rol, f])).ok

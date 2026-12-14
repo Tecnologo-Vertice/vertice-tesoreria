@@ -1,5 +1,5 @@
 // Modelo de dominio de la demo. Es el borrador del esquema de la base nueva:
-// cada tipo acá se corresponde con una tabla en docs/02-modelo-datos.md.
+// cada tipo acá se corresponde con una tabla en docs/historico/02-modelo-datos.md.
 
 export type Erp = 'XUBIO' | 'RALPHARMA' | 'NINGUNO'
 
@@ -257,6 +257,8 @@ export interface Usuario {
   nombre: string
   rol: Rol
   email: string
+  /** Ids de las empresas de las que se ocupa (0048). Sin definir o null = todas las que ve. */
+  empresasACargo?: string[] | null
 }
 
 export interface LecturaComprobante {
