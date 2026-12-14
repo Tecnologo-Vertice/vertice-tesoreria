@@ -46,3 +46,23 @@ export function archivoABase64(archivo: File): Promise<string> {
     fr.readAsDataURL(archivo)
   })
 }
+
+const TIPOS_POR_EXTENSION: Record<string, string> = {
+  pdf: 'application/pdf',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  heic: 'image/heic',
+  heif: 'image/heif',
+}
+
+/**
+ * Tipo para subir al bucket "comprobantes" (que desde 0051 solo acepta ciertos tipos): el del navegador y, si viene vacío
+ * (pasa con algunos HEIC y con archivos arrastrados), el que corresponde a la extensión. Nunca application/octet-stream.
+ */
+export function tipoDeArchivo(archivo: File): string {
+  const t = archivo.type === 'image/jpg' ? 'image/jpeg' : archivo.type
+  if (t && t !== 'application/octet-stream') return t
+  return TIPOS_POR_EXTENSION[archivo.name.split('.').pop()?.toLowerCase() ?? ''] ?? 'application/pdf'
+}

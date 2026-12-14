@@ -575,7 +575,8 @@ await db.exec(`set role rol_nuevo`)
 check('un rol desconocido no cuenta como servidor', (await val(`select es_servidor() s`)).s === false)
 await como('aprob.india@verticebi.com')
 await falla('rol desconocido: un rol sin EXECUTE (desde 0041 la firma nueva no lo da a cualquiera) no aprueba', `select aprobar_factura($1, 'SEGUROS', 'TRANSFERENCIA', null::integer, hoy_ar())`, [fBer], /permission denied/)
-await falla('rol desconocido: tampoco deja tocar un documento sin empresa', `select reintentar_documento($1)`, [d5.id], /acceso a este documento/)
+// Desde 0051 reintentar_documento no tiene EXECUTE para PUBLIC: el rol desconocido ni llega al control por empresa (cualquiera de los dos errores sirve).
+await falla('rol desconocido: tampoco deja tocar un documento sin empresa', `select reintentar_documento($1)`, [d5.id], /acceso a este documento|permission denied/)
 await como('teso.india@verticebi.com')
 await falla('rol desconocido: no ejecuta registrar_pago (sin EXECUTE desde 0041)', `select registrar_pago($1)`, [pago({ importe: 10 })], /permission denied/)
 await falla('rol desconocido: no ejecuta anular_pago (sin EXECUTE desde 0041)', `select anular_pago($1, 'x')`, [pCont], /permission denied/)
@@ -1099,6 +1100,8 @@ check('registro de Xubio: Tesorería sigue sin verlo', (await val(`select count(
 await db.exec(`reset role`)
 
 // ================================================================ Archivos por organización y por empresa (0019)
+// Desde 0051 el interruptor de rutas viejas está apagado en la base real; esta sección prueba el período de convivencia (0019), con el interruptor prendido.
+await db.exec(`reset role; create or replace function acepta_rutas_viejas() returns boolean language sql stable as $f$ select true $f$`)
 await db.exec(`reset role`)
 await como('')
 const { rutaComprobante } = await import('../../src/lib/rutas.ts')   // la misma función que usa la pantalla al subir

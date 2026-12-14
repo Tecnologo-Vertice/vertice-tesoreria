@@ -59,7 +59,7 @@ export async function guardarArchivo(db: SupabaseClient, nombre: string, mimeTyp
   const hoy = hoyAR()
   const carpetaEmpresa = (destino.empresa ?? '').replace(/[^a-zA-Z0-9_-]+/g, '') || CARPETA_SIN_EMPRESA
   const path = `${destino.organizacion}/${carpetaEmpresa}/${hoy.slice(0, 4)}/${hoy.slice(5, 7)}/${crypto.randomUUID()}_${limpio}`
-  const { error } = await db.storage.from('facturas').upload(path, Buffer.from(base64, 'base64'), { contentType: mimeType })
+  const { error } = await db.storage.from('facturas').upload(path, Buffer.from(base64, 'base64'), { contentType: mimeType === 'image/jpg' ? 'image/jpeg' : mimeType }) // image/jpg no es un tipo real y el bucket (0051) no lo acepta
   if (error) throw new ErrorHttp(502, `No se pudo guardar el archivo: ${error.message}`)
   return path
 }

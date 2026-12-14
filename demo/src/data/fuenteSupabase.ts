@@ -34,7 +34,7 @@ import type {
 import { addDays, iso } from '../lib/format'
 import { lineasParaBase, type LineaPlanilla } from '../lib/gastosMes'
 import type { Bucket, Datos, DatosAprobacion, ResultadoAprobacion, ResultadoVinculo, DatosContabilizacion, DatosEdicion, DatosLiberacion, DatosYaPagada, Fuente, ResultadoLiberacion, ResultadoYaPagada, ResultadoEdicion, NuevoPago, ProyeccionParaPago, ResultadoSubida, ResultadoXubio, ResultadoXubioFactura } from './fuente'
-import { archivoABase64, llamarFuncion } from '../lib/supabase'
+import { archivoABase64, llamarFuncion, tipoDeArchivo } from '../lib/supabase'
 import { rutaComprobante } from '../lib/rutas'
 
 type Row = Record<string, unknown>
@@ -356,7 +356,11 @@ export class FuenteSupabase implements Fuente {
     await this.rpc('marcar_mail_preparado', { p_facturas: facturaIds })
   }
 
-  /** Como en producción, el comprobante va como link: el de Drive (pagos de la hoja) o un enlace firmado por 30 días. */
+  /**
+   * Links para el cuerpo de los mails a proveedores: el de Drive (pagos de la hoja) o un enlace firmado por 30 días.
+   * Es el único lugar donde el link tiene que durar: el proveedor lo abre días después. Para abrir un comprobante desde la
+   * pantalla se firma en el momento del clic, a 10 minutos (urlArchivo, vía abrirArchivo del store).
+   */
   async linksComprobantes(pagos: Pago[]): Promise<Record<string, string | null>> {
     const out: Record<string, string | null> = {}
     await Promise.all(
@@ -456,7 +460,7 @@ export class FuenteSupabase implements Fuente {
 
   async subirComprobante(archivo: File, empresaId: string): Promise<string> {
     const path = rutaComprobante(this.organizacionDe.get(empresaId), empresaId, archivo.name)
-    const { error } = await this.db.storage.from('comprobantes').upload(path, archivo, { contentType: archivo.type || 'application/octet-stream' })
+    const { error } = await this.db.storage.from('comprobantes').upload(path, archivo, { contentType: tipoDeArchivo(archivo) })
     if (error) throw new Error(`No se pudo guardar el comprobante: ${error.message}`)
     return path
   }
