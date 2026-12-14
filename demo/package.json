@@ -37,21 +37,21 @@
     "test:alertas": "node --import ./netlify/pruebas/resolver.mjs netlify/pruebas/alertas-flujo.prueba.mts"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.119.2",
+    "@supabase/supabase-js": "^2.120.0",
     "@tailwindcss/vite": "^4.3.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.3"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.1",
+    "@electric-sql/pglite": "^0.6.3",
     "@netlify/functions": "^6.1.2",
     "@types/node": "^24.13.3",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.2.7",
-    "@vitejs/plugin-react": "^6.3.0",
-    "oxlint": "^1.95.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "oxlint": "^1.97.0",
     "typescript": "~6.0.2",
-    "vite": "^8.4.0"
+    "vite": "^8.4.2"
   }
 }
