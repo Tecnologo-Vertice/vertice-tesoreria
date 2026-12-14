@@ -53,6 +53,12 @@ Al cerrar una tanda, actualizar `ESTADO_ACTUAL.md`.
 - **Nunca copiar claves, tokens ni contraseñas** a documentos, commits ni servicios externos. Nunca imprimir `demo/.env.basereal`. El mail del usuario es privado.
 - **No commitear `agentes/`, `Flujo/` ni datos reales** (fotos de planillas, informes con datos van fuera del repositorio).
 - **Todo lo que escribe afuera** (Xubio, bancos, mails, robot) va detrás de una variable `*_ENVIO_REAL` apagada por defecto.
+- **Barreras automáticas** (`.claude/settings.json` y `.claude/hooks/guardia.mjs`): bloquean leer o nombrar archivos `.env` (salvo `.env.example`) y `clasp push`, y preguntan siempre antes de `git push` y de `--confirmo`. No sacarlas ni esquivarlas; si una frena algo legítimo, avisar a Brian.
+
+## Herramientas de Claude
+
+- `/nueva-migracion` y `/cerrar-tanda` (`.claude/skills/`): los pasos de siempre para armar una migración y cerrar una tanda.
+- context7 (`.mcp.json`): documentación al día de React, Supabase, Netlify y demás librerías. Solo se le preguntan cosas de librerías; nunca código, datos ni nombres del proyecto. La primera vez en cada compu Claude Code pide aprobarlo.
 
 ## Reglas técnicas de la base (Supabase / Postgres)
 
