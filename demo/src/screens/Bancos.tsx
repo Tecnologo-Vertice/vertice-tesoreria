@@ -334,8 +334,8 @@ function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: 
               <tr key={m.id} className={m.estado === 'A_REVISAR' ? 'bg-amber-950/10' : ''}>
                 <td className="px-3 py-2 whitespace-nowrap">{fecha(m.fecha)}</td>
                 <td className="px-3 py-2 text-seco min-w-[7rem]">{nombre(m.cuentaId)}</td>
-                <td className="px-3 py-2 max-w-[160px]">
-                  <p className="truncate" title={m.descripcion}>
+                <td className="px-3 py-2 min-w-[180px] max-w-[340px]">
+                  <p className="line-clamp-2 leading-snug" title={m.descripcion}>
                     {m.descripcion}
                   </p>
                   {m.contraparteCuentaId && <p className="text-[0.6875rem] text-seco">contra {nombre(m.contraparteCuentaId)}</p>}
@@ -366,7 +366,7 @@ function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: 
                 <td className="px-3 py-2 text-right tabular whitespace-nowrap font-semibold text-credito">{m.importe > 0 ? num(m.importe) : <span className="text-seco font-normal opacity-60">—</span>}</td>
                 <td className="px-3 py-2">
                   <Badge tone={tonoCategoria(m)}>{rotuloCategoria(m)}</Badge>
-                  <p className="text-[0.6875rem] text-seco truncate max-w-[125px]">{m.cuentaContable ?? '—'}</p>
+                  <p className="text-[0.6875rem] text-seco truncate max-w-[190px]">{m.cuentaContable ?? '—'}</p>
                 </td>
                 <td className="px-3 py-2 text-xs text-seco">{m.destinoXubio === 'COMPROBANTE' ? 'Comprobante' : m.destinoXubio === 'ASIENTO' ? 'Asiento' : '—'}</td>
                 <td className="px-3 py-2">
