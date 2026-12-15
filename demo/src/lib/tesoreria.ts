@@ -610,6 +610,27 @@ export function rotuloCategoria(m: Pick<MovimientoBancario, 'categoria' | 'estad
   return m.categoria === 'SIN_CLASIFICAR' && m.estado === 'INFORMATIVO' ? 'Otro movimiento' : CATEGORIAS_MOV[m.categoria]
 }
 
+/** Tono de la etiqueta de cada categoría (un único mapa para toda la app). */
+export type TonoCategoria = 'neutro' | 'dorado' | 'rojo' | 'verde' | 'azul' | 'naranja' | 'violeta' | 'bordo'
+const TONO_CATEGORIA: Record<CategoriaMovimiento, TonoCategoria> = {
+  SIN_CLASIFICAR: 'neutro',
+  PAGO: 'azul',
+  COBRO: 'verde',
+  IMPUESTO: 'bordo',
+  GASTO_BANCARIO: 'naranja',
+  FCI: 'violeta',
+  FCI_RENDIMIENTO: 'violeta',
+  TRANSFERENCIA_PROPIA: 'azul',
+  CHEQUE_PAGADO: 'dorado',
+  INTERESES: 'dorado',
+  PRESTAMO: 'dorado',
+  INFORMATIVO: 'neutro',
+}
+/** Tono de la etiqueta de un movimiento: "Otro movimiento" y lo sin clasificar van en gris. */
+export function tonoCategoria(m: Pick<MovimientoBancario, 'categoria' | 'estado'>): TonoCategoria {
+  return m.categoria === 'SIN_CLASIFICAR' && m.estado === 'INFORMATIVO' ? 'neutro' : TONO_CATEGORIA[m.categoria]
+}
+
 // ---------------------------------------------------------------- Importes
 
 const numFmt = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })

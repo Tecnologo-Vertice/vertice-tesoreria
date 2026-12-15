@@ -7,7 +7,7 @@ import { puede as tienePermiso } from '../lib/permisos'
 import { AvisoTesoreria, CampoMonto, ModalAnulacionManual, PUEDE_ANULAR_XUBIO_A_MANO } from '../components/Tesoreria'
 import { fecha, fechaHora, money } from '../lib/format'
 import { FaltantesTab } from './BancosFaltantes'
-import { CATEGORIAS_MOV, CLASES, ESTADO_CONCILIACION, diaCorto, diaHabilAnterior, diasHabiles, num, parseMonto, rotuloCategoria, sumarHabiles, textoBanco } from '../lib/tesoreria'
+import { CATEGORIAS_MOV, CLASES, ESTADO_CONCILIACION, diaCorto, diaHabilAnterior, diasHabiles, num, parseMonto, rotuloCategoria, sumarHabiles, textoBanco, tonoCategoria } from '../lib/tesoreria'
 
 const PUEDE_OPERAR = ['TESORERIA', 'ADMINISTRACION', 'ADMIN']
 
@@ -71,6 +71,7 @@ function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: 
   // El extracto parece ya cargado en otra empresa: se pregunta antes de subirlo igual.
   const [otraEmpresa, setOtraEmpresa] = useState<{ cuenta: CuentaBancaria; archivo: File; opciones: OpcionesExtracto; mensaje: string } | null>(null)
   const [vista, setVista] = useState<'REVISAR' | 'DIA' | 'TODOS'>('REVISAR')
+  const [tipoFiltro, setTipoFiltro] = useState<string | null>(null)
   const [reclasificar, setReclasificar] = useState<MovimientoBancario | null>(null)
   const [sinMov, setSinMov] = useState<CuentaBancaria | null>(null)
   const [tenencia, setTenencia] = useState<CuentaBancaria | null>(null)
@@ -86,6 +87,14 @@ function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: 
     .filter((m) => ids.has(m.cuentaId))
     .filter((m) => (vista === 'REVISAR' ? m.estado === 'A_REVISAR' : vista === 'DIA' ? m.fecha === dia : true))
     .sort((a, b) => b.fecha.localeCompare(a.fecha) || a.cuentaId.localeCompare(b.cuentaId))
+
+  // Pastillas por tipo: solo los tipos que hay en la vista activa, con su cantidad.
+  const tipos = new Map<string, number>()
+  for (const m of movs) tipos.set(rotuloCategoria(m), (tipos.get(rotuloCategoria(m)) ?? 0) + 1)
+  const tipoActivo = tipoFiltro && tipos.has(tipoFiltro) ? tipoFiltro : null
+  const movsVista = tipoActivo ? movs.filter((m) => rotuloCategoria(m) === tipoActivo) : movs
+  const totalDebitos = movsVista.reduce((a, m) => a + (m.importe < 0 ? -m.importe : 0), 0)
+  const totalCreditos = movsVista.reduce((a, m) => a + (m.importe > 0 ? m.importe : 0), 0)
 
   async function importar(c: CuentaBancaria, f: File, o: OpcionesExtracto): Promise<boolean> {
     setSubiendo(c.id)
@@ -291,15 +300,41 @@ function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: 
           />
           <p className="text-xs text-seco">Lo que ninguna regla reconoce queda "A revisar"; las transferencias recibidas y lo que ya tiene su pago figuran como "Otro movimiento", sin nada que hacer. Al reclasificar podés enseñarle la regla.</p>
         </div>
+        {tipos.size > 0 && (
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar por tipo">
+            <PastillaTipo activa={tipoActivo === null} onClick={() => setTipoFiltro(null)} texto="Todos" n={movs.length} />
+            {[...tipos.entries()].map(([r, n]) => (
+              <PastillaTipo key={r} activa={tipoActivo === r} onClick={() => setTipoFiltro(tipoActivo === r ? null : r)} texto={r} n={n} />
+            ))}
+          </div>
+        )}
         {movs.length === 0 ? (
           <Empty texto={vista === 'REVISAR' ? 'No hay movimientos para revisar.' : 'No hay movimientos.'} />
         ) : (
-          <Table head={['Fecha', 'Cuenta', 'Descripción', 'Importe', 'Clasificación', 'Va a Xubio', 'Estado', '']}>
-            {movs.slice(0, 400).map((m) => (
+          <Table
+            fijo
+            head={['Fecha', 'Cuenta', 'Descripción', 'Débito', 'Crédito', 'Tipo', 'Va a Xubio', 'Estado', '']}
+            derecha={['Débito', 'Crédito']}
+            pie={
+              <tr className="text-sm font-semibold">
+                <td colSpan={3} className="px-3 py-2">
+                  {movsVista.length} movimiento{movsVista.length === 1 ? '' : 's'}
+                  {tipoActivo ? ` · ${tipoActivo}` : ''}
+                  {movsVista.length > 400 && <span className="font-normal text-seco"> (se listan 400; los totales son de todos)</span>}
+                </td>
+                <td className="px-3 py-2 text-right tabular whitespace-nowrap text-debito">{num(totalDebitos)}</td>
+                <td className="px-3 py-2 text-right tabular whitespace-nowrap text-credito">{num(totalCreditos)}</td>
+                <td colSpan={4} className="px-3 py-2 text-xs font-normal text-seco">
+                  Débitos y créditos del filtro
+                </td>
+              </tr>
+            }
+          >
+            {movsVista.slice(0, 400).map((m) => (
               <tr key={m.id} className={m.estado === 'A_REVISAR' ? 'bg-amber-950/10' : ''}>
-                <td className="px-4 py-2 whitespace-nowrap">{fecha(m.fecha)}</td>
-                <td className="px-4 py-2 whitespace-nowrap text-seco">{nombre(m.cuentaId)}</td>
-                <td className="px-4 py-2 max-w-[320px]">
+                <td className="px-3 py-2 whitespace-nowrap">{fecha(m.fecha)}</td>
+                <td className="px-3 py-2 text-seco min-w-[7rem]">{nombre(m.cuentaId)}</td>
+                <td className="px-3 py-2 max-w-[160px]">
                   <p className="truncate" title={m.descripcion}>
                     {m.descripcion}
                   </p>
@@ -327,16 +362,21 @@ function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: 
                     </select>
                   )}
                 </td>
-                <td className={`px-4 py-2 text-right tabular whitespace-nowrap font-semibold ${m.importe < 0 ? 'text-red-300' : 'text-emerald-300'}`}>{num(m.importe)}</td>
-                <td className="px-4 py-2">
-                  <p className="text-xs">{rotuloCategoria(m)}</p>
-                  <p className="text-[0.6875rem] text-seco truncate max-w-[200px]">{m.cuentaContable ?? '—'}</p>
+                <td className="px-3 py-2 text-right tabular whitespace-nowrap font-semibold text-debito">{m.importe < 0 ? num(-m.importe) : <span className="text-seco font-normal opacity-60">—</span>}</td>
+                <td className="px-3 py-2 text-right tabular whitespace-nowrap font-semibold text-credito">{m.importe > 0 ? num(m.importe) : <span className="text-seco font-normal opacity-60">—</span>}</td>
+                <td className="px-3 py-2">
+                  <Badge tone={tonoCategoria(m)}>{rotuloCategoria(m)}</Badge>
+                  <p className="text-[0.6875rem] text-seco truncate max-w-[125px]">{m.cuentaContable ?? '—'}</p>
                 </td>
-                <td className="px-4 py-2 text-xs text-seco">{m.destinoXubio === 'COMPROBANTE' ? 'Comprobante' : m.destinoXubio === 'ASIENTO' ? 'Asiento' : '—'}</td>
-                <td className="px-4 py-2">
-                  <Badge tone={ESTADO_MOV[m.estado].tone}>{ESTADO_MOV[m.estado].label}</Badge>
+                <td className="px-3 py-2 text-xs text-seco">{m.destinoXubio === 'COMPROBANTE' ? 'Comprobante' : m.destinoXubio === 'ASIENTO' ? 'Asiento' : '—'}</td>
+                <td className="px-3 py-2">
+                  {m.estado === 'INFORMATIVO' || m.estado === 'IGNORADO' ? (
+                    <span className="text-[0.6875rem] text-seco">{ESTADO_MOV[m.estado].label}</span>
+                  ) : (
+                    <Badge tone={ESTADO_MOV[m.estado].tone}>{ESTADO_MOV[m.estado].label}</Badge>
+                  )}
                 </td>
-                <td className="px-4 py-2 text-right">
+                <td className="px-3 py-2 text-right">
                   {puede && m.estado !== 'CONTABILIZADO' && m.estado !== 'CARGADO_A_MANO' && (
                     <button className="text-[0.75rem] text-acento underline whitespace-nowrap" onClick={() => setReclasificar(m)}>
                       Reclasificar
@@ -413,6 +453,21 @@ function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: 
         </Modal>
       )}
     </div>
+  )
+}
+
+/** Pastilla de filtro por tipo: botón con contador (aria-pressed); el texto dice el tipo. */
+function PastillaTipo({ texto, n, activa, onClick }: { texto: string; n: number; activa: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={activa}
+      onClick={onClick}
+      className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full border text-[0.75rem] font-semibold transition-colors ${activa ? 'border-acento bg-suave text-acento' : 'border-borde text-seco hover:border-acento hover:text-acento'}`}
+    >
+      {texto}
+      <span className="tabular opacity-80">{n}</span>
+    </button>
   )
 }
 

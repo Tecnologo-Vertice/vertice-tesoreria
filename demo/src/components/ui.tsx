@@ -23,7 +23,7 @@ export function Kpi({ label, value, sub, tone = 'crema' }: { label: string; valu
   )
 }
 
-export type Tone = 'neutro' | 'dorado' | 'rojo' | 'verde' | 'azul' | 'naranja'
+export type Tone = 'neutro' | 'dorado' | 'rojo' | 'verde' | 'azul' | 'naranja' | 'violeta' | 'bordo'
 const TONES: Record<Tone, string> = {
   neutro: 'border-borde text-seco',
   dorado: 'border-dorado/60 text-acento bg-dorado/10',
@@ -31,11 +31,14 @@ const TONES: Record<Tone, string> = {
   verde: 'border-emerald-700 text-emerald-300 bg-emerald-950/30',
   azul: 'border-sky-700 text-sky-300 bg-sky-950/30',
   naranja: 'border-amber-600 text-amber-300 bg-amber-950/30',
+  // Violeta y bordó llevan sus colores en index.css (.tono-*), con valores para tema claro y oscuro.
+  violeta: 'tono-violeta',
+  bordo: 'tono-bordo',
 }
 
 export function Badge({ children, tone = 'neutro', title }: { children: ReactNode; tone?: Tone; title?: string }) {
   return (
-    <span title={title} className={`inline-flex items-center gap-1 px-2 py-[3px] rounded-md border text-[0.625rem] font-bold uppercase tracking-wider whitespace-nowrap ${TONES[tone]}`}>
+    <span title={title} className={`inline-flex items-center gap-1 px-2 py-[2px] rounded-md border text-[0.6875rem] font-semibold whitespace-nowrap ${TONES[tone]}`}>
       {children}
     </span>
   )
@@ -500,20 +503,37 @@ export function Tabs<T extends string>({
   )
 }
 
-export function Table({ head, children }: { head: string[]; children: ReactNode }) {
+export function Table({
+  head,
+  children,
+  fijo = false,
+  derecha = [],
+  pie,
+}: {
+  head: string[]
+  children: ReactNode
+  /** Encabezado (y pie) fijos con scroll propio: para tablas largas. Sin esto la tabla se ve como siempre. */
+  fijo?: boolean
+  /** Encabezados alineados a la derecha (columnas de importes). */
+  derecha?: string[]
+  /** Fila de totales al pie (un <tr> con sus celdas). */
+  pie?: ReactNode
+}) {
+  const th = fijo ? 'sticky top-0 z-10 bg-suave ' : ''
   return (
-    <div className="overflow-x-auto rounded-xl border border-borde">
+    <div className={`rounded-xl border border-borde ${fijo ? 'overflow-auto max-h-[70vh]' : 'overflow-x-auto'}`}>
       <table className="w-full text-sm">
         <thead className="bg-suave text-[0.625rem] uppercase tracking-[0.14em] text-seco">
           <tr>
-            {head.map((h) => (
-              <th key={h} className="text-left px-4 py-3 font-bold whitespace-nowrap">
+            {head.map((h, i) => (
+              <th key={`${h}-${i}`} className={`${th}${derecha.includes(h) ? 'text-right' : 'text-left'} ${fijo ? 'px-3' : 'px-4'} py-3 font-bold whitespace-nowrap`}>
                 {h}
               </th>
             ))}
           </tr>
         </thead>
         <tbody className="divide-y divide-borde/60">{children}</tbody>
+        {pie && <tfoot className={fijo ? 'sticky bottom-0 z-10 bg-suave border-t border-borde' : 'bg-suave border-t border-borde'}>{pie}</tfoot>}
       </table>
     </div>
   )

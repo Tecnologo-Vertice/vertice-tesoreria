@@ -17,6 +17,8 @@
   --color-seco: var(--c-tenue);
   --color-dorado: var(--c-oro);
   --color-acento: var(--c-acento);
+  --color-debito: var(--c-debito);
+  --color-credito: var(--c-credito);
   --color-sobre-oro: #16291e;
   --font-serif: 'Cormorant Garamond', Georgia, serif;
   --font-sans: 'Carlito', Calibri, 'Segoe UI', Arial, sans-serif;
@@ -31,6 +33,9 @@
   --c-tenue: #8fa394;
   --c-oro: #e5d079;
   --c-acento: #e5d079;
+  /* Importes de los bancos (contraste AA sobre el panel). */
+  --c-debito: #f4a89c;
+  --c-credito: #7fdba4;
   color-scheme: dark;
 }
 
@@ -43,6 +48,8 @@
   --c-tenue: #33503f;
   --c-oro: #e5d079;
   --c-acento: #3f6b43;
+  --c-debito: #a12d1b;
+  --c-credito: #1f6b36;
   color-scheme: light;
 }
 
@@ -253,5 +260,29 @@ select option {
   }
   & .bg-black\/70 {
     background-color: rgb(22 41 30 / 0.45);
+  }
+}
+
+/* Etiquetas de tipo: violeta (FCI) y bordó (impuestos), en oscuro y en claro. */
+.tono-violeta {
+  border-color: #7c5fb0;
+  color: #cdb8f5;
+  background-color: rgb(76 52 120 / 0.3);
+}
+.tono-bordo {
+  border-color: #a0485c;
+  color: #f0b0bf;
+  background-color: rgb(110 30 52 / 0.3);
+}
+:root[data-theme='light'] {
+  & .tono-violeta {
+    border-color: #b9a6dc;
+    color: #4f3a85;
+    background-color: #efeaf8;
+  }
+  & .tono-bordo {
+    border-color: #d3a0ad;
+    color: #8a2340;
+    background-color: #f8e8ec;
   }
 }
