@@ -13,6 +13,7 @@ import type {
   FilaFlujo,
   FotoFlujo,
   LineaFlujo,
+  MovimientoBancario,
   Pago,
   Proyeccion,
   SaldoActual,
@@ -588,6 +589,22 @@ export function textoBanco(s: string | undefined): string {
     .toUpperCase()
     .replace(/\s+/g, ' ')
     .trim()
+}
+
+/** Como es_transferencia_banco() en SQL (0052): una transferencia, no un VEP, impuesto ni retención. */
+export function esTransferenciaBanco(descripcion: string | undefined): boolean {
+  const t = textoBanco(descripcion)
+  return /(TRANSF|CBU)/.test(t) && !/((^| )(VEP|AFIP|ARCA|DGR|ARBA|AGIP|DGI)( |$))|IMPUEST|RETENC|RENTAS|SIRCREB/.test(t)
+}
+
+/** Estado de un movimiento sin regla, como lo deja la base (0052): una transferencia o uno ya vinculado a su pago es un "otro movimiento" (INFORMATIVO). */
+export function estadoSinRegla(descripcion: string | undefined, vinculado = false): 'A_REVISAR' | 'INFORMATIVO' {
+  return vinculado || esTransferenciaBanco(descripcion) ? 'INFORMATIVO' : 'A_REVISAR'
+}
+
+/** Cómo se nombra la clasificación de un movimiento: sin regla y sin nada que revisar es un "Otro movimiento" (VBI+ lo rotula igual). */
+export function rotuloCategoria(m: Pick<MovimientoBancario, 'categoria' | 'estado'>): string {
+  return m.categoria === 'SIN_CLASIFICAR' && m.estado === 'INFORMATIVO' ? 'Otro movimiento' : CATEGORIAS_MOV[m.categoria]
 }
 
 // ---------------------------------------------------------------- Importes

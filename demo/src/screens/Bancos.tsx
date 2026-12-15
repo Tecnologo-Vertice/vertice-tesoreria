@@ -7,7 +7,7 @@ import { puede as tienePermiso } from '../lib/permisos'
 import { AvisoTesoreria, CampoMonto, ModalAnulacionManual, PUEDE_ANULAR_XUBIO_A_MANO } from '../components/Tesoreria'
 import { fecha, fechaHora, money } from '../lib/format'
 import { FaltantesTab } from './BancosFaltantes'
-import { CATEGORIAS_MOV, CLASES, ESTADO_CONCILIACION, diaCorto, diaHabilAnterior, diasHabiles, num, parseMonto, sumarHabiles, textoBanco } from '../lib/tesoreria'
+import { CATEGORIAS_MOV, CLASES, ESTADO_CONCILIACION, diaCorto, diaHabilAnterior, diasHabiles, num, parseMonto, rotuloCategoria, sumarHabiles, textoBanco } from '../lib/tesoreria'
 
 const PUEDE_OPERAR = ['TESORERIA', 'ADMINISTRACION', 'ADMIN']
 
@@ -289,7 +289,7 @@ function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: 
               { id: 'TODOS', label: 'Últimos 45 días' },
             ]}
           />
-          <p className="text-xs text-seco">Lo que ninguna regla reconoce queda "A revisar". Al reclasificar podés enseñarle la regla.</p>
+          <p className="text-xs text-seco">Lo que ninguna regla reconoce queda "A revisar"; las transferencias y lo que ya tiene su pago figuran como "Otro movimiento", sin nada que hacer. Al reclasificar podés enseñarle la regla.</p>
         </div>
         {movs.length === 0 ? (
           <Empty texto={vista === 'REVISAR' ? 'No hay movimientos para revisar.' : 'No hay movimientos.'} />
@@ -329,7 +329,7 @@ function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: 
                 </td>
                 <td className={`px-4 py-2 text-right tabular whitespace-nowrap font-semibold ${m.importe < 0 ? 'text-red-300' : 'text-emerald-300'}`}>{num(m.importe)}</td>
                 <td className="px-4 py-2">
-                  <p className="text-xs">{CATEGORIAS_MOV[m.categoria]}</p>
+                  <p className="text-xs">{rotuloCategoria(m)}</p>
                   <p className="text-[0.6875rem] text-seco truncate max-w-[200px]">{m.cuentaContable ?? '—'}</p>
                 </td>
                 <td className="px-4 py-2 text-xs text-seco">{m.destinoXubio === 'COMPROBANTE' ? 'Comprobante' : m.destinoXubio === 'ASIENTO' ? 'Asiento' : '—'}</td>

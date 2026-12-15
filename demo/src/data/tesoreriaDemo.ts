@@ -34,7 +34,7 @@ import type {
 import type { DatosTesoreria, PendienteXubio } from './fuente'
 import { PLAN_CUENTAS, PROVEEDORES } from './demo'
 import { addDays, iso, parseIso } from '../lib/format'
-import { diaHabilAnterior, diaHabilDesde, esDiaHabil, ocurrenciasProyeccion, saldoActualLocal, sumarHabiles, textoBanco } from '../lib/tesoreria'
+import { diaHabilAnterior, diaHabilDesde, esDiaHabil, estadoSinRegla, ocurrenciasProyeccion, saldoActualLocal, sumarHabiles, textoBanco } from '../lib/tesoreria'
 import { clasificarImporte } from '../lib/gastosMes'
 
 export interface AjusteDemo {
@@ -235,7 +235,7 @@ export function tesoreriaInicial(hoyIso: string): EstadoTesoreria {
       cuentaContable: r?.cuenta,
       destinoXubio: r?.destino ?? 'NINGUNO',
       componente: r?.componente,
-      estado: r ? 'PENDIENTE' : 'A_REVISAR',
+      estado: r ? 'PENDIENTE' : estadoSinRegla(descripcion, !!(extra.pagoId || extra.cobroId || extra.chequeId)),
       ...extra,
     })
   }

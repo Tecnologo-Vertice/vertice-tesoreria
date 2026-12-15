@@ -6,7 +6,7 @@ import type { AlcanceProyeccion, CambioLinea, DatosTesoreria, NuevaProyeccion, N
 import type { CategoriaMovimiento, Cheque, MovimientoBancario, OrigenSaldo, Proyeccion, RefLinea, TipoPagoFactura } from '../types'
 import { pendientesXubioDemo, reglaPara, renglonGastoMes, tesoreriaInicial, vistaTesoreria, type EstadoTesoreria } from './tesoreriaDemo'
 import { clasificarImporte, type LineaPlanilla } from '../lib/gastosMes'
-import { diaHabilAnterior, diasDelMes, ocurrenciasProyeccion, resumenDias, textoBanco } from '../lib/tesoreria'
+import { diaHabilAnterior, diasDelMes, estadoSinRegla, ocurrenciasProyeccion, resumenDias, textoBanco } from '../lib/tesoreria'
 import type { Datos, DatosAprobacion, ResultadoAprobacion, ResultadoVinculo, DatosContabilizacion, DatosEdicion, DatosLiberacion, DatosYaPagada, Fuente, ResultadoLiberacion, ResultadoYaPagada, ResultadoEdicion, NuevoPago, ProyeccionParaPago, ResultadoSubida, ResultadoXubio, ResultadoXubioFactura } from './fuente'
 import {
   auditoriaInicial,
@@ -638,7 +638,7 @@ export class FuenteDemo implements Fuente {
         nuevos.push({
           id: `mv${Date.now()}${nuevos.length}`, empresaId: c.empresaId, cuentaId, fecha: ayer, descripcion: desc, importe: imp,
           categoria: r?.categoria ?? 'SIN_CLASIFICAR', cuentaContable: r?.cuenta, destinoXubio: r?.destino ?? 'NINGUNO', componente: r?.componente,
-          estado: r ? 'PENDIENTE' : 'A_REVISAR',
+          estado: r ? 'PENDIENTE' : estadoSinRegla(desc),
         })
       }
       saldoFinal = Math.round(((ant?.saldo ?? 0) + nuevos.reduce((a, m) => a + m.importe, 0)) * 100) / 100

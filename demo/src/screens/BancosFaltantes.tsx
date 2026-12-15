@@ -53,7 +53,7 @@ export function armarFaltantes(movs: MovimientoBancario[], docs: DocumentoBancar
       else f.gastos.push(m)
       continue
     }
-    if (m.estado === 'A_REVISAR' || (m.categoria === 'SIN_CLASIFICAR' && !hecho)) {
+    if (m.estado === 'A_REVISAR' || (m.categoria === 'SIN_CLASIFICAR' && m.estado !== 'INFORMATIVO' && !hecho)) {
       f.alertas.push(m)
       continue
     }
@@ -70,6 +70,7 @@ function parDe(m: MovimientoBancario, nombreCuenta: (id: string) => string): str
   if (m.contraparteCuentaId) return `Entre cuentas propias · ${nombreCuenta(m.contraparteCuentaId)}`
   if (m.asientoId || (m.destinoXubio === 'ASIENTO' && HECHO.includes(m.estado))) return 'En el asiento del día (en Xubio)'
   if (m.estado === 'CARGADO_A_MANO') return 'Cargado a mano en Xubio'
+  if (m.categoria === 'SIN_CLASIFICAR' && m.estado === 'INFORMATIVO') return 'Otro movimiento'
   if (m.estado === 'INFORMATIVO' || m.categoria === 'INFORMATIVO') return 'Informativo'
   return CATEGORIAS_MOV[m.categoria] ?? m.categoria
 }

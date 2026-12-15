@@ -77,7 +77,8 @@ let r = await imp(ext(ca, 'csv-1', { movimientos: [
   { fecha: '2026-11-24', descripcion: 'MOVIMIENTO SIN REGLA', importe: -4, saldo: 990 },
 ] }))
 check('llamada de siempre (sin origen_saldos): igual que antes, 3 nuevos', r.nuevos === 3 && r.movimientos === 3 && r.repetido === false, JSON.stringify(r))
-check('…devuelve a_revisar: los nuevos que ninguna regla reconoció (2: transferencia y el raro)', r.a_revisar === 2, JSON.stringify(r))
+// Desde 0052 una transferencia sin regla es un "otro movimiento" (como en VBI+): a revisar queda solo el raro.
+check('…devuelve a_revisar: los nuevos que ninguna regla reconoció y no son transferencia (1: el raro; la transferencia es otro movimiento, 0052)', r.a_revisar === 1 && r.otros_movimientos === 1, JSON.stringify(r))
 check('…y los saldos quedan con origen EXTRACTO', (await filas(`select distinct origen from saldos_bancarios where cuenta_origen_id = $1`, [ca])).map((x) => x.origen).join() === 'EXTRACTO')
 check('…con origen_saldos EXTRACTO en la respuesta y 2 saldos de cierre', r.origen_saldos === 'EXTRACTO' && r.saldos === 2, JSON.stringify(r))
 r = await imp(ext(ca, 'csv-1', { movimientos: [{ fecha: '2026-11-23', descripcion: 'X', importe: 1, saldo: 1 }] }))
