@@ -104,6 +104,8 @@ export function FaltantesTab({ cuentas, dia, puede }: { cuentas: CuentaBancaria[
   const resuelto = r2(f.resueltos.reduce((a, x) => a + x.m.importe, 0))
   const porSubir = r2(suma(f.enDocumento))
   const faltan = r2(f.total - resuelto - porSubir)
+  // Si el extracto mezcla débitos y créditos el neto va con su signo; si es todo de un lado, se muestra el total en positivo.
+  const mezcla = sel.movs.some((m) => m.importe > 0) && sel.movs.some((m) => m.importe < 0)
   const asientoSubido = f.asiento?.estadoXubio === 'SUBIDA'
 
   // Gastos: neto, IVA y percepciones, como la factura del banco.
@@ -148,9 +150,9 @@ export function FaltantesTab({ cuentas, dia, puede }: { cuentas: CuentaBancaria[
           />
         </div>
         <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <Kpi label="Total del extracto" value={money(f.total)} sub={`${sel.movs.length} movimientos`} />
-          <Kpi label="Resuelto" value={money(resuelto)} tone="verde" sub={f.enDocumento.length > 0 ? `+ ${money(porSubir)} por subir a Xubio` : 'ya está en Xubio'} />
-          <Kpi label="Faltan" value={money(faltan)} tone={sel.pendientes > 0 || faltan !== 0 ? 'dorado' : 'verde'} sub={sel.pendientes > 0 ? `${sel.pendientes} pendiente(s)` : 'nada pendiente'} />
+          <Kpi label="Total del extracto" value={money(mezcla ? f.total : Math.abs(f.total))} sub={`${sel.movs.length} movimientos`} />
+          <Kpi label="Resuelto" value={money(mezcla ? resuelto : Math.abs(resuelto))} sub={f.enDocumento.length > 0 ? `+ ${money(mezcla ? porSubir : Math.abs(porSubir))} por subir a Xubio` : 'ya está en Xubio'} />
+          <Kpi label="Faltan" value={money(mezcla ? faltan : Math.abs(faltan))} tone={faltan !== 0 ? 'ambar' : 'verde'} sub={faltan !== 0 ? `${sel.pendientes} pendiente(s)` : 'Nada pendiente'} />
         </div>
         <p className="mt-4 text-sm">
           <b>{c.nombre}</b> · extracto del <b>{fecha(dia)}</b> · {sel.movs.length} movimientos · total <span className="tabular">{money(f.total)}</span> = ya resuelto{' '}

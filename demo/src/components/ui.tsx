@@ -9,9 +9,9 @@ export function Card({ children, className = '' }: { children: ReactNode; classN
   return <div className={`bg-pino border border-borde rounded-2xl ${pad} fade-up ${className}`}>{children}</div>
 }
 
-export function Kpi({ label, value, sub, tone = 'crema' }: { label: string; value: string; sub?: string; tone?: 'crema' | 'dorado' | 'rojo' | 'verde' }) {
-  const color = { crema: 'text-crema', dorado: 'text-acento', rojo: 'text-red-300', verde: 'text-emerald-300' }[tone]
-  const barra = { crema: 'bg-borde', dorado: 'bg-dorado', rojo: 'bg-red-400/80', verde: 'bg-emerald-400/80' }[tone]
+export function Kpi({ label, value, sub, tone = 'crema' }: { label: string; value: string; sub?: string; tone?: 'crema' | 'dorado' | 'rojo' | 'verde' | 'ambar' }) {
+  const color = { crema: 'text-crema', dorado: 'text-acento', rojo: 'text-red-300', verde: 'text-emerald-300', ambar: 'text-amber-300' }[tone]
+  const barra = { crema: 'bg-borde', dorado: 'bg-dorado', rojo: 'bg-red-400/80', verde: 'bg-emerald-400/80', ambar: 'bg-amber-500/80' }[tone]
   return (
     <div className="relative overflow-hidden bg-pino border border-borde rounded-2xl px-5 py-4 fade-up">
       <span className={`absolute left-0 top-4 bottom-4 w-[3px] rounded-r ${barra}`} />
@@ -531,7 +531,7 @@ export function Table({
         <thead className="bg-suave text-[0.625rem] uppercase tracking-[0.14em] text-seco">
           <tr>
             {head.map((h, i) => (
-              <th key={`${h}-${i}`} className={`${th}${derecha.includes(h) ? 'text-right' : 'text-left'} ${fijo ? 'px-3' : 'px-4'} py-3 font-bold whitespace-nowrap`}>
+              <th key={`${h}-${i}`} className={`${th}${derecha.includes(h) ? 'text-right' : 'text-left'} ${fijo ? 'px-2' : 'px-4'} py-3 font-bold whitespace-nowrap`}>
                 {h}
               </th>
             ))}

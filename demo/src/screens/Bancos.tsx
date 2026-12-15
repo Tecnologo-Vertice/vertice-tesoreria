@@ -317,14 +317,14 @@ function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: 
             derecha={['Débito', 'Crédito']}
             pie={
               <tr className="text-sm font-semibold">
-                <td colSpan={3} className="px-3 py-2">
+                <td colSpan={3} className="px-2 py-2">
                   {movsVista.length} movimiento{movsVista.length === 1 ? '' : 's'}
                   {tipoActivo ? ` · ${tipoActivo}` : ''}
                   {movsVista.length > 400 && <span className="font-normal text-seco"> (se listan 400; los totales son de todos)</span>}
                 </td>
-                <td className="px-3 py-2 text-right tabular whitespace-nowrap text-debito">{num(totalDebitos)}</td>
-                <td className="px-3 py-2 text-right tabular whitespace-nowrap text-credito">{num(totalCreditos)}</td>
-                <td colSpan={4} className="px-3 py-2 text-xs font-normal text-seco">
+                <td className="px-2 py-2 text-right tabular whitespace-nowrap text-debito">{num(totalDebitos)}</td>
+                <td className="px-2 py-2 text-right tabular whitespace-nowrap text-credito">{num(totalCreditos)}</td>
+                <td colSpan={4} className="px-2 py-2 text-xs font-normal text-seco">
                   Débitos y créditos del filtro
                 </td>
               </tr>
@@ -332,9 +332,9 @@ function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: 
           >
             {movsVista.slice(0, 400).map((m) => (
               <tr key={m.id} className={m.estado === 'A_REVISAR' ? 'bg-amber-950/10' : ''}>
-                <td className="px-3 py-2 whitespace-nowrap tabular min-w-[6.5rem]">{fecha(m.fecha)}</td>
-                <td className="px-3 py-2 text-seco min-w-[7rem]">{nombre(m.cuentaId)}</td>
-                <td className="px-3 py-2 min-w-[180px] max-w-[340px]">
+                <td className="px-2 py-2 whitespace-nowrap tabular min-w-[5.75rem]">{fecha(m.fecha)}</td>
+                <td className="px-2 py-2 text-seco whitespace-nowrap max-w-[7.5rem] truncate" title={nombre(m.cuentaId)}>{nombre(m.cuentaId)}</td>
+                <td className="px-2 py-2 min-w-[150px] max-w-[230px]">
                   <p className="line-clamp-2 leading-snug" title={m.descripcion}>
                     {m.descripcion}
                   </p>
@@ -362,23 +362,23 @@ function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: 
                     </select>
                   )}
                 </td>
-                <td className="px-3 py-2 text-right tabular whitespace-nowrap font-semibold text-debito min-w-[7.5rem]">{m.importe < 0 ? num(-m.importe) : <span className="text-seco font-normal opacity-60">—</span>}</td>
-                <td className="px-3 py-2 text-right tabular whitespace-nowrap font-semibold text-credito min-w-[7.5rem]">{m.importe > 0 ? num(m.importe) : <span className="text-seco font-normal opacity-60">—</span>}</td>
-                <td className="px-3 py-2">
+                <td className="px-2 py-2 text-right tabular whitespace-nowrap font-semibold text-debito min-w-[6.75rem]">{m.importe < 0 ? num(-m.importe) : <span className="text-seco font-normal opacity-60">—</span>}</td>
+                <td className="px-2 py-2 text-right tabular whitespace-nowrap font-semibold text-credito min-w-[6.75rem]">{m.importe > 0 ? num(m.importe) : <span className="text-seco font-normal opacity-60">—</span>}</td>
+                <td className="px-2 py-2">
                   <Badge tone={tonoCategoria(m)}>{rotuloCategoria(m)}</Badge>
-                  <p className="text-[0.6875rem] text-seco truncate max-w-[190px]">{m.cuentaContable ?? '—'}</p>
+                  <p className="text-[0.6875rem] text-seco truncate max-w-[130px]">{m.cuentaContable ?? '—'}</p>
                 </td>
-                <td className="px-3 py-2 text-xs text-seco">{m.destinoXubio === 'COMPROBANTE' ? 'Comprobante' : m.destinoXubio === 'ASIENTO' ? 'Asiento' : '—'}</td>
-                <td className="px-3 py-2">
+                <td className="px-2 py-2 text-xs text-seco">{m.destinoXubio === 'COMPROBANTE' ? 'Comprobante' : m.destinoXubio === 'ASIENTO' ? 'Asiento' : '—'}</td>
+                <td className="px-2 py-2">
                   {m.estado === 'INFORMATIVO' || m.estado === 'IGNORADO' ? (
                     <span className="text-[0.6875rem] text-seco">{ESTADO_MOV[m.estado].label}</span>
                   ) : (
                     <Badge tone={ESTADO_MOV[m.estado].tone}>{ESTADO_MOV[m.estado].label}</Badge>
                   )}
                 </td>
-                <td className="px-3 py-2 text-right">
+                <td className="px-2 py-2 text-right">
                   {puede && m.estado !== 'CONTABILIZADO' && m.estado !== 'CARGADO_A_MANO' && (
-                    <Btn variant="secundario" chico className="whitespace-nowrap" ariaLabel={`Reclasificar ${m.descripcion}`} title={`Reclasificar ${m.descripcion}`} onClick={() => setReclasificar(m)}>
+                    <Btn variant="secundario" chico className="whitespace-nowrap !px-1.5" ariaLabel={`Reclasificar ${m.descripcion}`} title={`Reclasificar ${m.descripcion}`} onClick={() => setReclasificar(m)}>
                       Reclasificar
                     </Btn>
                   )}
