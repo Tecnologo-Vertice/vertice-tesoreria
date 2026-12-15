@@ -638,7 +638,7 @@ export class FuenteDemo implements Fuente {
         nuevos.push({
           id: `mv${Date.now()}${nuevos.length}`, empresaId: c.empresaId, cuentaId, fecha: ayer, descripcion: desc, importe: imp,
           categoria: r?.categoria ?? 'SIN_CLASIFICAR', cuentaContable: r?.cuenta, destinoXubio: r?.destino ?? 'NINGUNO', componente: r?.componente,
-          estado: r ? 'PENDIENTE' : estadoSinRegla(desc),
+          estado: r ? 'PENDIENTE' : estadoSinRegla(desc, imp),
         })
       }
       saldoFinal = Math.round(((ant?.saldo ?? 0) + nuevos.reduce((a, m) => a + m.importe, 0)) * 100) / 100

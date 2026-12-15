@@ -123,7 +123,8 @@ try { await db.exec(sqlDe(f52)); check('0052 aplica', true) } catch (e) { check(
 const despues = {}
 for (const k of Object.keys(D)) despues[k] = await mov(D[k])
 const otro = (m) => m.categoria === 'SIN_CLASIFICAR' && m.estado === 'INFORMATIVO'
-check('[2] las transferencias enviadas, la compensación y el crédito recibido quedan "otro movimiento" (INFORMATIVO)', ['t1', 't2', 't3', 't4', 'c1'].every((k) => otro(despues[k])), JSON.stringify(['t1', 't2', 't3', 't4', 'c1'].map((k) => despues[k].estado)))
+check('[2] las transferencias enviadas CON pago y la recibida sin regla quedan "otro movimiento" (INFORMATIVO)', ['t1', 't2', 'c1'].every((k) => otro(despues[k])), JSON.stringify(['t1', 't2', 'c1'].map((k) => despues[k].estado)))
+check('[2] decisión de Brian: la enviada SIN pago y la compensación de saldos (débito sin pago) quedan A_REVISAR', ['t3', 't4'].every((k) => despues[k].categoria === 'SIN_CLASIFICAR' && despues[k].estado === 'A_REVISAR' && !despues[k].pago_id), JSON.stringify(['t3', 't4'].map((k) => despues[k].estado)))
 check('[2] un débito sin ser transferencia pero ya vinculado con su pago también', otro(despues.x2))
 check('[2] lo desconocido sin pago sigue A_REVISAR', despues.x1.estado === 'A_REVISAR' && despues.x1.categoria === 'SIN_CLASIFICAR')
 check('[2] un VEP/AFIP con la palabra TRANSF no es una transferencia: sigue su regla de impuesto', despues.v1.categoria === antes.v1.categoria && despues.v1.estado === antes.v1.estado, JSON.stringify(despues.v1))
@@ -135,7 +136,7 @@ const F1 = await foto()
 check('[5] el Flujo (Controller y servidor) da igual antes y después', F1.flujo === F0.flujo && F1.flujoS === F0.flujoS)
 check('[5] la conciliación (Ok/F) da igual', F1.conc === F0.conc)
 check('[5] los asientos y comprobantes pendientes dan igual', F1.asientos === F0.asientos)
-check('[5] el control "A_REVISAR" baja solo en lo que dejó de revisarse', (await ctrlRev()) === revAntes - 6, `${revAntes} -> ${await ctrlRev()}`)
+check('[5] el control "A_REVISAR" baja solo en lo que dejó de revisarse', (await ctrlRev()) === revAntes - 4, `${revAntes} -> ${await ctrlRev()}`)
 try { await db.exec(sqlDe(f52)); check('0052 se puede correr dos veces', true) } catch (e) { check('0052 se puede correr dos veces', false, e.message) }
 check('[2] la segunda corrida no cambia nada ni duplica la auditoría', JSON.stringify(await mov(D.t3)) === JSON.stringify(despues.t3) && (await val(`select count(*)::int n from auditoria where accion = 'OTRO_MOVIMIENTO'`)).n === 1)
 
@@ -149,6 +150,10 @@ const N = {
   x5: 'N/D - DEBITO SIN REGLA 3 LOTE',
   p2: 'TRANSFERENCIA A 33716515929 BERATUNG',
   i2: 'N/D - IMP S/DEB LEY 25413 BIS',
+  r1: 'C/D - TRANSF RECIBIDA 30700000077 CLIENTE',
+  fp1: 'C/D - COMISION TRANSFERENCIA',
+  fp2: 'C/D - DEB EMBARGO 123 TRANSF',
+  fp3: 'C/D - ACRED PRESTAMO TRANSF',
 }
 const pagoT5 = await pagoDe(1500, hab1)
 const r1 = await importar(hipo, 'H52-NUEVO', [
@@ -158,14 +163,19 @@ const r1 = await importar(hipo, 'H52-NUEVO', [
   { fecha: hab1, descripcion: N.x4, importe: -555, saldo: 4 },
   { fecha: hab1, descripcion: N.x5, importe: -1000, saldo: 5 },
   { fecha: hab1, descripcion: N.p2, importe: -777, saldo: 6 },
-  { fecha: hab1, descripcion: N.i2, importe: -20, saldo: 7 }])
+  { fecha: hab1, descripcion: N.i2, importe: -20, saldo: 7 },
+  { fecha: hab1, descripcion: N.r1, importe: 300, saldo: 8 },
+  { fecha: hab1, descripcion: N.fp1, importe: 50, saldo: 9 },
+  { fecha: hab1, descripcion: N.fp2, importe: 60, saldo: 10 },
+  { fecha: hab1, descripcion: N.fp3, importe: 70, saldo: 11 }])
 const n = {}
 for (const k of Object.keys(N)) n[k] = await mov(N[k])
-check('[3] el extracto nuevo deja transferencias (con y sin pago) como otro movimiento', otro(n.t5) && otro(n.t6) && !!n.t5.pago_id, JSON.stringify([n.t5, n.t6]))
+check('[3] el extracto nuevo: la enviada con pago y la recibida sin regla son otro movimiento; la enviada sin pago se revisa', otro(n.t5) && !!n.t5.pago_id && otro(n.r1) && n.t6.estado === 'A_REVISAR' && n.t6.categoria === 'SIN_CLASIFICAR', JSON.stringify([n.t5, n.t6, n.r1]))
+check('[3] comisión, embargo y préstamo con la palabra TRANSF (sin regla) quedan A_REVISAR', ['fp1', 'fp2', 'fp3'].every((k) => n[k].categoria === 'SIN_CLASIFICAR' && n[k].estado === 'A_REVISAR'), JSON.stringify(['fp1', 'fp2', 'fp3'].map((k) => n[k].estado)))
 check('[3] lo desconocido sin pago queda A_REVISAR', n.x3.estado === 'A_REVISAR' && n.x4.estado === 'A_REVISAR' && n.x5.estado === 'A_REVISAR')
 check('[3] el CUIT propio se sigue reconociendo como entre cuentas propias (no se lo come el otro movimiento)', n.p2.categoria === 'TRANSFERENCIA_PROPIA' && n.p2.estado === 'PENDIENTE', JSON.stringify(n.p2))
 check('[3] el impuesto queda clasificado', n.i2.categoria === 'IMPUESTO' && n.i2.estado === 'PENDIENTE')
-check('[3] el resultado informa a_revisar sin los otros movimientos y los otros_movimientos', r1.nuevos === 7 && r1.a_revisar === 3 && r1.otros_movimientos === 2 && r1.cuentas_propias === 1, JSON.stringify(r1))
+check('[3] el resultado informa a_revisar sin los otros movimientos y los otros_movimientos', r1.nuevos === 11 && r1.a_revisar === 7 && r1.otros_movimientos === 2 && r1.cuentas_propias === 1, JSON.stringify(r1))
 
 // ---------------------------------------------------------------- 4. Vínculo posterior
 const pagoX3 = await pagoDe(1234, hab1)
@@ -192,6 +202,15 @@ if ((await nLote()) === 0) {
 check('[4] un débito cubierto por un lote de pagos sale de "A revisar"', (await nLote()) === 2 && otro(await mov(N.x5)), JSON.stringify(await mov(N.x5)))
 await db.query(`delete from movimientos_pagos where movimiento_id = $1`, [x5id])
 check('[4] si el lote se deshace vuelve a "A revisar"', (await mov(N.x5)).estado === 'A_REVISAR')
+// La enviada sin pago (t6): con pago sale de A revisar; si el pago se anula vuelve
+const pagoT6 = await pagoDe(2500, hab1)
+await db.query(`select conciliar_movimientos('beratung')`)
+check('[4] la transferencia enviada: al vincularle un pago sale de "A revisar"', otro(await mov(N.t6)) && !!(await mov(N.t6)).pago_id)
+await db.query(`update pagos set estado = 'ANULADO' where id = $1`, [pagoT6])
+check('[4] …y si se anula el pago vuelve a "A revisar"', (await mov(N.t6)).estado === 'A_REVISAR')
+// El criterio por texto, directo
+const tf = async (t) => (await val(`select es_transferencia_banco($1) v`, [t])).v
+check('[3] es_transferencia_banco: palabras de transferencia sí; comisión, embargo, préstamo, IVA, cheque, 25413, VEP y subcadenas no', (await tf('TRANSFERENCIA RECIBIDA')) && (await tf('TRANSF. 30-71 VARIOS')) && (await tf('CBU 2850')) && !(await tf('RETRANSFERIDO X')) && !(await tf('COMISION TRANSFERENCIA')) && !(await tf('DEB EMBARGO TRANSF')) && !(await tf('ACRED PRESTAMO TRANSF')) && !(await tf('IVA TRANSF')) && !(await tf('CHEQUE TRANSF')) && !(await tf('IMP LEY 25413 TRANSF')) && !(await tf('VEP AFIP TRANSF')) && !(await tf('SEGURO TRANSF')) && !(await tf('SELLOS TRANSF')) && !(await tf('INTERESES TRANSF')) && !(await tf('PERCEPCION TRANSF')))
 // Reclasificar sigue funcionando sobre un "otro movimiento"
 await como('teso@prueba.com')
 await db.query(`select reclasificar_movimiento($1, 'GASTO_BANCARIO', 'GASTOS BANCARIOS', null, 'NETO')`, [(await mov(N.t6)).id])

@@ -16680,9 +16680,11 @@ end $$;
 --
 -- Criterio de la app (el movimiento queda categoria SIN_CLASIFICAR y estado INFORMATIVO, que la pantalla rotula "Otro movimiento"):
 --   · sin regla, sin destino en Xubio, sin asiento ni comprobante, y
---   · o bien ya está vinculado con un pago, un lote de pagos, un cheque o un cobro,
---   · o bien su descripción es una transferencia (TRANSF / CBU, sin VEP, AFIP, impuestos ni retenciones), salvo en un FCI o una remunerada.
--- Lo demás sin regla (un débito o un crédito que no se reconoce) sigue en "A revisar".
+--   · o bien ya está vinculado con un pago, un lote de pagos, un cheque o un cobro (débito o crédito),
+--   · o bien es una transferencia RECIBIDA (importe > 0): su descripción nombra TRANSF/TRANSFERENCIA o CBU como palabra y no es una comisión,
+--     embargo, préstamo, interés, seguro, sellos, gasto, cheque, Ley 25413, IVA, percepción, VEP/AFIP ni impuesto; salvo en un FCI o una remunerada.
+-- Decisión de Brian: una transferencia ENVIADA sin pago vinculado se queda en "A revisar" (en VBI+ no, pero así se ve lo que salió sin pago).
+-- Lo demás sin regla sigue en "A revisar". El mismo criterio está en demo/src/lib/tesoreria.ts (esTransferenciaBanco / estadoSinRegla).
 -- El vínculo posterior (conciliación, vínculo a mano, lote) también lo saca de "A revisar"; si el pago se anula y el movimiento deja de
 -- cumplir el criterio, vuelve a "A revisar" (salvo los que vinieron de la planilla).
 --
@@ -16693,8 +16695,8 @@ end $$;
 
 create or replace function es_transferencia_banco(p text)
 returns boolean language sql immutable as $$
-  select texto_banco(p) ~ '(TRANSF|CBU)'
-     and texto_banco(p) !~ '((^| )(VEP|AFIP|ARCA|DGR|ARBA|AGIP|DGI)( |$))|IMPUEST|RETENC|RENTAS|SIRCREB'
+  select texto_banco(p) ~ '\m(TRANSF[A-Z]*|CBU)\M'
+     and texto_banco(p) !~ '\m(VEP|AFIP|ARCA|DGR|ARBA|AGIP|DGI|IVA|CHEQUE|ECHEQ|DEBCRED)\M|IMPUEST|RETENC|RENTAS|SIRCREB|COMIS|EMBARG|PRESTAM|ACRED|INTERES|SEGURO|SELLO|GASTO|25413|25\.413|PERCEP'
 $$;
 
 -- ¿Es un "otro movimiento" (no hay nada que revisar)? No mira el estado: eso lo decide quien llama.
@@ -16703,7 +16705,7 @@ returns boolean language sql stable security definer set search_path = public as
   select m.categoria = 'SIN_CLASIFICAR' and m.regla_id is null and m.destino_xubio = 'NINGUNO'
      and m.asiento_id is null and m.factura_id is null
      and (movimiento_vinculado(m.id)
-          or (es_transferencia_banco(m.descripcion)
+          or (m.importe > 0 and es_transferencia_banco(m.descripcion)
               and not exists (select 1 from cuentas_origen c where c.id = m.cuenta_origen_id and c.clase in ('FCI', 'REMUNERADA'))))
 $$;
 
@@ -16857,7 +16859,8 @@ begin
   if v_revisar > 0 then
     v_propias := reconocer_cuentas_propias_interna(c.empresa_id, v_ext, null);
   end if;
-  -- (0052) Lo que sigue sin regla pero es una transferencia, o ya tiene su pago, cheque o cobro, es un "otro movimiento": no se revisa.
+  -- (0052) Lo que sigue sin regla pero es una transferencia recibida, o ya tiene su pago, cheque o cobro, es un "otro movimiento": no se revisa.
+  -- Se cuentan solo los de ESTE archivo (extracto_id = v_ext): los migrados de la planilla se saltean y no entran.
   perform marcar_otros_movimientos(c.empresa_id, v_ext);
   v_otros := (select count(*) from movimientos_bancarios where extracto_id = v_ext and categoria = 'SIN_CLASIFICAR' and estado = 'INFORMATIVO' and regla_id is null);
   v_revisar := (select count(*) from movimientos_bancarios where extracto_id = v_ext and estado = 'A_REVISAR');
@@ -16903,7 +16906,7 @@ begin
     if n > 0 then
       insert into auditoria (usuario, accion, entidad, entidad_id, detalle, empresa_id)
       values ('migración 0052', 'OTRO_MOVIMIENTO', 'EMPRESA', e.empresa_id,
-              n || ' movimiento(s) sin regla (transferencias o ya vinculados con un pago) pasan de "A revisar" a "otro movimiento"', e.empresa_id);
+              n || ' movimiento(s) sin regla (transferencias recibidas o ya vinculados con un pago) pasan de "A revisar" a "otro movimiento"', e.empresa_id);
     end if;
   end loop;
 end $$;

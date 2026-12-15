@@ -591,15 +591,18 @@ export function textoBanco(s: string | undefined): string {
     .trim()
 }
 
-/** Como es_transferencia_banco() en SQL (0052): una transferencia, no un VEP, impuesto ni retención. */
+/** Igual que es_transferencia_banco() en SQL (0052): TRANSF/TRANSFERENCIA o CBU como palabra, y no una comisión, embargo, préstamo, interés, seguro, sellos, gasto, cheque, Ley 25413, IVA, percepción, VEP/AFIP ni impuesto. */
 export function esTransferenciaBanco(descripcion: string | undefined): boolean {
   const t = textoBanco(descripcion)
-  return /(TRANSF|CBU)/.test(t) && !/((^| )(VEP|AFIP|ARCA|DGR|ARBA|AGIP|DGI)( |$))|IMPUEST|RETENC|RENTAS|SIRCREB/.test(t)
+  return (
+    /\b(TRANSF[A-Z]*|CBU)\b/.test(t) &&
+    !/\b(VEP|AFIP|ARCA|DGR|ARBA|AGIP|DGI|IVA|CHEQUE|ECHEQ|DEBCRED)\b|IMPUEST|RETENC|RENTAS|SIRCREB|COMIS|EMBARG|PRESTAM|ACRED|INTERES|SEGURO|SELLO|GASTO|25413|25\.413|PERCEP/.test(t)
+  )
 }
 
-/** Estado de un movimiento sin regla, como lo deja la base (0052): una transferencia o uno ya vinculado a su pago es un "otro movimiento" (INFORMATIVO). */
-export function estadoSinRegla(descripcion: string | undefined, vinculado = false): 'A_REVISAR' | 'INFORMATIVO' {
-  return vinculado || esTransferenciaBanco(descripcion) ? 'INFORMATIVO' : 'A_REVISAR'
+/** Estado de un movimiento sin regla, como lo deja la base (0052): lo ya vinculado con su pago, o una transferencia RECIBIDA, es un "otro movimiento" (INFORMATIVO); una enviada sin pago se revisa. */
+export function estadoSinRegla(descripcion: string | undefined, importe: number, vinculado = false): 'A_REVISAR' | 'INFORMATIVO' {
+  return vinculado || (importe > 0 && esTransferenciaBanco(descripcion)) ? 'INFORMATIVO' : 'A_REVISAR'
 }
 
 /** Cómo se nombra la clasificación de un movimiento: sin regla y sin nada que revisar es un "Otro movimiento" (VBI+ lo rotula igual). */

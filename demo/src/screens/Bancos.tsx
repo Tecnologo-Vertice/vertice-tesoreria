@@ -289,7 +289,7 @@ function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: 
               { id: 'TODOS', label: 'Últimos 45 días' },
             ]}
           />
-          <p className="text-xs text-seco">Lo que ninguna regla reconoce queda "A revisar"; las transferencias y lo que ya tiene su pago figuran como "Otro movimiento", sin nada que hacer. Al reclasificar podés enseñarle la regla.</p>
+          <p className="text-xs text-seco">Lo que ninguna regla reconoce queda "A revisar"; las transferencias recibidas y lo que ya tiene su pago figuran como "Otro movimiento", sin nada que hacer. Al reclasificar podés enseñarle la regla.</p>
         </div>
         {movs.length === 0 ? (
           <Empty texto={vista === 'REVISAR' ? 'No hay movimientos para revisar.' : 'No hay movimientos.'} />

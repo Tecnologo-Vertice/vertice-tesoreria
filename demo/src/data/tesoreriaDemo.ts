@@ -235,7 +235,7 @@ export function tesoreriaInicial(hoyIso: string): EstadoTesoreria {
       cuentaContable: r?.cuenta,
       destinoXubio: r?.destino ?? 'NINGUNO',
       componente: r?.componente,
-      estado: r ? 'PENDIENTE' : estadoSinRegla(descripcion, !!(extra.pagoId || extra.cobroId || extra.chequeId)),
+      estado: r ? 'PENDIENTE' : estadoSinRegla(descripcion, importe, !!(extra.pagoId || extra.cobroId || extra.chequeId)),
       ...extra,
     })
   }
