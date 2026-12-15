@@ -286,3 +286,9 @@ select option {
     background-color: #f8e8ec;
   }
 }
+
+/* Foco visible para quien navega con teclado (botones, pastillas, enlaces). */
+:focus-visible {
+  outline: 2px solid var(--c-acento);
+  outline-offset: 2px;
+}

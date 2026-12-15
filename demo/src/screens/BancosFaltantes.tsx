@@ -8,7 +8,7 @@
 import { useState } from 'react'
 import { useStore } from '../store'
 import type { CuentaBancaria, DocumentoBancario, MovimientoBancario } from '../types'
-import { Badge, Btn, Card, Desplegable, Empty } from '../components/ui'
+import { Badge, Btn, Card, Desplegable, Empty, Kpi } from '../components/ui'
 import { fecha, money } from '../lib/format'
 import { CATEGORIAS_MOV } from '../lib/tesoreria'
 
@@ -146,6 +146,11 @@ export function FaltantesTab({ cuentas, dia, puede }: { cuentas: CuentaBancaria[
             title="Cuenta"
             opciones={datos.map((x) => ({ value: x.c.id, label: `${x.c.nombre} · ${empresa(x.c.empresaId).corto}${x.pendientes ? ` · ${x.pendientes} pendiente(s)` : ' · al día'}` }))}
           />
+        </div>
+        <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <Kpi label="Total del extracto" value={money(f.total)} sub={`${sel.movs.length} movimientos`} />
+          <Kpi label="Resuelto" value={money(resuelto)} tone="verde" sub={f.enDocumento.length > 0 ? `+ ${money(porSubir)} por subir a Xubio` : 'ya está en Xubio'} />
+          <Kpi label="Faltan" value={money(faltan)} tone={sel.pendientes > 0 || faltan !== 0 ? 'dorado' : 'verde'} sub={sel.pendientes > 0 ? `${sel.pendientes} pendiente(s)` : 'nada pendiente'} />
         </div>
         <p className="mt-4 text-sm">
           <b>{c.nombre}</b> · extracto del <b>{fecha(dia)}</b> · {sel.movs.length} movimientos · total <span className="tabular">{money(f.total)}</span> = ya resuelto{' '}

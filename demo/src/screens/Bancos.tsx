@@ -332,7 +332,7 @@ function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: 
           >
             {movsVista.slice(0, 400).map((m) => (
               <tr key={m.id} className={m.estado === 'A_REVISAR' ? 'bg-amber-950/10' : ''}>
-                <td className="px-3 py-2 whitespace-nowrap">{fecha(m.fecha)}</td>
+                <td className="px-3 py-2 whitespace-nowrap tabular min-w-[6.5rem]">{fecha(m.fecha)}</td>
                 <td className="px-3 py-2 text-seco min-w-[7rem]">{nombre(m.cuentaId)}</td>
                 <td className="px-3 py-2 min-w-[180px] max-w-[340px]">
                   <p className="line-clamp-2 leading-snug" title={m.descripcion}>
@@ -362,8 +362,8 @@ function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: 
                     </select>
                   )}
                 </td>
-                <td className="px-3 py-2 text-right tabular whitespace-nowrap font-semibold text-debito">{m.importe < 0 ? num(-m.importe) : <span className="text-seco font-normal opacity-60">—</span>}</td>
-                <td className="px-3 py-2 text-right tabular whitespace-nowrap font-semibold text-credito">{m.importe > 0 ? num(m.importe) : <span className="text-seco font-normal opacity-60">—</span>}</td>
+                <td className="px-3 py-2 text-right tabular whitespace-nowrap font-semibold text-debito min-w-[7.5rem]">{m.importe < 0 ? num(-m.importe) : <span className="text-seco font-normal opacity-60">—</span>}</td>
+                <td className="px-3 py-2 text-right tabular whitespace-nowrap font-semibold text-credito min-w-[7.5rem]">{m.importe > 0 ? num(m.importe) : <span className="text-seco font-normal opacity-60">—</span>}</td>
                 <td className="px-3 py-2">
                   <Badge tone={tonoCategoria(m)}>{rotuloCategoria(m)}</Badge>
                   <p className="text-[0.6875rem] text-seco truncate max-w-[190px]">{m.cuentaContable ?? '—'}</p>
@@ -378,9 +378,9 @@ function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: 
                 </td>
                 <td className="px-3 py-2 text-right">
                   {puede && m.estado !== 'CONTABILIZADO' && m.estado !== 'CARGADO_A_MANO' && (
-                    <button className="text-[0.75rem] text-acento underline whitespace-nowrap" onClick={() => setReclasificar(m)}>
+                    <Btn variant="secundario" chico className="whitespace-nowrap" ariaLabel={`Reclasificar ${m.descripcion}`} title={`Reclasificar ${m.descripcion}`} onClick={() => setReclasificar(m)}>
                       Reclasificar
-                    </button>
+                    </Btn>
                   )}
                 </td>
               </tr>
@@ -743,7 +743,7 @@ function ConciliacionTab({ cuentas, dia, onDia }: { cuentas: CuentaBancaria[]; d
           <table className="w-full text-sm">
             <thead className="bg-suave text-[0.625rem] uppercase tracking-[0.14em] text-seco">
               <tr>
-                <th className="text-left px-4 py-3 font-bold">Cuenta</th>
+                <th className="sticky left-0 z-10 bg-suave text-left px-4 py-3 font-bold">Cuenta</th>
                 {dias.map((d) => (
                   <th key={d} className={`px-2 py-3 font-bold text-center whitespace-nowrap ${d === dia ? 'text-acento' : ''}`}>
                     <button onClick={() => onDia(d)}>{diaCorto(d)}</button>
@@ -770,7 +770,7 @@ function ConciliacionTab({ cuentas, dia, onDia }: { cuentas: CuentaBancaria[]; d
             <thead className="bg-suave text-[0.625rem] uppercase tracking-[0.14em] text-seco">
               <tr>
                 {['Cuenta', 'Saldo anterior', 'Créditos', 'Débitos', 'Calculado', 'Banco', 'Diferencia', 'Xubio', 'Dif. Xubio', 'Rendimiento', 'Estado'].map((h, i) => (
-                  <th key={h} className={`px-3 py-3 font-bold whitespace-nowrap ${i === 0 ? 'text-left' : 'text-right'}`}>
+                  <th key={h} className={`px-3 py-3 font-bold whitespace-nowrap ${i === 0 ? 'sticky left-0 z-10 bg-suave text-left' : 'text-right'}`}>
                     {h}
                   </th>
                 ))}
@@ -779,22 +779,23 @@ function ConciliacionTab({ cuentas, dia, onDia }: { cuentas: CuentaBancaria[]; d
             <tbody className="divide-y divide-borde/60">
               {delDia.map(({ c, k }) => {
                 const est = k?.estado ?? 'SIN_EXTRACTO'
-                const m = (v?: number) => (v === undefined ? '—' : num(v))
+                const m = (v?: number) => (v === undefined ? <span className="opacity-50 text-seco">—</span> : num(v))
+                const dash = <span className="opacity-50 text-seco">—</span>
                 return (
                   <tr key={c.id}>
-                    <td className="px-3 py-2">
+                    <td className="sticky left-0 z-[1] bg-pino px-3 py-2 border-r border-borde/60">
                       <p className="font-semibold whitespace-nowrap">{c.nombre}</p>
                       <p className="text-[0.6875rem] text-seco">{empresa(c.empresaId).corto}</p>
                     </td>
                     <td className="px-3 py-2 text-right tabular">{m(k?.saldoAnterior)}</td>
-                    <td className="px-3 py-2 text-right tabular text-emerald-300">{k ? num(k.creditos) : '—'}</td>
-                    <td className="px-3 py-2 text-right tabular text-red-300">{k ? num(k.debitos) : '—'}</td>
+                    <td className="px-3 py-2 text-right tabular text-emerald-300">{k ? num(k.creditos) : dash}</td>
+                    <td className="px-3 py-2 text-right tabular text-red-300">{k ? num(k.debitos) : dash}</td>
                     <td className="px-3 py-2 text-right tabular">{m(k?.saldoCalculado)}</td>
                     <td className="px-3 py-2 text-right tabular font-semibold">{m(k?.saldoExtracto)}</td>
-                    <td className={`px-3 py-2 text-right tabular ${k?.estado === 'DIFERENCIA' ? 'text-red-300 font-bold' : 'text-seco'}`}>{c.clase === 'FCI' || c.clase === 'REMUNERADA' ? '—' : m(k?.diferencia)}</td>
+                    <td className={`px-3 py-2 text-right tabular ${k?.estado === 'DIFERENCIA' ? 'text-red-300 font-bold bg-red-950/30' : 'text-seco'}`}>{c.clase === 'FCI' || c.clase === 'REMUNERADA' ? dash : m(k?.diferencia)}</td>
                     <td className="px-3 py-2 text-right tabular">{m(k?.saldoXubio)}</td>
-                    <td className={`px-3 py-2 text-right tabular ${k?.diferenciaXubio ? 'text-amber-300 font-bold' : 'text-seco'}`}>{m(k?.diferenciaXubio)}</td>
-                    <td className="px-3 py-2 text-right tabular text-emerald-300">{k?.rendimiento !== undefined ? num(k.rendimiento) : '—'}</td>
+                    <td className={`px-3 py-2 text-right tabular ${k?.diferenciaXubio ? 'text-amber-300 font-bold bg-amber-950/30' : 'text-seco'}`}>{m(k?.diferenciaXubio)}</td>
+                    <td className="px-3 py-2 text-right tabular text-emerald-300">{k?.rendimiento !== undefined ? num(k.rendimiento) : dash}</td>
                     <td className="px-3 py-2 text-right">
                       <Badge tone={ESTADO_CONCILIACION[est].tone}>{ESTADO_CONCILIACION[est].label}</Badge>
                     </td>
@@ -835,18 +836,18 @@ function FilasUnidad({
       </tr>
       {cuentas.map((c) => (
         <tr key={c.id}>
-          <td className="px-4 py-2 whitespace-nowrap">{c.nombre}</td>
+          <td className="sticky left-0 z-[1] bg-pino px-4 py-2 whitespace-nowrap border-r border-borde/60">{c.nombre}</td>
           {dias.map((d) => {
             const e = estadoDe(c.id, d)
             const k = fila(c.id, d)
             return (
-              <td key={d} className={`px-2 py-2 text-center ${d === dia ? 'bg-dorado/5' : ''}`}>
+              <td key={d} className={`px-2 py-2 text-center ${e === 'DIFERENCIA' ? 'bg-red-950/30' : d === dia ? 'bg-dorado/5' : ''}`}>
                 {e ? (
                   <button onClick={() => onDia(d)} title={k?.diferencia ? `Diferencia ${money(k.diferencia)}` : undefined}>
                     <Badge tone={ESTADO_CONCILIACION[e].tone}>{e === 'DIFERENCIA' && k?.diferencia !== undefined ? num(k.diferencia) : ESTADO_CONCILIACION[e].label}</Badge>
                   </button>
                 ) : (
-                  <span className="text-seco">—</span>
+                  <span className="text-seco opacity-50">—</span>
                 )}
               </td>
             )

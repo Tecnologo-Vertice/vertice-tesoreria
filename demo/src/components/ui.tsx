@@ -60,16 +60,21 @@ export function Btn({
   type = 'button',
   className = '',
   title,
+  chico = false,
+  ariaLabel,
 }: {
   children: ReactNode
   onClick?: () => void
+  /** Botón chico (para filas de tablas). */
+  chico?: boolean
+  ariaLabel?: string
   variant?: 'primario' | 'secundario' | 'peligro' | 'fantasma'
   disabled?: boolean
   type?: 'button' | 'submit'
   className?: string
   title?: string
 }) {
-  const base = 'inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl text-[0.8125rem] font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
+  const base = `inline-flex items-center justify-center gap-2 ${chico ? 'h-8 px-2.5 rounded-lg text-[0.75rem] font-semibold' : 'h-10 px-4 rounded-xl text-[0.8125rem] font-bold'} transition-colors disabled:opacity-40 disabled:cursor-not-allowed`
   const v = {
     primario: 'bg-dorado text-sobre-oro hover:bg-[#ffd966]',
     secundario: 'bg-transparent border border-borde text-crema hover:border-acento hover:text-acento',
@@ -77,7 +82,7 @@ export function Btn({
     fantasma: 'text-seco hover:text-acento px-2',
   }[variant]
   return (
-    <button type={type} title={title} disabled={disabled} onClick={onClick} className={`${base} ${v} ${className}`}>
+    <button type={type} title={title} aria-label={ariaLabel} disabled={disabled} onClick={onClick} className={`${base} ${v} ${className}`}>
       {children}
     </button>
   )
