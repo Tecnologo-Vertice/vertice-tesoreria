@@ -60,7 +60,7 @@ export function controlCuitDemo(f: Pick<Factura, 'empresaId' | 'proveedorId'> & 
   }
   else {
     const otra = empresas.find((x) => x.id !== e.id && soloDigitos(x.cuit) === cuit)
-    if (otra && confirmado) avisos.push(`El CUIT de ${p.nombre} es el de ${otra.nombre} (empresa del grupo); un controller ya lo confirmó para ${e.nombre}.`)
+    if (otra && confirmado) avisos.push(`El CUIT de ${p.nombre} es el de ${otra.nombre} (empresa del grupo); un controller ya lo confirmó para ${e.nombre.replace(/\.$/, "")}.`)
     else if (otra) {
       codigos.push('CUIT_OTRA_EMPRESA')
       motivos.push(`El CUIT de ${p.nombre} (CUIT ${cuit}) es el de ${otra.nombre}, otra empresa del grupo: puede ser un CUIT cargado de más. Si es una operación legítima entre empresas, un controller lo confirma.`)

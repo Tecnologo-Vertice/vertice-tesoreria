@@ -17079,7 +17079,7 @@ begin
       ) x order by x.nombre limit 1;
       if v_otra is not null then
         if v_confirmado then
-          v_avisos := v_avisos || jsonb_build_object('codigo', 'CUIT_OTRA_EMPRESA_CONFIRMADO', 'mensaje', 'El CUIT de ' || p.nombre || ' es el de ' || v_otra || ' (empresa del grupo); un controller ya lo confirmó para ' || e.nombre || '.');
+          v_avisos := v_avisos || jsonb_build_object('codigo', 'CUIT_OTRA_EMPRESA_CONFIRMADO', 'mensaje', 'El CUIT de ' || p.nombre || ' es el de ' || v_otra || ' (empresa del grupo); un controller ya lo confirmó para ' || rtrim(e.nombre, '.') || '.');
         else
           v_motivos := v_motivos || jsonb_build_object('codigo', 'CUIT_OTRA_EMPRESA', 'mensaje', 'El CUIT de ' || v_rotulo || ' es el de ' || v_otra || ', otra empresa del grupo: puede ser un CUIT cargado de más. Si es una operación legítima entre empresas, un controller lo confirma.');
         end if;
