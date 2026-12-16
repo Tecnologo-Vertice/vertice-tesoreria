@@ -70,7 +70,7 @@ const fila = async (unidad, etiqueta, seccion, cuenta, orden = 500) => (await va
   [unidad, orden, seccion, etiqueta, cuenta])).id
 const fAlq = await fila(uIndia, 'Alquiler', 'GASTOS_OPERATIVOS', 'ALQUILER DE OFICINA', 320)
 await db.query(`insert into cuentas_origen (empresa_id, nombre, banco, clase, unidad_id) values ('india', 'BANCO PRUEBA', 'BANCOPRUEBA', 'CC', $1)`, [uIndia])
-const prov = (await val(`insert into proveedores (cuit, nombre) values ('30710000001', 'Proveedor Uno SA') returning id`)).id
+const prov = (await val(`insert into proveedores (cuit, nombre) values ('30710000006', 'Proveedor Uno SA') returning id`)).id
 // 937 pagos de la hoja (gestion HOJA), como en la base real
 await db.exec(`insert into pagos (empresa_id, fecha, importe, medio, cargado_por, forma_carga_xubio, estado, gestion)
   select 'india', hoy_ar() - 60, 100 + g, 'TRANSFERENCIA', 'hoja', 'ORDEN_PAGO', 'CARGADO', 'HOJA' from generate_series(1, 937) g`)

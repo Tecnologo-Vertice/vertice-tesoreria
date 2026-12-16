@@ -53,8 +53,8 @@ await db.exec(`
 const uIndia = (await val(`select id from unidades where empresa_id = 'india' and por_defecto`)).id
 const chq = (await val(`insert into cuentas_origen (empresa_id, nombre, banco, clase, unidad_id) values ('india', 'BANCO PRUEBA CC-0001', 'BANCOPRUEBA', 'CC', $1) returning id`, [uIndia])).id
 const prov = async (cuit, nombre) => (await val(`insert into proveedores (cuit, nombre) values ($1, $2) returning id`, [cuit, nombre])).id
-const pA = await prov('30710000001', 'Proveedor Uno SA')
-const pB = await prov('30710000002', 'Proveedor Dos SRL')
+const pA = await prov('30710000014', 'Proveedor Uno SA')
+const pB = await prov('30710000022', 'Proveedor Dos SRL')
 // Cheques cargados desde planillas: uno con ceros a la izquierda, uno ANULADO.
 await db.query(`insert into cheques (empresa_id, cuenta_origen_id, tipo, numero, beneficiario, importe, fecha_emision, fecha_pago, origen, creado_por)
   values ('india', $1, 'FISICO', '000123', 'Planilla SA', 1000, $2, $3, 'MANUAL', 'planilla'),

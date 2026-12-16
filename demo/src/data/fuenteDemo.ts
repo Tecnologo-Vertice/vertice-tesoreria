@@ -23,6 +23,7 @@ import { leerComprobante as leerSimulado, registrarEnXubio } from '../lib/ia'
 import { addDays, iso, parseIso, pendiente } from '../lib/format'
 import { esperaFactura } from '../lib/pagos'
 import { controlCuitDemo } from '../lib/controlCuit'
+import { puede } from '../lib/permisos'
 
 const STORAGE_KEY = 'vertice-demo-v5' // v5: Tesorería sin planillas (bancos, cheques, Flujo en grilla)
 
@@ -88,7 +89,7 @@ export class FuenteDemo implements Fuente {
   async cargar(): Promise<Datos> {
     return {
       // Control de CUIT (0053) de las facturas por pagar, calculado al leer.
-      facturas: this.e.facturas.map((f) => (f.estado === 'PARA_PAGAR' || f.estado === 'PAGADA_PARCIAL' ? { ...f, controlCuit: controlCuitDemo(f, PROVEEDORES, EMPRESAS) } : f)),
+      facturas: this.e.facturas.map((f) => (f.estado === 'PARA_PAGAR' || f.estado === 'PAGADA_PARCIAL' ? { ...f, controlCuit: controlCuitDemo(f, PROVEEDORES, EMPRESAS, this.cuitConfirmados.has(`${f.empresaId}|${f.proveedorId}`)) } : f)),
       pagos: this.e.pagos,
       auditoria: this.e.auditoria,
       documentos: this.e.documentos,
@@ -127,7 +128,7 @@ export class FuenteDemo implements Fuente {
   /** Control de CUIT (0053): igual que exigir_control_cuit en SQL, con la versión de la demo. */
   private exigirControlCuit(fs: (Pick<Factura, 'empresaId' | 'proveedorId'> & { tipo?: string })[], que: string) {
     for (const f of fs) {
-      const c = controlCuitDemo(f, PROVEEDORES, EMPRESAS)
+      const c = controlCuitDemo(f, PROVEEDORES, EMPRESAS, this.cuitConfirmados.has(`${f.empresaId}|${f.proveedorId}`))
       if (c.bloquea) throw new Error(`Control de CUIT: no se puede ${que}. ${c.motivo ?? ''}`)
     }
   }
@@ -161,6 +162,15 @@ export class FuenteDemo implements Fuente {
     this.log(u, { accion: 'PAGO_VINCULADO', entidad: 'PAGO', entidadId: pagoId, detalle: `Vinculado a la factura ${numero} por $ ${monto}` })
     this.commit()
     return { numero, monto, sobra, completa: pagado >= f.total, yaEnXubio: p.estado === 'CONTABILIZADO' }
+  }
+
+  /** Empresa|proveedor cuyo CUIT confirmó un controller (la demo no lo guarda entre sesiones). */
+  private cuitConfirmados = new Set<string>()
+
+  async confirmarCuitProveedor(empresaId: string, proveedorId: string, motivo: string, u: Usuario) {
+    if (!puede(u.rol, 'CONFIRMAR_CUIT')) throw new Error('Solo un Controller o un Admin confirma el CUIT')
+    if (!motivo.trim()) throw new Error('Escribí por qué el CUIT es el correcto')
+    this.cuitConfirmados.add(`${empresaId}|${proveedorId}`)
   }
 
   async corregirProveedorPago(pagoId: string, proveedorId: string, u: Usuario) {

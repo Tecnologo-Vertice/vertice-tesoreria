@@ -304,6 +304,10 @@ export class FuenteSupabase implements Fuente {
     return { numero: String(r.numero), monto: n(r.monto), sobra: n(r.sobra), completa: r.completa === true, yaEnXubio: r.ya_en_xubio === true }
   }
 
+  async confirmarCuitProveedor(empresaId: string, proveedorId: string, motivo: string) {
+    await this.rpc('confirmar_cuit_proveedor', { p_empresa: empresaId, p_proveedor: proveedorId, p_motivo: motivo })
+  }
+
   async corregirProveedorPago(pagoId: string, proveedorId: string) {
     await this.rpc('corregir_proveedor_pago', { p_pago: pagoId, p_proveedor: proveedorId })
   }
@@ -928,9 +932,9 @@ export class FuenteSupabase implements Fuente {
 
   /** Vista facturas_control_cuit (0053): qué facturas por pagar no pasan el control de CUIT y por qué. Sin la migración, vacío. */
   private async controlesCuit(): Promise<Map<string, NonNullable<Factura['controlCuit']>>> {
-    const { data, error } = await this.db.from('facturas_control_cuit').select('factura_id, pasa, bloquea, motivo, aviso').limit(5000)
+    const { data, error } = await this.db.from('facturas_control_cuit').select('factura_id, pasa, bloquea, motivo, aviso, codigos').or('pasa.eq.false,aviso.not.is.null').limit(1000)
     if (error) return new Map()
-    return new Map((data as Row[]).map((r) => [String(r.factura_id), { pasa: r.pasa !== false, bloquea: r.bloquea === true, motivo: s(r.motivo), aviso: s(r.aviso) }]))
+    return new Map((data as Row[]).map((r) => [String(r.factura_id), { pasa: r.pasa !== false, bloquea: r.bloquea === true, motivo: s(r.motivo), aviso: s(r.aviso), codigos: s(r.codigos)?.split(',') }]))
   }
 
   /** saldos_arrastrados (0040) de los últimos 20 días. Sin la migración, lista vacía. */

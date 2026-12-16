@@ -7,6 +7,7 @@ import { ModalFormaPago, etiquetaFormaPago } from '../components/Tesoreria'
 import { addDays, diasHasta, fecha, fmtCuit, iso, money, nroComprobante, parseIso, pendiente } from '../lib/format'
 import { formaDeCarga, sugerirCuenta, type Sugerencia } from '../lib/ia'
 import { puede } from '../lib/permisos'
+import { cuitConfirmable } from '../lib/controlCuit'
 import { armarMails, linkGmail, type MailProveedor } from '../lib/mails'
 import { esperaFactura, faltaComprobante } from '../lib/pagos'
 import type { ProyeccionParaPago } from '../data/fuente'
@@ -49,6 +50,8 @@ export function Pagos({ tab }: { tab: TabPagos }) {
   const [selPagadas, setSelPagadas] = useState<string[]>([])
   const [mailsModal, setMailsModal] = useState<string[] | null>(null)
   const [formaPago, setFormaPago] = useState<Factura | null>(null)
+  const [confirmarCuit, setConfirmarCuit] = useState<Factura | null>(null)
+  const puedeConfirmarCuit = puede(usuario.rol, 'CONFIRMAR_CUIT')
 
   // Igual que el Apps Script: Para pagar no lleva las notas de crédito (esas van en su pestaña).
   const paraPagar = useMemo(
@@ -167,6 +170,20 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                       {ctl.motivo}
                     </p>
                   )}
+                  {cuitConfirmable(ctl) &&
+                    (puedeConfirmarCuit ? (
+                      <button
+                        onClick={(ev) => {
+                          ev.stopPropagation()
+                          setConfirmarCuit(f)
+                        }}
+                        className="text-[0.6875rem] text-acento underline mt-0.5 mr-3"
+                      >
+                        Confirmar CUIT
+                      </button>
+                    ) : (
+                      <p className="text-[0.6875rem] text-seco mt-0.5">Lo tiene que confirmar un Controller.</p>
+                    ))}
                   {ctl?.aviso && <p className="text-[0.6875rem] text-amber-300 mt-0.5">{ctl.aviso}</p>}
                   {esNc && puedePagar && (
                     <button
@@ -444,6 +461,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
         </div>
       )}
 
+      {confirmarCuit && <ModalConfirmarCuit factura={confirmarCuit} onClose={() => setConfirmarCuit(null)} />}
       {vincular && <ModalVincular pagoId={vincular.pagoId} facturaId={vincular.facturaId} onClose={() => setVincular(null)} />}
       {corregir && <ModalCorregirProveedor pago={corregir} onClose={() => setCorregir(null)} />}
       {adjuntar && <ModalAdjuntarComprobante pago={adjuntar} onClose={() => setAdjuntar(null)} />}
@@ -627,6 +645,44 @@ function ModalAplicarNc({ ncId, onClose }: { ncId: string; onClose: () => void }
             }}
           >
             Aplicar
+          </Btn>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+/** Un controller confirma que el CUIT del proveedor es el correcto para esa empresa (otra empresa del grupo u homónimo). */
+function ModalConfirmarCuit({ factura, onClose }: { factura: Factura; onClose: () => void }) {
+  const { proveedor, empresa, confirmarCuitProveedor } = useStore()
+  const [motivo, setMotivo] = useState('')
+  const [enviando, setEnviando] = useState(false)
+  const p = proveedor(factura.proveedorId)
+  return (
+    <Modal titulo="Confirmar CUIT del proveedor" onClose={onClose} ancho="max-w-lg">
+      <div className="space-y-4">
+        <p className="text-sm">
+          {p?.nombre} · CUIT {p?.cuit ? fmtCuit(p.cuit) : ''} · {empresa(factura.empresaId).nombre}
+        </p>
+        <p className="text-xs text-red-300">{factura.controlCuit?.motivo}</p>
+        <p className="text-xs text-seco">Confirmá solo si este CUIT es el correcto para esta empresa. Vale para todas las facturas de este proveedor en esta empresa y queda en la auditoría.</p>
+        <Field label="Por qué es el correcto" marcado={!motivo.trim() ? 'falta' : undefined}>
+          <input value={motivo} onChange={(ev) => setMotivo(ev.target.value)} className={inputCls} placeholder="Ej.: servicios que Vértice le factura a Beratung" aria-label="Motivo" />
+        </Field>
+        <div className="flex justify-end gap-2">
+          <Btn variant="secundario" onClick={onClose}>
+            Cancelar
+          </Btn>
+          <Btn
+            disabled={!motivo.trim() || enviando}
+            onClick={async () => {
+              setEnviando(true)
+              const ok = await confirmarCuitProveedor(factura.empresaId, factura.proveedorId, motivo.trim())
+              setEnviando(false)
+              if (ok) onClose()
+            }}
+          >
+            Confirmar CUIT
           </Btn>
         </div>
       </div>

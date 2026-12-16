@@ -300,6 +300,8 @@ export interface Fuente {
   aprobarFactura(id: string, datos: DatosAprobacion, u: Usuario): Promise<ResultadoAprobacion>
   /** Vincula un pago sin factura a una factura aprobada del mismo proveedor: la factura baja por lo pagado. */
   vincularPagoSinFactura(pagoId: string, facturaId: string, u: Usuario): Promise<ResultadoVinculo>
+  /** Un controller o admin confirma que el CUIT del proveedor es el correcto para esa empresa (control de CUIT, 0053). */
+  confirmarCuitProveedor(empresaId: string, proveedorId: string, motivo: string, u: Usuario): Promise<void>
   /** Corrige el proveedor de un pago sin factura que todavía no está en Xubio. */
   corregirProveedorPago(pagoId: string, proveedorId: string, u: Usuario): Promise<void>
   /** Adjunta (o reemplaza) el comprobante ya subido de un pago. La cuenta de origen completa a un pago ya pagado que no tenía banco. */

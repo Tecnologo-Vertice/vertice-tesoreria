@@ -261,6 +261,63 @@ check('[2] un homónimo confirmado pasa', (await ctl('beratung', pHomonimo)).ok)
 await db.query(`update proveedores set cuit = $2 where id = $1`, [pHomonimo, cuitOk('3070000058')])
 check('[2] si cambia el CUIT del proveedor, la confirmación vieja ya no vale', !(await ctl('beratung', pHomonimo)).ok)
 
+// ---- [7] Otros caminos de "pagar desde la app" (R2)
+const fTar = await factura('beratung', pDvMalo, 300, 'A', 'PENDIENTE_APROBACION')
+e = await TError(APR, `select aprobar_factura($1, 'GASTOS', 'TARJETA', null::integer, $2::date)`, [fTar, dia(5)])
+check('[7] aprobar con tarjeta (queda PAGADA sin pago) una factura que no pasa: frena con el mismo formato', /Control de CUIT: no se puede pagar con tarjeta la factura 00001-\d{8}\./.test(e ?? ''), e ?? '')
+check('[7] …y la factura sigue pendiente de aprobación', (await val(`select estado::text e, pagado::float p from facturas where id = $1`, [fTar])).e === 'PENDIENTE_APROBACION')
+await T(APR, `select aprobar_factura($1, 'GASTOS', 'TRANSFERENCIA', null::integer, $2::date)`, [fTar, dia(5)])
+check('[7] aprobar SIN pagar (transferencia) la misma factura no se frena', (await val(`select estado::text e from facturas where id = $1`, [fTar])).e === 'PARA_PAGAR')
+const fTarOk = await factura('beratung', pBueno, 300, 'A', 'PENDIENTE_APROBACION')
+await T(APR, `select aprobar_factura($1, 'GASTOS', 'TARJETA', null::integer, $2::date)`, [fTarOk, dia(5)])
+check('[7] con tarjeta y un proveedor que pasa: queda PAGADA como siempre', (await val(`select estado::text e from facturas where id = $1`, [fTarOk])).e === 'PAGADA')
+const fYa = await factura('beratung', pDvMalo, 350, 'A', 'PENDIENTE_APROBACION')
+const nPagos = await cuantos('pagos')
+e = await TError(APR, `select aprobar_factura_ya_pagada($1, 'GASTOS', 'TRANSFERENCIA', $2)`, [fYa, { cuenta_origen: 'BANCO 53', fecha: dia(-1) }])
+check('[7] aprobar como YA PAGADA (crea el pago) una factura que no pasa: frena', /Control de CUIT: no se puede aprobar como pagada la factura 00001-\d{8}\./.test(e ?? ''), e ?? '')
+check('[7] …sin crear el pago y sin dejar la factura aprobada', (await cuantos('pagos')) === nPagos && (await val(`select estado::text e from facturas where id = $1`, [fYa])).e === 'PENDIENTE_APROBACION')
+const rYa = (await T(APR, `select aprobar_factura_ya_pagada($1, 'GASTOS', 'TRANSFERENCIA', $2) r`, [fYa, {}])).r
+check('[7] aprobar "ya pagada" SIN banco (queda en Para pagar, no se paga) no se frena', rYa === 'PARA_PAGAR', String(rYa))
+const fYaOk = await factura('beratung', pBueno, 350, 'A', 'PENDIENTE_APROBACION')
+check('[7] aprobar como ya pagada con un proveedor que pasa: crea el pago como siempre', (await T(APR, `select aprobar_factura_ya_pagada($1, 'GASTOS', 'TRANSFERENCIA', $2) r`, [fYaOk, { cuenta_origen: 'BANCO 53', fecha: dia(-1) }])).r === 'PARA_CONTABILIZAR')
+check('[7][permisos] aprobar_factura_interna (7 args) sigue interna y aprobar_factura_ya_pagada sigue para authenticated', !(await priv('authenticated', 'aprobar_factura_interna(uuid, text, metodo_pago, integer, boolean, date, boolean)')) && (await priv('service_role', 'aprobar_factura_interna(uuid, text, metodo_pago, integer, boolean, date, boolean)')) && (await priv('authenticated', 'aprobar_factura_ya_pagada(uuid, text, metodo_pago, jsonb)')) && !(await priv('anon', 'aprobar_factura_ya_pagada(uuid, text, metodo_pago, jsonb)')))
+
+// ---- [8] Menores: confirmar valida la organización; el CUIT se normaliza
+const org2 = (await val(`insert into organizaciones (nombre, slug) values ('Otra Org 53', 'otra53') returning id`)).id
+const pOtraOrg = (await val(`insert into proveedores (cuit, nombre, organizacion_id) values ($1, 'Prov de otra org', $2) returning id`, [cuitOk('3070000060'), org2])).id
+e = await TError(CTRL, `select confirmar_cuit_proveedor('beratung', $1, 'prueba')`, [pOtraOrg])
+check('[8] confirmar_cuit_proveedor no acepta un proveedor de otra organización', /no es de la organización/.test(e ?? ''), e ?? '')
+await db.query(`update proveedores set cuit = $2 where id = $1`, [pBueno, cuitOk('3070000053')])
+check('[8] el control normaliza el CUIT (sin no dígitos)', (await ctl('beratung', pBueno)).ok === true)
+
+// ---- [9] Volumen: 300 facturas por pagar, 1.500 proveedores en el catálogo
+const volEmp = 'beratung'
+const orgBer = (await val(`select organizacion_id from empresas where id = 'beratung'`)).organizacion_id
+await db.query(`insert into proveedores (cuit, nombre, organizacion_id) select '30' || lpad((80000000 + g)::text, 8, '0') || '0', 'Proveedor de volumen ' || g || ' SA', $1 from generate_series(1, 1500) g`, [orgBer])
+// corrijo el dígito de cada CUIT de volumen para que sean válidos
+await db.query(`update proveedores set cuit = left(cuit, 10) || (case when (11 - ((select sum(substr(left(cuit, 10), i, 1)::int * (array[5,4,3,2,7,6,5,4,3,2])[i]) from generate_series(1, 10) i) % 11)) in (10, 11) then (case when (11 - ((select sum(substr(left(cuit, 10), i, 1)::int * (array[5,4,3,2,7,6,5,4,3,2])[i]) from generate_series(1, 10) i) % 11)) = 11 then 0 else 9 end) else 11 - ((select sum(substr(left(cuit, 10), i, 1)::int * (array[5,4,3,2,7,6,5,4,3,2])[i]) from generate_series(1, 10) i) % 11) end)::text where nombre like 'Proveedor de volumen %'`)
+await db.query(`insert into proveedores_empresa (proveedor_id, empresa_id, cuenta_contable, metodo_pago, veces, nombre_xubio) select id, 'beratung', 'GASTOS', 'TRANSFERENCIA', 1, nombre from proveedores where nombre like 'Proveedor de volumen %'`)
+await db.query(`insert into facturas (empresa_id, proveedor_id, tipo, letra, punto_venta, numero, fecha, vencimiento, neto, total, estado, pagado, cuenta_contable)
+  select 'beratung', p.id, 'Factura A', 'A', 9, row_number() over (order by p.nombre) + 700000, $1::date, $1::date, 100, 100, 'PARA_PAGAR', 0, 'GASTOS'
+  from (select id, nombre from proveedores where nombre like 'Proveedor de volumen %' order by nombre limit 300) p`, [dia(5)])
+await db.exec(`analyze proveedores; analyze proveedores_empresa; analyze facturas`)
+const nVol = (await T(TESO, `select count(*)::int n from facturas_control_cuit`)).n
+const t0 = Date.now()
+const volFilas = await TError(TESO, `select * from facturas_control_cuit`)
+const ms = Date.now() - t0
+console.log(`    vista con ${nVol} facturas por pagar y ${(await cuantos('proveedores_empresa'))} filas de catálogo: ${ms} ms`)
+check('[9] la vista con 300+ facturas y 1.500+ proveedores en el catálogo responde en menos de 5 s', volFilas === null && ms < 5000, `${ms} ms`)
+const plan = (await db.query(`explain (analyze, format json) select * from facturas_control_cuit`)).rows[0]['QUERY PLAN']
+const nodos = []
+const recorrer = (n) => { nodos.push(n); for (const h of n.Plans ?? []) recorrer(h) }
+recorrer((typeof plan === 'string' ? JSON.parse(plan) : plan)[0].Plan)
+const scanCte = nodos.filter((n) => n['Node Type'] === 'CTE Scan' && n['CTE Name'] === 'r')
+const llamadas = (await T(TESO, `select count(*)::int n from (select distinct empresa_id, proveedor_id, upper(coalesce(letra::text, '')) = 'E' from facturas where estado in ('PARA_PAGAR', 'PAGADA_PARCIAL') and tipo not ilike 'nota de cr%') x`)).n
+check('[9] el control se calcula una vez por par (empresa, proveedor) y el resultado se lee de un CTE materializado', scanCte.length >= 1 && scanCte.every((n) => n['Actual Loops'] === 1), JSON.stringify(scanCte.map((n) => n['Actual Loops'])))
+check('[9] hay un par por proveedor (no por factura) y la vista trae todas las facturas', llamadas > 0 && llamadas <= nVol, `${llamadas} pares, ${nVol} facturas`)
+const usoIndice = /proveedores_nombre_norm_idx|proveedores_empresa_xubio_norm_idx|proveedores_pkey|proveedores_empresa_pkey|proveedores_empresa_empresa_idx/.test(JSON.stringify((await db.query(`explain select q.nombre from proveedores q join proveedores_empresa pe on pe.proveedor_id = q.id and pe.empresa_id = 'beratung' where q.nombre_norm = 'PROVEEDOR DE VOLUMEN 7'`)).rows))
+check('[9] la búsqueda de homónimos del catálogo usa índices (nombre_norm), no recorre todo', usoIndice)
+
 // ---- [6] Permisos y estilo
 check('[permisos] anon no ejecuta control_cuit, confirmar ni definir', !(await priv('anon', 'control_cuit(text, uuid, text)')) && !(await priv('anon', 'confirmar_cuit_proveedor(text, uuid, text)')) && !(await priv('anon', 'definir_control_cuit(boolean)')))
 check('[permisos] authenticated ejecuta control_cuit, control_cuit_factura, cuit_valido, confirmar y definir', (await priv('authenticated', 'control_cuit(text, uuid, text)')) && (await priv('authenticated', 'control_cuit_factura(uuid)')) && (await priv('authenticated', 'cuit_valido(text)')) && (await priv('authenticated', 'confirmar_cuit_proveedor(text, uuid, text)')) && (await priv('authenticated', 'definir_control_cuit(boolean)')))
@@ -269,7 +326,7 @@ check('[permisos] registrar_pago y corregir_proveedor_pago siguen para authentic
 await comoAnon()
 check('[permisos] anon no puede llamar al control ni leer la vista', (await error(`select control_cuit('beratung', $1, null)`, [pBueno])) !== null && (await error(`select * from facturas_control_cuit`)) !== null)
 await servidor()
-await db.exec(`insert into usuarios (email, nombre, rol, todas_empresas) values ('solo-ind@prueba.com', 'Solo India', 'TESORERIA', false)`)
+await db.exec(`insert into usuarios (email, nombre, rol, todas_empresas, organizacion_id) values ('solo-ind@prueba.com', 'Solo India', 'TESORERIA', false, '${orgBer}')`)
 await db.exec(`insert into usuarios_empresas (email, empresa_id) values ('solo-ind@prueba.com', 'india') on conflict do nothing`)
 check('[permisos] quien no ve la empresa no puede consultar el control de otra', /No tenés acceso/.test((await TError('solo-ind@prueba.com', `select control_cuit('beratung', $1, null)`, [pBueno])) ?? ''))
 check('[permisos] ni ver facturas de otra empresa por la vista', (await T('solo-ind@prueba.com', `select count(*)::int n from facturas_control_cuit where empresa_id = 'beratung'`)).n === 0)
