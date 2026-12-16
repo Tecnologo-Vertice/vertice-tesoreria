@@ -388,24 +388,24 @@ export function Flujo() {
             <input type="checkbox" className="accent-dorado" checked={ocultarVacias} onChange={(e) => setOcultarVacias(e.target.checked)} />
             Ocultar filas sin movimiento
           </label>
-          <Btn variant="secundario" className="h-9" onClick={() => guardarPlegado(new Set([...grilla.bloques.map((b) => b.seccion.id), ID_BANCOS]))} title="Contrae todas las secciones y los saldos por banco">
+          <Btn variant="secundario" chico onClick={() => guardarPlegado(new Set([...grilla.bloques.map((b) => b.seccion.id), ID_BANCOS]))} title="Contrae todas las secciones y los saldos por banco">
             Contraer todo
           </Btn>
-          <Btn variant="secundario" className="h-9" onClick={() => guardarPlegado(new Set())} title="Despliega todas las secciones y los saldos por banco">
+          <Btn variant="secundario" chico onClick={() => guardarPlegado(new Set())} title="Despliega todas las secciones y los saldos por banco">
             Expandir todo
           </Btn>
-          <Btn variant="secundario" className="h-9" onClick={() => setCorrimiento((c) => c - 5)} title="Semana anterior">
+          <Btn variant="secundario" chico onClick={() => setCorrimiento((c) => c - 5)} title="Semana anterior">
             ◀
           </Btn>
-          <Btn variant="secundario" className="h-9" onClick={() => setCorrimiento(0)} disabled={corrimiento === 0}>
+          <Btn variant="secundario" chico onClick={() => setCorrimiento(0)} disabled={corrimiento === 0}>
             Hoy
           </Btn>
-          <Btn variant="secundario" className="h-9" onClick={() => setCorrimiento((c) => c + 5)} title="Semana siguiente">
+          <Btn variant="secundario" chico onClick={() => setCorrimiento((c) => c + 5)} title="Semana siguiente">
             ▶
           </Btn>
           <Btn
             variant="secundario"
-            className="h-9"
+            chico
             onClick={() => (enPantalla ? salirPantalla() : void entrarPantalla())}
             title={enPantalla ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa'}
           >
@@ -462,7 +462,7 @@ export function Flujo() {
                 <Fragment key={b.seccion.id}>
                   <tr className="bg-suave/60">
                     <th scope="row" className="sticky left-0 z-10 bg-suave text-left p-0 text-[0.6875rem] uppercase tracking-[0.1em] font-bold text-crema whitespace-nowrap">
-                      <button type="button" aria-expanded={!cerrada} onClick={() => alternarSeccion(b.seccion.id)} className="flex items-center gap-1.5 w-full px-3 py-1.5 uppercase tracking-[0.1em] font-bold text-left hover:text-acento">
+                      <button type="button" aria-expanded={!cerrada} onClick={() => alternarSeccion(b.seccion.id)} className="flex items-center gap-1.5 w-full px-3 py-2 uppercase tracking-[0.1em] font-bold text-left hover:text-acento">
                         <Chevron abierto={!cerrada} />
                         {b.seccion.etiqueta}
                         {cerrada && nOcultas > 0 && <span className="font-normal normal-case tracking-normal text-seco">({nOcultas})</span>}
@@ -493,7 +493,7 @@ export function Flujo() {
               )}
               <tr>
                 <td colSpan={dias.length + 2} className="sticky left-0 pt-4 pb-1 text-[0.625rem] uppercase tracking-[0.16em] font-bold text-seco">
-                  <button type="button" aria-expanded={!bancosCerrado} onClick={() => alternarSeccion(ID_BANCOS)} className="flex items-center gap-1.5 px-3 uppercase tracking-[0.16em] font-bold hover:text-acento">
+                  <button type="button" aria-expanded={!bancosCerrado} onClick={() => alternarSeccion(ID_BANCOS)} className="flex items-center gap-1.5 px-3 py-2 uppercase tracking-[0.16em] font-bold hover:text-acento">
                     <Chevron abierto={!bancosCerrado} />
                     Saldos por banco
                     {bancosCerrado && grilla.bancos.length > 0 && <span className="font-normal normal-case tracking-normal">({grilla.bancos.length})</span>}
@@ -585,7 +585,7 @@ export function Flujo() {
               {puede ? 'Para mover un proyectado usá "Mover de día", o cerrá esta ventana y arrastrá el importe en la grilla. ' : ''}Lo real no se edita.
             </p>
             {puede && celda.dia >= hoy && (
-              <Btn variant="secundario" className="h-9 shrink-0" onClick={() => setCargaManual(true)}>
+              <Btn variant="secundario" chico className="shrink-0" onClick={() => setCargaManual(true)}>
                 + Cargar importe
               </Btn>
             )}

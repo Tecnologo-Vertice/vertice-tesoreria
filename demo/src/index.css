@@ -299,3 +299,8 @@ select option {
   outline: 2px solid var(--c-foco);
   outline-offset: 2px;
 }
+button.enlace {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+}

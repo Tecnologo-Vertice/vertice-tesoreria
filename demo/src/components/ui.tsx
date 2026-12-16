@@ -667,7 +667,7 @@ export function BotonLetra() {
     }
   }, [letra])
   return (
-    <div role="group" aria-label="Tamaño de letra" className="inline-flex items-center h-9 p-0.5 rounded-control border border-borde-fuerte">
+    <div role="group" aria-label="Tamaño de letra" className="inline-flex items-center h-10 p-0.5 rounded-control border border-borde-fuerte">
       {LETRAS.map((l) => (
         <button
           key={l.id}

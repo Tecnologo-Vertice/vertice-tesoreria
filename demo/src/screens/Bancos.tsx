@@ -218,15 +218,15 @@ function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: 
                       {k?.rendimiento ? <p className="text-[0.6875rem] text-ok mt-1 tabular">rinde {money(k.rendimiento)}</p> : null}
                     </td>
                     <td className="px-4 py-3 text-[0.6875rem] space-y-1">
-                      {comp && <Badge tone={comp.estadoXubio === 'SUBIDA' ? 'verde' : 'dorado'}>{comp.numero} {comp.estadoXubio === 'SUBIDA' ? 'en Xubio' : 'generado'}</Badge>}
+                      {comp && <Badge tone={comp.estadoXubio === 'SUBIDA' ? 'verde' : 'naranja'}>{comp.numero} {comp.estadoXubio === 'SUBIDA' ? 'en Xubio' : 'generado'}</Badge>}
                       {asi && (
                         <div>
-                          <Badge tone={asi.estadoXubio === 'SUBIDA' ? 'verde' : 'dorado'}>Asiento {asi.estadoXubio === 'SUBIDA' ? 'en Xubio' : 'generado'}</Badge>
+                          <Badge tone={asi.estadoXubio === 'SUBIDA' ? 'verde' : 'naranja'}>Asiento {asi.estadoXubio === 'SUBIDA' ? 'en Xubio' : 'generado'}</Badge>
                         </div>
                       )}
                       {complementos.map((k) => (
                         <div key={k.id}>
-                          <Badge tone={k.estadoXubio === 'SUBIDA' ? 'verde' : k.estadoXubio === 'ERROR' ? 'rojo' : 'dorado'}>
+                          <Badge tone={k.estadoXubio === 'SUBIDA' ? 'verde' : k.estadoXubio === 'ERROR' ? 'rojo' : 'naranja'}>
                             Complemento {k.estadoXubio === 'SUBIDA' ? 'en Xubio' : k.estadoXubio === 'ERROR' ? 'con error' : 'generado'}
                           </Badge>
                         </div>
@@ -374,7 +374,7 @@ function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: 
                 </td>
                 <td className="px-2 py-2 text-right">
                   {puede && m.estado !== 'CONTABILIZADO' && m.estado !== 'CARGADO_A_MANO' && (
-                    <Btn variant="secundario" chico className="whitespace-nowrap !px-1.5" ariaLabel={`Reclasificar ${m.descripcion}`} title={`Reclasificar ${m.descripcion}`} onClick={() => setReclasificar(m)}>
+                    <Btn variant="secundario" chico ariaLabel={`Reclasificar ${m.descripcion}`} title={`Reclasificar ${m.descripcion}`} onClick={() => setReclasificar(m)}>
                       Reclasificar
                     </Btn>
                   )}
@@ -742,7 +742,7 @@ function ConciliacionTab({ cuentas, dia, onDia }: { cuentas: CuentaBancaria[]; d
                 <th className="sticky left-0 z-10 bg-suave text-left px-4 py-3 font-bold">Cuenta</th>
                 {dias.map((d) => (
                   <th key={d} className={`px-2 py-3 font-bold text-center whitespace-nowrap ${d === dia ? 'text-acento' : ''}`}>
-                    <button onClick={() => onDia(d)}>{diaCorto(d)}</button>
+                    <button className="py-2 px-1" onClick={() => onDia(d)}>{diaCorto(d)}</button>
                   </th>
                 ))}
               </tr>
@@ -839,7 +839,7 @@ function FilasUnidad({
             return (
               <td key={d} className={`px-2 py-2 text-center ${e === 'DIFERENCIA' ? 'bg-error/10' : d === dia ? 'bg-dorado/5' : ''}`}>
                 {e ? (
-                  <button onClick={() => onDia(d)} title={k?.diferencia ? `Diferencia ${money(k.diferencia)}` : undefined}>
+                  <button className="py-2 px-1" onClick={() => onDia(d)} title={k?.diferencia ? `Diferencia ${money(k.diferencia)}` : undefined}>
                     <Badge tone={ESTADO_CONCILIACION[e].tone}>{e === 'DIFERENCIA' && k?.diferencia !== undefined ? num(k.diferencia) : ESTADO_CONCILIACION[e].label}</Badge>
                   </button>
                 ) : (
@@ -865,7 +865,7 @@ const QUE_XUBIO: Record<PendienteXubio['tipo'], string> = {
 }
 const ESTADO_XUBIO: Record<PendienteXubio['estado'], { label: string; tone: 'neutro' | 'dorado' | 'rojo' | 'azul' | 'naranja' }> = {
   FALTA_APROBAR: { label: 'Falta aprobar', tone: 'naranja' },
-  PENDIENTE: { label: 'Pendiente', tone: 'dorado' },
+  PENDIENTE: { label: 'Pendiente', tone: 'naranja' },
   EN_CURSO: { label: 'Enviándose', tone: 'azul' },
   ERROR: { label: 'Error', tone: 'rojo' },
 }

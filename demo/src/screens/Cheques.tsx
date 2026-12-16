@@ -156,13 +156,13 @@ export function Cheques() {
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="text-seco">Atajos:</span>
-          <Btn variant="secundario" className="!h-7 !px-2.5 !text-[0.75rem]" onClick={() => rango('', t.hoy)}>
+          <Btn variant="secundario" chico onClick={() => rango('', t.hoy)}>
             Hasta hoy
           </Btn>
-          <Btn variant="secundario" className="!h-7 !px-2.5 !text-[0.75rem]" onClick={() => rango(...rangoMes(mes))}>
+          <Btn variant="secundario" chico onClick={() => rango(...rangoMes(mes))}>
             Este mes
           </Btn>
-          <Btn variant="secundario" className="!h-7 !px-2.5 !text-[0.75rem]" onClick={() => rango(...rangoMes(mesAnterior(mes)))}>
+          <Btn variant="secundario" chico onClick={() => rango(...rangoMes(mesAnterior(mes)))}>
             Mes pasado
           </Btn>
           <Btn variant="discreto" chico disabled={!hayFiltros} onClick={limpiar}>

@@ -184,7 +184,7 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
         aria-current={activo ? 'page' : undefined}
         aria-label={contraida ? `${s.titulo}${hayN ? ` (${c.n})` : ''}` : undefined}
         title={contraida ? s.titulo : undefined}
-        className={`group relative w-full text-left rounded-control flex items-center transition-colors ${contraida ? 'justify-center px-0' : 'pl-4 pr-3 gap-3'} ${chico ? 'py-1.5' : 'py-2.5'} ${activo ? 'bg-suave text-crema' : 'text-seco hover:text-crema hover:bg-suave/60'}`}
+        className={`group relative w-full text-left rounded-control flex items-center transition-colors ${contraida ? 'justify-center px-0' : 'pl-4 pr-3 gap-3'} ${chico ? 'py-2' : 'py-2.5'} ${activo ? 'bg-suave text-crema' : 'text-seco hover:text-crema hover:bg-suave/60'}`}
       >
         {activo && <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-dorado" />}
         <span className="relative flex">

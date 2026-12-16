@@ -212,10 +212,10 @@ export function FlujoDiario() {
           />
         </div>
         <div className="flex items-center gap-2">
-          <Btn variant="secundario" className="h-9" onClick={() => void actualizar()} disabled={actualizando} title="Volver a traer los datos">
+          <Btn variant="secundario" chico onClick={() => void actualizar()} disabled={actualizando} title="Volver a traer los datos">
             {actualizando ? 'Actualizando…' : '↻ Actualizar'}
           </Btn>
-          <Btn variant="secundario" className="h-9" onClick={pantallaCompleta} title="Pantalla completa (Esc para salir)">
+          <Btn variant="secundario" chico onClick={pantallaCompleta} title="Pantalla completa (Esc para salir)">
             ⛶
           </Btn>
         </div>

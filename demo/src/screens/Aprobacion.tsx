@@ -73,7 +73,7 @@ export function Aprobacion() {
                 if (a) void elegir(a)
               }}
             />
-            <Btn variant="secundario" disabled={subiendo} onClick={() => inputArchivo.current?.click()}>
+            <Btn disabled={subiendo} onClick={() => inputArchivo.current?.click()}>
               {subiendo ? '✦ La IA está leyendo…' : 'Subir factura'}
             </Btn>
           </div>
@@ -126,7 +126,7 @@ export function Aprobacion() {
 
 const ESTADO_DOC: Record<Documento['estado'], { label: string; tone: 'neutro' | 'dorado' | 'rojo' | 'verde' | 'azul' | 'naranja' }> = {
   PENDIENTE: { label: 'Esperando lectura', tone: 'azul' },
-  LEYENDO: { label: 'La IA está leyendo', tone: 'dorado' },
+  LEYENDO: { label: 'La IA está leyendo', tone: 'azul' },
   LEIDO: { label: 'Leída', tone: 'verde' },
   DUPLICADO: { label: 'Ya estaba cargada', tone: 'naranja' },
   ERROR: { label: 'No se pudo leer', tone: 'rojo' },
