@@ -493,7 +493,7 @@ export function Flujo() {
               )}
               <tr>
                 <td colSpan={dias.length + 2} className="sticky left-0 pt-4 pb-1 text-[0.625rem] uppercase tracking-[0.16em] font-bold text-seco">
-                  <button type="button" aria-expanded={!bancosCerrado} onClick={() => alternarSeccion(ID_BANCOS)} className="flex items-center gap-1.5 px-3 py-2 uppercase tracking-[0.16em] font-bold hover:text-acento">
+                  <button type="button" aria-expanded={!bancosCerrado} onClick={() => alternarSeccion(ID_BANCOS)} className="flex items-center gap-1.5 px-3 py-2.5 uppercase tracking-[0.16em] font-bold hover:text-acento">
                     <Chevron abierto={!bancosCerrado} />
                     Saldos por banco
                     {bancosCerrado && grilla.bancos.length > 0 && <span className="font-normal normal-case tracking-normal">({grilla.bancos.length})</span>}
