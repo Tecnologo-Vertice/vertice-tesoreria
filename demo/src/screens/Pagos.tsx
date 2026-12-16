@@ -7,6 +7,7 @@ import { ModalFormaPago, etiquetaFormaPago } from '../components/Tesoreria'
 import { addDays, diasHasta, fecha, fmtCuit, iso, money, nroComprobante, parseIso, pendiente } from '../lib/format'
 import { formaDeCarga, sugerirCuenta, type Sugerencia } from '../lib/ia'
 import { puede } from '../lib/permisos'
+import { cuitConfirmable } from '../lib/controlCuit'
 import { armarMails, linkGmail, type MailProveedor } from '../lib/mails'
 import { esperaFactura, faltaComprobante } from '../lib/pagos'
 import type { ProyeccionParaPago } from '../data/fuente'
@@ -49,6 +50,8 @@ export function Pagos({ tab }: { tab: TabPagos }) {
   const [selPagadas, setSelPagadas] = useState<string[]>([])
   const [mailsModal, setMailsModal] = useState<string[] | null>(null)
   const [formaPago, setFormaPago] = useState<Factura | null>(null)
+  const [confirmarCuit, setConfirmarCuit] = useState<Factura | null>(null)
+  const puedeConfirmarCuit = puede(usuario.rol, 'CONFIRMAR_CUIT')
 
   // Igual que el Apps Script: Para pagar no lleva las notas de crédito (esas van en su pestaña).
   const paraPagar = useMemo(
@@ -128,17 +131,25 @@ export function Pagos({ tab }: { tab: TabPagos }) {
             const marcada = sel.includes(f.id)
             const esNc = esNotaCredito(f)
             const otraEmpresa = esNc || (empresaSel !== undefined && empresaSel !== f.empresaId)
+            // Control de CUIT (0053): si no pasa, no se puede pagar ni vincular; se avisa acá, antes de intentarlo.
+            const ctl = esNc ? undefined : f.controlCuit
+            const frenada = !!ctl?.bloquea
             const xubio = ESTADO_XUBIO[f.estadoXubio] ?? { label: f.estadoXubio, tone: 'neutro' as const }
             return (
               <div
                 key={f.id}
-                onClick={() => puedePagar && !otraEmpresa && toggle(f.id)}
-                className={`flex items-center gap-4 px-4 py-3 rounded-xl border transition-colors ${puedePagar && !esNc ? 'cursor-pointer' : ''} ${marcada ? 'border-dorado bg-dorado/10' : 'border-borde bg-pino hover:bg-suave/60'} ${otraEmpresa && !esNc ? 'opacity-40 cursor-not-allowed' : ''}`}
-                title={esNc ? 'Una nota de crédito no se paga: se aplica a una factura' : otraEmpresa ? 'Un pago agrupa facturas de una sola empresa' : ''}
+                onClick={() => puedePagar && !otraEmpresa && !frenada && toggle(f.id)}
+                className={`flex items-center gap-4 px-4 py-3 rounded-xl border transition-colors ${puedePagar && !esNc ? 'cursor-pointer' : ''} ${marcada ? 'border-dorado bg-dorado/10' : 'border-borde bg-pino hover:bg-suave/60'} ${otraEmpresa && !esNc ? 'opacity-40 cursor-not-allowed' : ''} ${frenada ? 'border-red-400/50 cursor-not-allowed' : ''}`}
+                title={esNc ? 'Una nota de crédito no se paga: se aplica a una factura' : otraEmpresa ? 'Un pago agrupa facturas de una sola empresa' : frenada ? 'No se puede pagar: el CUIT del proveedor no pasa el control' : ''}
               >
-                {puedePagar && !esNc && <input type="checkbox" readOnly checked={marcada} className="accent-dorado w-4 h-4" />}
+                {puedePagar && !esNc && <input type="checkbox" readOnly disabled={frenada} checked={marcada} className="accent-dorado w-4 h-4" />}
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2 mb-0.5">
+                    {ctl && !ctl.pasa && (
+                      <Badge tone="rojo" title={ctl.motivo}>
+                        {ctl.bloquea ? 'CUIT no pasa el control' : 'CUIT con aviso'}
+                      </Badge>
+                    )}
                     {filtro.esNueva(f) && <Badge tone="azul">Nueva</Badge>}
                     <Badge tone="dorado">{e.corto}</Badge>
                     <BadgeVencimiento vencimiento={f.vencimiento} />
@@ -153,6 +164,27 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                     {f.tipo} {nroComprobante(f.puntoVenta, f.numero)} · {f.metodoPago} · {f.cuentaContable}
                   </p>
                   {f.xubioError && <p className="text-[0.6875rem] text-red-300 mt-0.5">Xubio: {f.xubioError}</p>}
+                  {ctl && !ctl.pasa && (
+                    <p className="text-[0.6875rem] text-red-300 mt-0.5">
+                      {ctl.bloquea ? 'No se puede pagar ni vincular. ' : 'Aviso: '}
+                      {ctl.motivo}
+                    </p>
+                  )}
+                  {cuitConfirmable(ctl) &&
+                    (puedeConfirmarCuit ? (
+                      <button
+                        onClick={(ev) => {
+                          ev.stopPropagation()
+                          setConfirmarCuit(f)
+                        }}
+                        className="text-[0.6875rem] text-acento underline mt-0.5 mr-3"
+                      >
+                        Confirmar CUIT
+                      </button>
+                    ) : (
+                      <p className="text-[0.6875rem] text-seco mt-0.5">Lo tiene que confirmar un Controller.</p>
+                    ))}
+                  {ctl?.aviso && <p className="text-[0.6875rem] text-amber-300 mt-0.5">{ctl.aviso}</p>}
                   {esNc && puedePagar && (
                     <button
                       onClick={(ev) => {
@@ -164,7 +196,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                       Aplicar a una factura
                     </button>
                   )}
-                  {!esNc && puedePagar && sinFactura.some((x) => x.empresaId === f.empresaId && x.proveedorId === f.proveedorId) && (
+                  {!esNc && puedePagar && !frenada && sinFactura.some((x) => x.empresaId === f.empresaId && x.proveedorId === f.proveedorId) && (
                     <button
                       onClick={(ev) => {
                         ev.stopPropagation()
@@ -429,6 +461,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
         </div>
       )}
 
+      {confirmarCuit && <ModalConfirmarCuit factura={confirmarCuit} onClose={() => setConfirmarCuit(null)} />}
       {vincular && <ModalVincular pagoId={vincular.pagoId} facturaId={vincular.facturaId} onClose={() => setVincular(null)} />}
       {corregir && <ModalCorregirProveedor pago={corregir} onClose={() => setCorregir(null)} />}
       {adjuntar && <ModalAdjuntarComprobante pago={adjuntar} onClose={() => setAdjuntar(null)} />}
@@ -619,6 +652,44 @@ function ModalAplicarNc({ ncId, onClose }: { ncId: string; onClose: () => void }
   )
 }
 
+/** Un controller confirma que el CUIT del proveedor es el correcto para esa empresa (otra empresa del grupo u homónimo). */
+function ModalConfirmarCuit({ factura, onClose }: { factura: Factura; onClose: () => void }) {
+  const { proveedor, empresa, confirmarCuitProveedor } = useStore()
+  const [motivo, setMotivo] = useState('')
+  const [enviando, setEnviando] = useState(false)
+  const p = proveedor(factura.proveedorId)
+  return (
+    <Modal titulo="Confirmar CUIT del proveedor" onClose={onClose} ancho="max-w-lg">
+      <div className="space-y-4">
+        <p className="text-sm">
+          {p?.nombre} · CUIT {p?.cuit ? fmtCuit(p.cuit) : ''} · {empresa(factura.empresaId).nombre}
+        </p>
+        <p className="text-xs text-red-300">{factura.controlCuit?.motivo}</p>
+        <p className="text-xs text-seco">Confirmá solo si este CUIT es el correcto para esta empresa. Vale para todas las facturas de este proveedor en esta empresa y queda en la auditoría.</p>
+        <Field label="Por qué es el correcto" marcado={!motivo.trim() ? 'falta' : undefined}>
+          <input value={motivo} onChange={(ev) => setMotivo(ev.target.value)} className={inputCls} placeholder="Ej.: servicios que Vértice le factura a Beratung" aria-label="Motivo" />
+        </Field>
+        <div className="flex justify-end gap-2">
+          <Btn variant="secundario" onClick={onClose}>
+            Cancelar
+          </Btn>
+          <Btn
+            disabled={!motivo.trim() || enviando}
+            onClick={async () => {
+              setEnviando(true)
+              const ok = await confirmarCuitProveedor(factura.empresaId, factura.proveedorId, motivo.trim())
+              setEnviando(false)
+              if (ok) onClose()
+            }}
+          >
+            Confirmar CUIT
+          </Btn>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
 /** Vincular un pago sin factura a su factura: se elige la factura (desde el pago) o el pago (desde la factura). */
 function ModalVincular({ pagoId, facturaId, onClose }: { pagoId?: string; facturaId?: string; onClose: () => void }) {
   const { facturas, pagos, proveedor, empresa, vincularPagoSinFactura } = useStore()
@@ -633,6 +704,7 @@ function ModalVincular({ pagoId, facturaId, onClose }: { pagoId?: string; factur
   const pagosPosibles = factura ? pagos.filter((p) => esperaFactura(p) && p.gestion !== 'HOJA' && p.empresaId === factura.empresaId && p.proveedorId === factura.proveedorId) : []
   const facturaElegida = pago ? facturasPosibles.find((f) => f.id === elegido) : factura
   const pagoElegido = pago ?? pagosPosibles.find((p) => p.id === elegido)
+  const frenadaVinculo = !!facturaElegida?.controlCuit?.bloquea
   const sobra = facturaElegida && pagoElegido ? Math.round((pagoElegido.importe - pendiente(facturaElegida)) * 100) / 100 : 0
   const queda = facturaElegida && pagoElegido ? Math.round((pendiente(facturaElegida) - pagoElegido.importe) * 100) / 100 : 0
   async function confirmar() {
@@ -693,13 +765,14 @@ function ModalVincular({ pagoId, facturaId, onClose }: { pagoId?: string; factur
               </label>
             ))}
         </div>
+        {frenadaVinculo && <p className="text-xs text-red-300">No se puede vincular: {facturaElegida?.controlCuit?.motivo}</p>}
         {elegido && sobra >= 1 && <p className="text-xs text-amber-300">El pago es {money(sobra)} mayor que el saldo de la factura: se aplica el saldo y la diferencia queda anotada en el pago.</p>}
         {elegido && queda >= 1 && <p className="text-xs text-seco">Queda un saldo de {money(queda)} por pagar en la factura.</p>}
         <div className="flex justify-end gap-2">
           <Btn variant="secundario" onClick={onClose}>
             Cancelar
           </Btn>
-          <Btn disabled={!facturaElegida || !pagoElegido || enviando} onClick={() => void confirmar()}>
+          <Btn disabled={!facturaElegida || !pagoElegido || enviando || frenadaVinculo} onClick={() => void confirmar()} title={frenadaVinculo ? 'El CUIT del proveedor no pasa el control' : ''}>
             {enviando ? 'Vinculando…' : 'Vincular'}
           </Btn>
         </div>
@@ -923,6 +996,8 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
   }, [empresaId])
   const proyDelPago = proyecciones.find((x) => `${x.proyeccionId}|${x.ocurrencia}` === proyElegida)
 
+  // Control de CUIT (0053): una factura vinculada que no pasa frena el pago.
+  const frenadasCuit = facturasEmpresa.filter((f) => vinculadas.includes(f.id) && f.controlCuit?.bloquea)
   const cuentaFuera = !!cuenta && !enLista(cuentasPara(catalogos, empresaId), cuenta)
   const falta = !archivo || !importe || !cuentaOrigen || (esCheque && !nroCheque) || cuentaFuera
   const motivoFalta = !archivo ? 'Falta el comprobante' : !importe ? 'Falta el importe' : !cuentaOrigen ? 'Falta la cuenta de origen' : esCheque && !nroCheque ? 'Falta el número de cheque' : cuentaFuera ? 'La cuenta contable no está en el plan de la empresa' : ''
@@ -1247,11 +1322,22 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
             )}
           </p>
 
+          {frenadasCuit.length > 0 && (
+            <div className="rounded-lg border border-red-400/50 bg-red-500/10 px-3 py-2 text-xs text-red-300 space-y-1" role="alert">
+              <p className="font-semibold">No se puede pagar: el CUIT del proveedor no pasa el control.</p>
+              {frenadasCuit.map((f) => (
+                <p key={f.id}>
+                  {nroComprobante(f.puntoVenta, f.numero)}: {f.controlCuit?.motivo}
+                </p>
+              ))}
+              <p>Sacala de este pago o corregí el proveedor de la factura.</p>
+            </div>
+          )}
           <div className="flex justify-end gap-2 pt-3 border-t border-borde">
             <Btn variant="fantasma" onClick={onClose}>
               Cancelar
             </Btn>
-            <Btn disabled={falta || excede || leyendo || guardando} onClick={() => void confirmar()} title={motivoFalta || (excede ? 'El pago supera lo vinculado' : '')}>
+            <Btn disabled={falta || excede || leyendo || guardando || frenadasCuit.length > 0} onClick={() => void confirmar()} title={frenadasCuit.length ? 'El CUIT del proveedor no pasa el control' : motivoFalta || (excede ? 'El pago supera lo vinculado' : '')}>
               {guardando ? 'Guardando…' : 'Subir y pasar a Guido'}
             </Btn>
           </div>

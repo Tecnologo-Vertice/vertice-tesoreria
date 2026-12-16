@@ -184,7 +184,7 @@ export class FuenteSupabase implements Fuente {
   }
 
   async cargar(): Promise<Datos> {
-    const [empresas, proveedores, cuentasOrigen, plan, facturas, pagosRaw, vinculos, auditoria, documentos, espejo, productos, ncs, plazoEnvioXubioSeg, duplicados] = await Promise.all([
+    const [empresas, proveedores, cuentasOrigen, plan, facturas, pagosRaw, vinculos, auditoria, documentos, espejo, productos, ncs, plazoEnvioXubioSeg, duplicados, controles] = await Promise.all([
       this.lista<Empresa>('empresas', (r) => ({ id: String(r.id), nombre: String(r.nombre), corto: String(r.nombre_corto), cuit: String(r.cuit), erp: String(r.erp) as Empresa['erp'], organizacionId: s(r.organizacion_id) })),
       this.lista<Proveedor>('proveedores', (r) => ({
         id: String(r.id),
@@ -264,6 +264,8 @@ export class FuenteSupabase implements Fuente {
       this.rpc<number>('plazo_envio_xubio_segundos', {}).then((v) => (typeof v === 'number' && v > 0 ? v : undefined)).catch(() => undefined),
       // Posible duplicado de las facturas sin aprobar (0042). Sin la migración, vacío.
       this.posiblesDuplicados().catch(() => new Map<string, string>()),
+      // Control de CUIT de las facturas por pagar (0053). Sin la migración, vacío: no se avisa ni se frena nada.
+      this.controlesCuit().catch(() => new Map<string, NonNullable<Factura['controlCuit']>>()),
     ])
     this.organizacionDe = new Map(empresas.flatMap((e) => (e.organizacionId ? [[e.id, e.organizacionId] as [string, string]] : [])))
     for (const f of facturas) {
@@ -271,6 +273,8 @@ export class FuenteSupabase implements Fuente {
       if (a.length) f.ncAplicadas = a.map((x) => ({ ncId: x.nc, importe: x.importe }))
       const dup = duplicados.get(f.id)
       if (dup) f.posibleDuplicado = dup
+      const ctl = controles.get(f.id)
+      if (ctl) f.controlCuit = ctl
     }
     const comunes = plan.filter((c) => !c.empresa && c.activa).map((c) => c.nombre)
     const planPorEmpresa: Record<string, string[]> = {}
@@ -298,6 +302,10 @@ export class FuenteSupabase implements Fuente {
   async vincularPagoSinFactura(pagoId: string, facturaId: string): Promise<ResultadoVinculo> {
     const r = await this.rpc<Row>('vincular_pago_sin_factura', { p_pago: pagoId, p_factura: facturaId })
     return { numero: String(r.numero), monto: n(r.monto), sobra: n(r.sobra), completa: r.completa === true, yaEnXubio: r.ya_en_xubio === true }
+  }
+
+  async confirmarCuitProveedor(empresaId: string, proveedorId: string, motivo: string) {
+    await this.rpc('confirmar_cuit_proveedor', { p_empresa: empresaId, p_proveedor: proveedorId, p_motivo: motivo })
   }
 
   async corregirProveedorPago(pagoId: string, proveedorId: string) {
@@ -920,6 +928,13 @@ export class FuenteSupabase implements Fuente {
     const { data, error } = await this.db.from('facturas_posible_duplicado').select('factura_id, posible_duplicado').limit(5000)
     if (error) return new Map()
     return new Map((data as Row[]).map((r) => [String(r.factura_id), String(r.posible_duplicado)]))
+  }
+
+  /** Vista facturas_control_cuit (0053): qué facturas por pagar no pasan el control de CUIT y por qué. Sin la migración, vacío. */
+  private async controlesCuit(): Promise<Map<string, NonNullable<Factura['controlCuit']>>> {
+    const { data, error } = await this.db.from('facturas_control_cuit').select('factura_id, pasa, bloquea, motivo, aviso, codigos').or('pasa.eq.false,aviso.not.is.null').limit(1000)
+    if (error) return new Map()
+    return new Map((data as Row[]).map((r) => [String(r.factura_id), { pasa: r.pasa !== false, bloquea: r.bloquea === true, motivo: s(r.motivo), aviso: s(r.aviso), codigos: s(r.codigos)?.split(',') }]))
   }
 
   /** saldos_arrastrados (0040) de los últimos 20 días. Sin la migración, lista vacía. */

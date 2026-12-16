@@ -26,6 +26,7 @@ interface Store {
   /** Vincula un pago sin factura a una factura aprobada del mismo proveedor (la factura baja por lo pagado). */
   vincularPagoSinFactura: (pagoId: string, facturaId: string) => Promise<boolean>
   corregirProveedorPago: (pagoId: string, proveedorId: string) => Promise<boolean>
+  confirmarCuitProveedor: (empresaId: string, proveedorId: string, motivo: string) => Promise<boolean>
   /** Sube el archivo a la carpeta de la empresa del pago y lo adjunta (reemplaza el que había). */
   adjuntarComprobantePago: (pagoId: string, archivo: File, cuentaOrigen?: string) => Promise<boolean>
   quitarComprobantePago: (pagoId: string) => Promise<boolean>
@@ -226,6 +227,8 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
         )
         return true
       },
+      confirmarCuitProveedor: async (empresaId, proveedorId, motivo) =>
+        (await accion(() => fuente.confirmarCuitProveedor(empresaId, proveedorId, motivo, usuario).then(() => true), 'CUIT confirmado: la factura ya se puede pagar')) === true,
       corregirProveedorPago: async (pagoId, proveedorId) =>
         (await accion(() => fuente.corregirProveedorPago(pagoId, proveedorId, usuario).then(() => true), 'Proveedor del pago corregido')) === true,
       adjuntarComprobantePago: async (pagoId, archivo, cuentaOrigen) => {

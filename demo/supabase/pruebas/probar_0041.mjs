@@ -81,7 +81,7 @@ const fAlq = await fila(uIndia, 'Alquiler', 'GASTOS_OPERATIVOS', 'ALQUILER DE OF
 const fCobr = await fila(uIndia, 'Cobranzas', 'INGRESOS_OPERATIVOS', 'DEUDORES POR VENTAS', 110)
 const fBer = await fila(uBer, 'Alquiler', 'GASTOS_OPERATIVOS', 'ALQUILER DE OFICINA', 320)
 await db.query(`insert into cuentas_origen (empresa_id, nombre, banco, clase, unidad_id) values ('india', 'BANCO PRUEBA', 'BANCOPRUEBA', 'CC', $1)`, [uIndia])
-const prov = (await val(`insert into proveedores (cuit, nombre) values ('30710000001', 'Proveedor Uno SA') returning id`)).id
+const prov = (await val(`insert into proveedores (cuit, nombre) values ('30710000006', 'Proveedor Uno SA') returning id`)).id
 const alServidor = (fn) => async (...a) => comoServidor(() => fn(...a))
 let nro = 700
 const factura = alServidor(async (empresa, total, extra = {}) => (await val(

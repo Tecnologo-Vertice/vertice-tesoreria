@@ -22,6 +22,8 @@ import {
 import { leerComprobante as leerSimulado, registrarEnXubio } from '../lib/ia'
 import { addDays, iso, parseIso, pendiente } from '../lib/format'
 import { esperaFactura } from '../lib/pagos'
+import { controlCuitDemo } from '../lib/controlCuit'
+import { puede } from '../lib/permisos'
 
 const STORAGE_KEY = 'vertice-demo-v5' // v5: Tesorería sin planillas (bancos, cheques, Flujo en grilla)
 
@@ -86,7 +88,8 @@ export class FuenteDemo implements Fuente {
 
   async cargar(): Promise<Datos> {
     return {
-      facturas: this.e.facturas,
+      // Control de CUIT (0053) de las facturas por pagar, calculado al leer.
+      facturas: this.e.facturas.map((f) => (f.estado === 'PARA_PAGAR' || f.estado === 'PAGADA_PARCIAL' ? { ...f, controlCuit: controlCuitDemo(f, PROVEEDORES, EMPRESAS, this.cuitConfirmados.has(`${f.empresaId}|${f.proveedorId}`)) } : f)),
       pagos: this.e.pagos,
       auditoria: this.e.auditoria,
       documentos: this.e.documentos,
@@ -122,6 +125,14 @@ export class FuenteDemo implements Fuente {
   }
 
   /** Mismas reglas que vincular_pago_sin_factura en SQL. */
+  /** Control de CUIT (0053): igual que exigir_control_cuit en SQL, con la versión de la demo. */
+  private exigirControlCuit(fs: (Pick<Factura, 'empresaId' | 'proveedorId'> & { tipo?: string })[], que: string) {
+    for (const f of fs) {
+      const c = controlCuitDemo(f, PROVEEDORES, EMPRESAS, this.cuitConfirmados.has(`${f.empresaId}|${f.proveedorId}`))
+      if (c.bloquea) throw new Error(`Control de CUIT: no se puede ${que}. ${c.motivo ?? ''}`)
+    }
+  }
+
   async vincularPagoSinFactura(pagoId: string, facturaId: string, u: Usuario): Promise<ResultadoVinculo> {
     const p = this.e.pagos.find((x) => x.id === pagoId)
     const f = this.e.facturas.find((x) => x.id === facturaId)
@@ -132,6 +143,7 @@ export class FuenteDemo implements Fuente {
     if (f.empresaId !== p.empresaId) throw new Error('La factura es de otra empresa')
     if (p.proveedorId && f.proveedorId !== p.proveedorId) throw new Error('La factura es de otro proveedor')
     if (f.tipo.startsWith('Nota de Cr')) throw new Error('Es una nota de crédito: no se le vincula un pago')
+    this.exigirControlCuit([f], 'vincular el pago a la factura')
     if (f.estado !== 'PARA_PAGAR' && f.estado !== 'PAGADA_PARCIAL') throw new Error('La factura tiene que estar aprobada (en Para pagar) para vincularle el pago')
     const saldo = Math.round((f.total - f.pagado) * 100) / 100
     if (!(saldo > 0.009)) throw new Error('La factura ya está pagada')
@@ -150,6 +162,15 @@ export class FuenteDemo implements Fuente {
     this.log(u, { accion: 'PAGO_VINCULADO', entidad: 'PAGO', entidadId: pagoId, detalle: `Vinculado a la factura ${numero} por $ ${monto}` })
     this.commit()
     return { numero, monto, sobra, completa: pagado >= f.total, yaEnXubio: p.estado === 'CONTABILIZADO' }
+  }
+
+  /** Empresa|proveedor cuyo CUIT confirmó un controller (la demo no lo guarda entre sesiones). */
+  private cuitConfirmados = new Set<string>()
+
+  async confirmarCuitProveedor(empresaId: string, proveedorId: string, motivo: string, u: Usuario) {
+    if (!puede(u.rol, 'CONFIRMAR_CUIT')) throw new Error('Solo un Controller o un Admin confirma el CUIT')
+    if (!motivo.trim()) throw new Error('Escribí por qué el CUIT es el correcto')
+    this.cuitConfirmados.add(`${empresaId}|${proveedorId}`)
   }
 
   async corregirProveedorPago(pagoId: string, proveedorId: string, u: Usuario) {
@@ -392,6 +413,7 @@ export class FuenteDemo implements Fuente {
   async registrarPago(d: NuevoPago, u: Usuario): Promise<Pago> {
     // Mismas validaciones que registrar_pago en SQL.
     const vinculadas = this.e.facturas.filter((f) => d.facturaIds.includes(f.id))
+    this.exigirControlCuit(vinculadas.length ? vinculadas : d.proveedorId ? [{ empresaId: d.empresaId, proveedorId: d.proveedorId }] : [], 'pagar')
     if ((d.medio === 'CHEQUE' || d.medio === 'ECHEQ') && (!d.numeroCheque || !d.fechaAcreditacion))
       throw new Error('Un pago con cheque necesita número y fecha de vencimiento del cheque')
     const totalPendiente = vinculadas.reduce((a, f) => a + pendiente(f), 0)
