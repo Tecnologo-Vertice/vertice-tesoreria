@@ -229,7 +229,7 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
           <div className="px-6 pt-1 pb-5">
             <img src="/logo-oscuro.svg" alt="Vértice" className="logo-oscuro h-9 w-auto" />
             <img src="/logo-claro.svg" alt="Vértice" className="logo-claro h-9 w-auto" />
-            <p className="mt-2 text-[0.625rem] uppercase tracking-[0.2em] font-bold text-seco">Tesorería y administración</p>
+            <p className="mt-2 text-[0.625rem] uppercase tracking-[0.2em] font-bold text-seco">VBI+ · Tesorería</p>
           </div>
         )}
         <nav className={`flex-1 overflow-y-auto overflow-x-hidden px-3 space-y-1 ${contraida ? 'pt-3' : ''}`}>{SECCIONES.map((s) => botonSeccion(s))}</nav>
@@ -245,7 +245,7 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
                 <EstadoCopia espejo={espejo} />
               )}
             </div>
-            <p className="px-6 pb-5 text-[0.5625rem] tracking-[0.2em] text-seco/70">VÉRTICE · 2026</p>
+            <p className="px-6 pb-5 text-[0.5625rem] tracking-[0.2em] text-seco/70">VÉRTICE BI+ · 2026</p>
           </>
         )}
         {contraida && <div className="pb-4" />}
@@ -260,7 +260,7 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
               <img src="/logo-claro.svg" alt="Vértice" className="logo-claro h-7 w-auto" />
             </div>
             <p className="hidden md:block text-[0.6875rem] uppercase tracking-[0.2em] font-bold text-seco truncate">
-              Vértice <span className="text-borde mx-1.5">/</span> <span className={pestanaActual ? '' : 'text-crema'}>{actual.titulo}</span>
+              VBI+ <span className="text-borde mx-1.5">/</span> <span className={pestanaActual ? '' : 'text-crema'}>{actual.titulo}</span>
               {pestanaActual && (
                 <>
                   <span className="text-borde mx-1.5">/</span> <span className="text-crema">{pestanaActual.label.replace(/^\d+\.\s*/, '')}</span>
