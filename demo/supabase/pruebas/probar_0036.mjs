@@ -64,9 +64,9 @@ const org = (await val(`select organizacion_id o from empresas where id = 'india
 const uIndia = (await val(`select id from unidades where empresa_id = 'india' and por_defecto`)).id
 const alServidor = (fn) => async (...a) => { const antes = actual; await servidor(); try { return await fn(...a) } finally { if (antes) await como(antes) } }
 const prov = async (cuit, nombre) => (await val(`insert into proveedores (cuit, nombre) values ($1, $2) returning id`, [cuit, nombre])).id
-const pA = await prov('30710000001', 'Proveedor Uno SA')
-const pB = await prov('30710000002', 'Proveedor Dos SRL')
-const pC = await prov('30710000003', 'Proveedor Tres SA')
+const pA = await prov('30710000014', 'Proveedor Uno SA')
+const pB = await prov('30710000022', 'Proveedor Dos SRL')
+const pC = await prov('30710000030', 'Proveedor Tres SA')
 const chequera = (await val(`insert into cuentas_origen (empresa_id, nombre, banco, clase, unidad_id) values ('india', 'BANCO PRUEBA CC-0001', 'BANCOPRUEBA', 'CC', $1) returning id`, [uIndia])).id
 let nro = 500
 const factura = alServidor(async (empresa, proveedor, total, extra = {}) => (await val(

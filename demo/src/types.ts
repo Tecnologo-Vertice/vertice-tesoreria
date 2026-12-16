@@ -81,6 +81,8 @@ export interface Factura {
   advertencia?: string
   /** Facturas parecidas de la misma empresa (mismo proveedor, total ±$1, fecha ±5 días): solo aviso, no bloquea (0042). */
   posibleDuplicado?: string
+  /** Control de CUIT del proveedor (0053): si no pasa, no se puede vincular ni pagar. Solo facturas aprobadas sin pagar del todo. */
+  controlCuit?: { pasa: boolean; bloquea: boolean; motivo?: string; aviso?: string }
   /** Categoría genérica que sugirió la IA. No es la cuenta contable. */
   categoriaIa?: string
   /** Id en Xubio (para imputar pagos) y por qué falló la última subida. */

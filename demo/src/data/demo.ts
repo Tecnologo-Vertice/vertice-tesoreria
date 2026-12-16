@@ -84,6 +84,8 @@ export const PROVEEDORES: Proveedor[] = [
   { id: 'p12', nombre: 'Energía Demo S.A.', cuit: cuitConVerificador('30', '61000112'), email: 'clientes@energiademo.demo', categoriaVertice: 'IMPUESTOS_SERVICIOS', cuentaHabitual: 'GASTOS GENERALES' },
   { id: 'p13', nombre: 'Seguridad Integral Modelo', cuit: cuitConVerificador('30', '61000113'), email: 'admin@segmodelo.demo', categoriaVertice: 'PROVEEDOR', cuentaHabitual: 'SERVICIOS DE SEGURIDAD' },
   { id: 'p14', nombre: 'Farmacéutica Ficticia S.A.', cuit: cuitConVerificador('30', '61000114'), email: 'cobros@farmaficticia.demo', categoriaVertice: 'INSUMOS_MEDICOS', cuentaHabitual: 'COSTO DE INSUMOS' },
+  // Caso de ejemplo del control de CUIT (0053): una factura de Nubecar cargada con el CUIT de India. No se puede vincular ni pagar.
+  { id: 'p15', nombre: 'Nubecar S.A.', cuit: EMPRESAS[1].cuit, email: 'cobranzas@nubecar.demo', categoriaVertice: 'PROVEEDOR', cuentaHabitual: 'GASTOS GENERALES' },
 ]
 
 export const CUENTAS_ORIGEN: CuentaOrigen[] = [
@@ -175,6 +177,9 @@ const SPECS: Spec[] = [
   { empresa: 'ysd', prov: 'p01', diasVto: -8, estado: 'PAGADA', neto: 1_720_000, pct: 100, xubio: 'SUBIDA' },
   { empresa: 'controlb', prov: 'p13', diasVto: -6, estado: 'PAGADA', neto: 640_000, pct: 100, xubio: 'SUBIDA' },
   { empresa: 'robles', prov: 'p02', diasVto: -4, estado: 'PAGADA', neto: 990_000, pct: 100, xubio: 'PENDIENTE_RALPHARMA' },
+
+  // Control de CUIT (0053): la de Nubecar trae el CUIT de India (otra empresa del grupo)
+  { empresa: 'beratung', prov: 'p15', diasVto: 3, estado: 'PARA_PAGAR', neto: 410_000, xubio: 'SUBIDA' },
 ]
 
 function buildFacturas(): Factura[] {

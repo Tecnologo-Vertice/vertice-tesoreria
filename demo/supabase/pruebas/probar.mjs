@@ -63,7 +63,7 @@ for (const r of ['anon', 'authenticated'])
 check('authenticated SÍ puede ejecutar registrar_pago', (await val(`select has_function_privilege('authenticated', 'registrar_pago(jsonb)', 'execute') p`)).p)
 
 // --- Ingesta desde el Apps Script (rol de servicio = superusuario acá)
-const factura = (extra = {}) => ({ empresa_id: 'beratung', proveedor: 'Lab Prueba', cuit_proveedor: '30-71234567-8', tipo: 'Factura A', letra: 'A',
+const factura = (extra = {}) => ({ empresa_id: 'beratung', proveedor: 'Lab Prueba', cuit_proveedor: '30-71234567-1', tipo: 'Factura A', letra: 'A',
   punto_venta: 5, numero: 1001, fecha: '2026-10-01', vencimiento: '2026-10-20', neto: 8264462.81, iva: 1735537.19, total: 10000000,
   estado: 'PENDIENTE_APROBACION', validacion_ok: true, ...extra })
 const f1 = (await val(`select ingresar_factura($1) id`, [factura()])).id
@@ -836,9 +836,9 @@ await falla('…ni a una de Vértice una empresa de la otra', `insert into usuar
 await falla('una persona no se pasa de organización', `update usuarios set organizacion_id = $1 where email = 'nuevo@verticebi.com'`, [orgB], /no se cambia/)
 
 // El mismo CUIT puede ser proveedor de las dos: son dos proveedores distintos.
-const provV = await val(`select id, nombre from proveedores where cuit = '30712345678' and organizacion_id = $1`, [orgV])
+const provV = await val(`select id, nombre from proveedores where cuit = '30712345671' and organizacion_id = $1`, [orgV])
 const fB1 = (await val(`select ingresar_factura($1) id`, [factura({ empresa_id: 'otra-uno', proveedor: 'Laboratorio (ficha de Otra)', numero: 1001 })])).id
-r = await val(`select count(*)::int n, count(distinct organizacion_id)::int orgs from proveedores where cuit = '30712345678'`)
+r = await val(`select count(*)::int n, count(distinct organizacion_id)::int orgs from proveedores where cuit = '30712345671'`)
 check('el mismo CUIT en dos organizaciones: dos proveedores', r.n === 2 && r.orgs === 2, JSON.stringify(r))
 const provB = await val(`select p.id, p.nombre, p.organizacion_id from proveedores p join facturas f on f.proveedor_id = p.id where f.id = $1`, [fB1])
 check('la factura de la otra organización usa su propio proveedor', provB.organizacion_id === orgB && provB.id !== provV.id && provB.nombre === 'Laboratorio (ficha de Otra)')
@@ -949,7 +949,7 @@ await como('admin@otra.com')
 check('Otra: sus dos empresas y ninguna más', (await db.query(`select id from empresas order by id`)).rows.map((x) => x.id).join() === 'otra-dos,otra-uno')
 check('Otra: el flujo solo trae sus empresas', (await val(`select count(*)::int n, count(*) filter (where empresa not in ('Otra Uno S.A.', 'Otra Dos S.R.L.'))::int ajenas from export_cashflow`)).ajenas === 0
   && (await val(`select count(*)::int n from export_cashflow`)).n > 0)
-check('Otra: no ve al proveedor de Vértice aunque tenga el mismo CUIT', (await db.query(`select id from proveedores where cuit = '30712345678'`)).rows.map((x) => x.id).join() === provB.id)
+check('Otra: no ve al proveedor de Vértice aunque tenga el mismo CUIT', (await db.query(`select id from proveedores where cuit = '30712345671'`)).rows.map((x) => x.id).join() === provB.id)
 check('Otra: no ve las cuentas comunes de Vértice, sí las suyas', (await val(`select count(*) filter (where nombre = 'COSTO DE INSUMOS')::int v, count(*) filter (where nombre = 'CUENTA SOLO DE OTRA')::int b from cuentas_contables`)).v === 0
   && (await val(`select count(*)::int b from cuentas_contables where nombre = 'CUENTA SOLO DE OTRA'`)).b === 1)
 check('Otra: de la tabla de organizaciones ve solo la suya', (await db.query(`select slug from organizaciones`)).rows.map((x) => x.slug).join() === 'otra')
