@@ -2,7 +2,7 @@
 
 /*
  * Identidad Vértice (skill estudio-diseno-vertice): bosque, salvias y oro como único acento;
- * Space Grotesk en títulos e Inter en el cuerpo (como verticebi.com). Dos modos:
+ * Cormorant Garamond en títulos y Carlito (Calibri) en el cuerpo. Dos modos:
  *  - oscuro: fondo bosque (el de siempre)
  *  - claro: fondo blanco, bordes verde salvia, texto bosque; el oro solo como relleno o línea
  *    (como texto no se lee sobre blanco).
@@ -20,8 +20,8 @@
   --color-debito: var(--c-debito);
   --color-credito: var(--c-credito);
   --color-sobre-oro: #16291e;
-  --font-serif: 'Space Grotesk', 'Inter', 'Segoe UI', Arial, sans-serif;
-  --font-sans: 'Inter', 'Segoe UI', Arial, sans-serif;
+  --font-serif: 'Cormorant Garamond', Georgia, serif;
+  --font-sans: 'Carlito', Calibri, 'Segoe UI', Arial, sans-serif;
 }
 
 :root {
@@ -55,13 +55,13 @@
 
 /* Tamaño de letra (botón A A A): todo el sistema está en rem, así que crece en proporción */
 html {
-  font-size: 93.75%;
+  font-size: 100%;
 }
 :root[data-letra='grande'] {
-  font-size: 106.25%;
+  font-size: 112.5%;
 }
 :root[data-letra='mayor'] {
-  font-size: 118.75%;
+  font-size: 125%;
 }
 
 html,
@@ -107,10 +107,10 @@ body {
   font-variant-numeric: tabular-nums lining-nums;
 }
 
-/* Título de pantalla: Space Grotesk con la línea dorada de la marca debajo */
+/* Título de pantalla: Cormorant con la línea dorada de la marca debajo */
 .titulo-pagina {
   font-family: var(--font-serif);
-  font-size: 1.75rem;
+  font-size: 2.35rem;
   line-height: 1.1;
   font-weight: 600;
   letter-spacing: -0.01em;
