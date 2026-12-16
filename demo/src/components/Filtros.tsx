@@ -4,7 +4,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useStore } from '../store'
-import { Desplegable } from './ui'
+import { Btn, Desplegable } from './ui'
 
 export type Orden = 'NUEVO' | 'VENCIMIENTO' | 'IMPORTE'
 
@@ -152,12 +152,12 @@ export function useFiltro<T>(items: T[], cfg: ConfigFiltro<T>) {
   const activos = !!(f.q || f.empresa || f.proveedor || f.cuenta)
 
   const barra: ReactNode = (
-    <div className="flex flex-wrap items-center gap-2 bg-pino border border-borde rounded-2xl p-3">
+    <div className="flex flex-wrap items-center gap-2 bg-pino border border-borde rounded-tarjeta p-3">
       <input
         value={f.q}
         onChange={(e) => setF({ ...f, q: e.target.value })}
         placeholder="Buscar por proveedor, CUIT, N° de comprobante, CAE, cuenta…"
-        className="flex-1 min-w-[220px] h-9 bg-botella border border-borde text-crema text-sm rounded-xl px-3 focus:border-acento focus:ring-2 focus:ring-dorado/30 outline-none"
+        className="flex-1 min-w-[220px] h-9 bg-botella border border-borde-fuerte text-crema text-sm rounded-control px-3 focus:border-acento focus:ring-2 focus:ring-dorado/30 "
       />
       <Desplegable
         compacto
@@ -196,13 +196,13 @@ export function useFiltro<T>(items: T[], cfg: ConfigFiltro<T>) {
         ]}
       />
       {activos && (
-        <button onClick={() => setF({ ...VACIO, orden: f.orden })} className="text-xs text-seco hover:text-acento px-2">
+        <Btn variant="discreto" chico onClick={() => setF({ ...VACIO, orden: f.orden })}>
           Limpiar
-        </button>
+        </Btn>
       )}
       <span className="text-[0.6875rem] text-seco ml-auto">
         {visibles.length === items.length ? `${items.length}` : `${visibles.length} de ${items.length}`}
-        {nuevas > 0 && <span className="text-sky-300"> · {nuevas} nueva{nuevas === 1 ? '' : 's'} desde tu última visita</span>}
+        {nuevas > 0 && <span className="text-info"> · {nuevas} nueva{nuevas === 1 ? '' : 's'} desde tu última visita</span>}
       </span>
     </div>
   )

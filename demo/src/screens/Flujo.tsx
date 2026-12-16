@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { useStore } from '../store'
 import type { Factura, FilaFlujo, LineaFlujo, Proyeccion, RefLinea } from '../types'
-import { Badge, Btn, Card, Desplegable, Field, inputCls, Kpi, Modal, Tabs } from '../components/ui'
+import { Badge, Btn, Card, Desplegable, Field, inputCls, Kpi, Modal, Tabs, claseBtn } from '../components/ui'
 import { AvisoTesoreria, CampoMonto, ModalFormaPago, ModalMotivo, etiquetaFormaPago } from '../components/Tesoreria'
 import { fecha, money } from '../lib/format'
 import { puede as tienePermiso } from '../lib/permisos'
@@ -261,7 +261,7 @@ export function Flujo() {
       <tr key={fg.fila.id} className="group">
         <th scope="row" className={`sticky left-0 z-10 bg-pino text-left font-normal px-3 py-1.5 whitespace-nowrap border-b border-borde/40 ${nivel === 'interna' ? 'text-seco italic' : 'pl-7'}`}>
           {fg.fila.etiqueta}
-          {fg.fila.manual && <span className="ml-1 text-[0.625rem] text-sky-300" title="Fila manual: el importe se carga a mano de un día">(manual)</span>}
+          {fg.fila.manual && <span className="ml-1 text-[0.625rem] text-info" title="Fila manual: el importe se carga a mano de un día">(manual)</span>}
           {fg.fila.personaFisica && <span className="ml-1 text-[0.625rem] text-seco" title="Acá caen las personas físicas pagadas desde esta unidad">(personas físicas)</span>}
           {puede && nivel === 'cuenta' && (
             <button className="ml-2 text-seco/60 hover:text-acento opacity-0 group-hover:opacity-100 focus:opacity-100" title="Marcar la fila como manual o como la de personas físicas" aria-label={`Configurar la fila ${fg.fila.etiqueta}`} onClick={() => setConfigFila(fg.fila)}>
@@ -318,7 +318,7 @@ export function Flujo() {
             >
               {v !== undefined && (
                 <span
-                  className={`${proy ? 'italic text-acento' : v < 0 ? 'text-red-300' : 'text-emerald-300'} ${mov ? 'rounded-md border border-dorado/50 bg-dorado/10 px-1.5 py-0.5' : ''}`}
+                  className={`${proy ? 'italic text-acento' : v < 0 ? 'text-error' : 'text-ok'} ${mov ? 'rounded-control border border-dorado/50 bg-dorado/10 px-1.5 py-0.5' : ''}`}
                   title={mov ? (mov.length > 1 ? 'Proyectado: tocá para elegir cuál mover' : 'Proyectado: arrastralo a otro día') : proy ? 'Tiene proyectado' : 'Real'}
                 >
                   {num(v)}
@@ -327,7 +327,7 @@ export function Flujo() {
             </td>
           )
         })}
-        <td className={`px-3 py-1.5 text-right tabular whitespace-nowrap border-l border-b border-b-borde/40 border-borde font-semibold ${fg.total < 0 ? 'text-red-300' : fg.total > 0 ? 'text-emerald-300' : 'text-seco'}`}>{fg.total ? num(fg.total) : ''}</td>
+        <td className={`px-3 py-1.5 text-right tabular whitespace-nowrap border-l border-b border-b-borde/40 border-borde font-semibold ${fg.total < 0 ? 'text-error' : fg.total > 0 ? 'text-ok' : 'text-seco'}`}>{fg.total ? num(fg.total) : ''}</td>
       </tr>
     )
   }
@@ -469,7 +469,7 @@ export function Flujo() {
                       </button>
                     </th>
                     {dias.map((d) => (
-                      <td key={d} className={`px-2 py-1.5 text-right tabular font-bold border-l border-b border-borde/40 ${celdaCls(d)} ${b.subtotal[d] < 0 ? 'text-red-300' : b.subtotal[d] > 0 ? 'text-emerald-300' : 'text-seco/50'}`}>
+                      <td key={d} className={`px-2 py-1.5 text-right tabular font-bold border-l border-b border-borde/40 ${celdaCls(d)} ${b.subtotal[d] < 0 ? 'text-error' : b.subtotal[d] > 0 ? 'text-ok' : 'text-seco/50'}`}>
                         {b.subtotal[d] ? num(b.subtotal[d]) : '–'}
                       </td>
                     ))}
@@ -482,13 +482,13 @@ export function Flujo() {
               {grilla.internas.map((f) => filaValores(f, 'interna'))}
               {filaTotal(
                 'Flujo neto del día',
-                (d) => <span className={grilla.neto[d] < 0 ? 'text-red-300' : 'text-emerald-300'}>{num(grilla.neto[d])}</span>,
+                (d) => <span className={grilla.neto[d] < 0 ? 'text-error' : 'text-ok'}>{num(grilla.neto[d])}</span>,
                 'font-bold border-t border-borde',
                 num(dias.reduce((a, d) => a + grilla.neto[d], 0)),
               )}
               {filaTotal(
                 'Caja final (acumulada)',
-                (d) => <span className={`font-bold ${grilla.cajaFinal[d] < 0 ? 'text-red-300' : 'text-crema'}`}>{num(grilla.cajaFinal[d])}</span>,
+                (d) => <span className={`font-bold ${grilla.cajaFinal[d] < 0 ? 'text-error' : 'text-crema'}`}>{num(grilla.cajaFinal[d])}</span>,
                 'bg-dorado/10 font-bold',
               )}
               <tr>
@@ -510,7 +510,7 @@ export function Flujo() {
                       return (
                         <span title={s.origen === 'SIN_MOVIMIENTOS' ? 'Sin movimientos: repite el saldo anterior' : s.origen === 'TENENCIA' ? 'Tenencia del fondo' : 'Extracto'}>
                           {num(s.saldo)}
-                          {s.origen === 'SIN_MOVIMIENTOS' && <sup className="text-sky-300 ml-0.5">s/m</sup>}
+                          {s.origen === 'SIN_MOVIMIENTOS' && <sup className="text-info ml-0.5">s/m</sup>}
                         </span>
                       )
                     },
@@ -548,7 +548,7 @@ export function Flujo() {
                       </span>
                     )
                   return (
-                    <span title={detalle} className={`font-bold ${sa.saldoActual < 0 ? 'text-red-300' : 'text-crema'}`}>
+                    <span title={detalle} className={`font-bold ${sa.saldoActual < 0 ? 'text-error' : 'text-crema'}`}>
                       {num(sa.saldoActual)}
                     </span>
                   )
@@ -560,14 +560,14 @@ export function Flujo() {
         </div>
         <div className="flex flex-wrap gap-4 px-5 py-3 border-t border-borde text-[0.6875rem] text-seco">
           <span>
-            <span className="text-emerald-300">1.234,56</span> / <span className="text-red-300">-1.234,56</span> real
+            <span className="text-ok">1.234,56</span> / <span className="text-error">-1.234,56</span> real
           </span>
           <span>
             <span className="italic text-acento">1.234,56</span> con proyectado: tocá la celda para ver el detalle
           </span>
           {puede ? (
             <span>
-              <span className="inline-block px-1.5 rounded-md border border-dorado/60 bg-dorado/10 text-acento">1.234,56</span> se puede arrastrar a otro día de la misma fila
+              <span className="inline-block px-1.5 rounded-control border border-dorado/60 bg-dorado/10 text-acento">1.234,56</span> se puede arrastrar a otro día de la misma fila
             </span>
           ) : (
             <span>Tu rol solo consulta el Flujo: no mueve ni edita nada.</span>
@@ -612,7 +612,7 @@ export function Flujo() {
                   key={claveLinea(l)}
                   data-linea={l.concepto}
                   data-naturaleza={l.naturaleza}
-                  className={`flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 px-4 py-3 rounded-xl border ${real ? 'border-borde bg-suave/40' : 'border-dorado/50 bg-dorado/5'}`}
+                  className={`flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 px-4 py-3 rounded-tarjeta border ${real ? 'border-borde bg-suave/40' : 'border-dorado/50 bg-dorado/5'}`}
                 >
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2 mb-0.5">
@@ -639,7 +639,7 @@ export function Flujo() {
                       </ul>
                     )}
                   </div>
-                  <p className={`font-serif text-xl tabular ${l.importe < 0 ? 'text-red-300' : 'text-emerald-300'}`}>{money(l.importe)}</p>
+                  <p className={`font-serif text-xl tabular ${l.importe < 0 ? 'text-error' : 'text-ok'}`}>{money(l.importe)}</p>
                   <div className="flex flex-col items-end gap-1 text-[0.75rem] min-w-[120px]">
                     {real ? (
                       <>
@@ -652,24 +652,24 @@ export function Flujo() {
                       <>
                         {puede && (
                           <>
-                        <button className="text-acento underline" onClick={() => setAccion({ tipo: 'mover', linea: l })}>
+                        <button className={`${claseBtn('discreto', true)}`} onClick={() => setAccion({ tipo: 'mover', linea: l })}>
                           Mover de día
                         </button>
-                        <button className="text-acento underline" onClick={() => setAccion({ tipo: 'importe', linea: l })}>
+                        <button className={`${claseBtn('discreto', true)}`} onClick={() => setAccion({ tipo: 'importe', linea: l })}>
                           Editar importe
                         </button>
-                        <button className="text-red-300 underline" onClick={() => setAccion({ tipo: 'eliminar', linea: l })}>
+                        <button className={`${claseBtn('peligro', true)}`} onClick={() => setAccion({ tipo: 'eliminar', linea: l })}>
                           Eliminar
                         </button>
                         {l.ajustada && (
-                          <button className="text-sky-300 underline" onClick={() => void restaurarLineaFlujo(refDe(l))}>
+                          <button className={`${claseBtn('discreto', true)}`} onClick={() => void restaurarLineaFlujo(refDe(l))}>
                             Restaurar
                           </button>
                         )}
                           </>
                         )}
                         {f && tienePermiso(usuario.rol, 'PAGAR') && (
-                          <button className="text-acento underline" onClick={() => setFormaPago(f)}>
+                          <button className={`${claseBtn('discreto', true)}`} onClick={() => setFormaPago(f)}>
                             Forma de pago
                           </button>
                         )}
@@ -918,7 +918,7 @@ function ModalProyecciones({ unidadId, onClose }: { unidadId: string; onClose: (
       <div className="space-y-2">
         {lista.length === 0 && <p className="text-sm text-seco italic">No hay proyecciones activas en esta pestaña.</p>}
         {lista.map((p) => (
-          <div key={p.id} className="flex items-center gap-4 px-4 py-3 rounded-xl border border-borde">
+          <div key={p.id} className="flex items-center gap-4 px-4 py-3 rounded-tarjeta border border-borde">
             <div className="flex-1 min-w-0">
               <div className="flex flex-wrap gap-2 mb-0.5">
                 <Badge tone="dorado">{RECURRENCIAS[p.recurrencia]}</Badge>
@@ -932,8 +932,8 @@ function ModalProyecciones({ unidadId, onClose }: { unidadId: string; onClose: (
                 {p.cuotas ? ` · ${p.cuotas} cuotas` : p.hasta ? ` · hasta ${fecha(p.hasta)}` : ''}
               </p>
             </div>
-            <p className={`font-serif text-lg tabular ${p.importe < 0 ? 'text-red-300' : 'text-emerald-300'}`}>{money(p.importe)}</p>
-            <button className="text-[0.75rem] text-red-300 underline" onClick={() => setCancelar(p)}>
+            <p className={`font-serif text-lg tabular ${p.importe < 0 ? 'text-error' : 'text-ok'}`}>{money(p.importe)}</p>
+            <button className={`${claseBtn('peligro', true)}`} onClick={() => setCancelar(p)}>
               Cancelar
             </button>
           </div>
@@ -1082,7 +1082,7 @@ function ModalFotos({ unidadId, onClose }: { unidadId: string; onClose: () => vo
           )}
         </div>
         {confirmar && (
-          <div className="rounded-xl border border-dorado/50 bg-dorado/5 p-3 text-sm flex flex-wrap items-center gap-3">
+          <div className="rounded-tarjeta border border-dorado/50 bg-dorado/5 p-3 text-sm flex flex-wrap items-center gap-3">
             <span>Se reemplaza la foto de todas las unidades que ves por el Flujo de hoy. La anterior no se recupera.</span>
             <Btn
               variant="peligro"
@@ -1132,7 +1132,7 @@ function ModalFotos({ unidadId, onClose }: { unidadId: string; onClose: () => vo
                   <td className="px-2 py-1 text-right tabular">{col(x.foto?.intercompany)}</td>
                   <td className="px-2 py-1 text-right tabular border-l border-borde font-semibold">{col(x.foto?.variacionCaja)}</td>
                   <td className="px-2 py-1 text-right tabular">{col(x.ahora.variacionCaja, true)}</td>
-                  <td className={`px-2 py-1 text-right tabular font-semibold ${x.diferencia < 0 ? 'text-red-300' : x.diferencia > 0 ? 'text-emerald-300' : 'text-seco/50'}`}>{x.diferencia ? num(x.diferencia) : '–'}</td>
+                  <td className={`px-2 py-1 text-right tabular font-semibold ${x.diferencia < 0 ? 'text-error' : x.diferencia > 0 ? 'text-ok' : 'text-seco/50'}`}>{x.diferencia ? num(x.diferencia) : '–'}</td>
                 </tr>
               ))}
               <tr className="font-bold border-t border-borde">

@@ -85,6 +85,7 @@ interface Store {
   definirPagoFactura: (id: string, tipoPago: TipoPagoFactura, anticipoPct: number | null, unidadId: string | null) => Promise<boolean>
   toasts: Toast[]
   toast: (texto: string, tipo?: Toast['tipo']) => void
+  cerrarToast: (id: number) => void
   proveedor: (id?: string) => Proveedor | undefined
   empresa: (id: string) => Empresa
 }
@@ -108,8 +109,9 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
   const toast = useCallback((texto: string, tipo: Toast['tipo'] = 'ok') => {
     const id = Date.now() + Math.random()
     setToasts((t) => [...t, { id, texto, tipo }])
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3800)
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), tipo === 'error' ? 7000 : 3800)
   }, [])
+  const cerrarToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), [])
 
   const recargar = useCallback(async () => {
     try {
@@ -395,10 +397,11 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
       definirPagoFactura: async (id, t, pct, u) => (await accion(() => fuente.definirPagoFactura(id, t, pct, u, usuario).then(() => true), 'Forma de pago guardada: el Flujo la proyecta en tramos')) === true,
       toasts,
       toast,
+      cerrarToast,
       proveedor: (id) => catalogos.proveedores.find((p) => p.id === id),
       empresa: empresaDe,
     }
-  }, [fuente, cargando, facturas, pagos, auditoria, documentos, catalogos, espejo, tesoreria, usuario, toasts, toast, accion, recargar])
+  }, [fuente, cargando, facturas, pagos, auditoria, documentos, catalogos, espejo, tesoreria, usuario, toasts, toast, cerrarToast, accion, recargar])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

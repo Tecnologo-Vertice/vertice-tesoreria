@@ -20,6 +20,16 @@
   --color-debito: var(--c-debito);
   --color-credito: var(--c-credito);
   --color-sobre-oro: #16291e;
+  --color-borde-fuerte: var(--c-borde-fuerte);
+  --color-ok: var(--t-ok);
+  --color-aviso: var(--t-aviso);
+  --color-error: var(--t-error);
+  --color-info: var(--t-info);
+  /* Escala de esquinas: solo estas tres. Control = botones, campos, menús y cajas chicas;
+     tarjeta = tarjetas, modales, tablas y paneles; pastilla = etiquetas, contadores y puntos. */
+  --radius-control: 0.5rem;
+  --radius-tarjeta: 0.875rem;
+  --radius-pastilla: 9999px;
   --font-serif: 'Cormorant Garamond', Georgia, serif;
   --font-sans: 'Carlito', Calibri, 'Segoe UI', Arial, sans-serif;
 }
@@ -36,6 +46,16 @@
   /* Importes de los bancos (contraste AA sobre el panel). */
   --c-debito: #f4a89c;
   --c-credito: #7fdba4;
+  /* Borde de controles (botones con borde, campos): más marcado que el de las tarjetas. */
+  --c-borde-fuerte: #5b826b;
+  --c-oro-hover: #f3e08e;
+  --c-oro-borde: #e5d079;
+  --c-foco: #e5d079;
+  /* Estados: un solo color por significado (texto e ícono); fondo y borde salen de mezclarlo. */
+  --t-ok: #7fdba4;
+  --t-aviso: #f0c75e;
+  --t-error: #f4a89c;
+  --t-info: #8fc4e8;
   color-scheme: dark;
 }
 
@@ -50,6 +70,14 @@
   --c-acento: #3f6b43;
   --c-debito: #a12d1b;
   --c-credito: #1f6b36;
+  --c-borde-fuerte: #6f8a77;
+  --c-oro-hover: #d9c25f;
+  --c-oro-borde: #8f7a22;
+  --c-foco: #3f6b43;
+  --t-ok: #1f6b36;
+  --t-aviso: #7a5510;
+  --t-error: #a12d1b;
+  --t-info: #2a5a7a;
   color-scheme: light;
 }
 
@@ -199,68 +227,47 @@ select option {
 }
 
 /*
- * Modo claro: los colores de estado (rojo, ámbar, verde, celeste) están pensados para fondo oscuro.
- * Sobre blanco se pasan a las alertas de la marca para crema (contraste ≥ 4.5).
+ * Estados (éxito, aviso, error, información): un tono por significado, con texto, fondo y borde derivados
+ * del mismo color. Los usan Badge, Aviso, los avisos que aparecen y los botones de peligro.
  */
-:root[data-theme='light'] {
-  & .text-red-100,
-  & .text-red-200,
-  & .text-red-300 {
-    color: #a3422f;
-  }
-  & .text-amber-200,
-  & .text-amber-300,
-  & .text-amber-300\/90 {
-    color: #8a6212;
-  }
-  & .text-emerald-100,
-  & .text-emerald-200,
-  & .text-emerald-300 {
-    color: #3f6b43;
-  }
-  & .text-sky-300 {
-    color: #2f5d7c;
-  }
-  & .bg-red-950,
-  & .bg-red-950\/30,
-  & .bg-red-950\/40,
-  & .bg-red-900\/60 {
-    background-color: #f8e9e5;
-  }
-  & .hover\:bg-red-800:hover {
-    background-color: #efd3cb;
-  }
-  & .bg-amber-950\/30,
-  & .bg-amber-950\/40 {
-    background-color: #fbf3dc;
-  }
-  & .bg-emerald-950,
-  & .bg-emerald-950\/30 {
-    background-color: #e8f0e6;
-  }
-  & .bg-sky-950\/30 {
-    background-color: #e5eef4;
-  }
-  & .border-red-600,
-  & .border-red-700,
-  & .border-red-800,
-  & .border-red-900 {
-    border-color: #d9a99c;
-  }
-  & .border-amber-600,
-  & .border-amber-900 {
-    border-color: #e2c98a;
-  }
-  & .border-emerald-700,
-  & .border-emerald-800 {
-    border-color: #a9c4a5;
-  }
-  & .border-sky-700 {
-    border-color: #a8c2d3;
-  }
-  & .bg-black\/70 {
-    background-color: rgb(22 41 30 / 0.45);
-  }
+.tono-ok,
+.tono-aviso,
+.tono-error,
+.tono-info {
+  color: var(--tono);
+  background-color: color-mix(in srgb, var(--tono) 12%, var(--c-panel));
+  border-color: color-mix(in srgb, var(--tono) 55%, var(--c-panel));
+}
+.tono-ok {
+  --tono: var(--t-ok);
+}
+.tono-aviso {
+  --tono: var(--t-aviso);
+}
+.tono-error {
+  --tono: var(--t-error);
+}
+.tono-info {
+  --tono: var(--t-info);
+}
+
+/* Fondo oscuro de los modales */
+.fondo-modal {
+  background-color: rgb(8 18 12 / 0.7);
+}
+:root[data-theme='light'] .fondo-modal {
+  background-color: rgb(22 41 30 / 0.45);
+}
+
+/* Enlace: solo para navegar o abrir un archivo (las acciones son botones) */
+.enlace {
+  color: var(--c-acento);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.enlace:hover {
+  text-decoration-thickness: 2px;
 }
 
 /* Etiquetas de tipo: violeta (FCI) y bordó (impuestos), en oscuro y en claro. */
@@ -289,6 +296,6 @@ select option {
 
 /* Foco visible para quien navega con teclado (botones, pastillas, enlaces). */
 :focus-visible {
-  outline: 2px solid var(--c-acento);
+  outline: 2px solid var(--c-foco);
   outline-offset: 2px;
 }

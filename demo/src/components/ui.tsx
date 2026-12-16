@@ -6,15 +6,15 @@ import { enLista, norm } from '../lib/cuentas'
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
   // Padding por defecto, salvo que la tarjeta pida el suyo (p-0 para encabezado y cuerpo con borde propio).
   const pad = /(^|\s)p-\d/.test(className) ? '' : 'p-6'
-  return <div className={`bg-pino border border-borde rounded-2xl ${pad} fade-up ${className}`}>{children}</div>
+  return <div className={`bg-pino border border-borde rounded-tarjeta ${pad} fade-up ${className}`}>{children}</div>
 }
 
 export function Kpi({ label, value, sub, tone = 'crema' }: { label: string; value: string; sub?: string; tone?: 'crema' | 'dorado' | 'rojo' | 'verde' | 'ambar' }) {
-  const color = { crema: 'text-crema', dorado: 'text-acento', rojo: 'text-red-300', verde: 'text-emerald-300', ambar: 'text-amber-300' }[tone]
-  const barra = { crema: 'bg-borde', dorado: 'bg-dorado', rojo: 'bg-red-400/80', verde: 'bg-emerald-400/80', ambar: 'bg-amber-500/80' }[tone]
+  const color = { crema: 'text-crema', dorado: 'text-acento', rojo: 'text-error', verde: 'text-ok', ambar: 'text-aviso' }[tone]
+  const barra = { crema: 'bg-borde', dorado: 'bg-dorado', rojo: 'bg-error', verde: 'bg-ok', ambar: 'bg-aviso' }[tone]
   return (
-    <div className="relative overflow-hidden bg-pino border border-borde rounded-2xl px-5 py-4 fade-up">
-      <span className={`absolute left-0 top-4 bottom-4 w-[3px] rounded-r ${barra}`} />
+    <div className="relative overflow-hidden bg-pino border border-borde rounded-tarjeta px-5 py-4 fade-up">
+      <span className={`absolute left-0 top-4 bottom-4 w-[3px] rounded-pastilla ${barra}`} />
       <p className="text-[0.625rem] uppercase tracking-[0.16em] text-seco font-bold">{label}</p>
       {/* Montos largos (miles de millones): letra más chica en vez de cortarse. */}
       <p title={value} className={`font-serif leading-tight mt-1 whitespace-nowrap ${value.length > 16 ? 'text-[1.35rem]' : value.length > 13 ? 'text-[1.65rem]' : 'text-[2.1rem]'} ${color}`}>{value}</p>
@@ -23,14 +23,24 @@ export function Kpi({ label, value, sub, tone = 'crema' }: { label: string; valu
   )
 }
 
+/**
+ * Tonos de las etiquetas. Un mismo estado lleva el mismo tono en todas las pantallas:
+ *  verde  = hecho / OK / contabilizado / pagado / conciliado (Ok)
+ *  naranja = pendiente / a revisar / vence hoy / parcial
+ *  rojo   = error / rechazado / diferencia / vencido / anulado (F)
+ *  azul   = informativo con acción esperable (en proceso, en Xubio, a conciliar)
+ *  dorado = destacado de la marca (hoy, próximo a vencer, leído por IA)
+ *  neutro = informativo sin urgencia (borrador, sin dato, categorías)
+ *  violeta / bordó = tipos de movimiento (FCI, impuestos), no estados
+ */
 export type Tone = 'neutro' | 'dorado' | 'rojo' | 'verde' | 'azul' | 'naranja' | 'violeta' | 'bordo'
 const TONES: Record<Tone, string> = {
-  neutro: 'border-borde text-seco',
+  neutro: 'border-borde-fuerte text-seco bg-suave/60',
   dorado: 'border-dorado/60 text-acento bg-dorado/10',
-  rojo: 'border-red-700 text-red-300 bg-red-950/30',
-  verde: 'border-emerald-700 text-emerald-300 bg-emerald-950/30',
-  azul: 'border-sky-700 text-sky-300 bg-sky-950/30',
-  naranja: 'border-amber-600 text-amber-300 bg-amber-950/30',
+  rojo: 'tono-error',
+  verde: 'tono-ok',
+  azul: 'tono-info',
+  naranja: 'tono-aviso',
   // Violeta y bordó llevan sus colores en index.css (.tono-*), con valores para tema claro y oscuro.
   violeta: 'tono-violeta',
   bordo: 'tono-bordo',
@@ -38,7 +48,7 @@ const TONES: Record<Tone, string> = {
 
 export function Badge({ children, tone = 'neutro', title }: { children: ReactNode; tone?: Tone; title?: string }) {
   return (
-    <span title={title} className={`inline-flex items-center gap-1 px-2 py-[2px] rounded-md border text-[0.6875rem] font-semibold whitespace-nowrap ${TONES[tone]}`}>
+    <span title={title} className={`inline-flex items-center gap-1 px-2.5 py-[2px] rounded-pastilla border text-[0.6875rem] font-semibold whitespace-nowrap ${TONES[tone]}`}>
       {children}
     </span>
   )
@@ -52,6 +62,28 @@ export function BadgeVencimiento({ vencimiento }: { vencimiento: string }) {
   return <Badge>En {d} d</Badge>
 }
 
+export type VarianteBtn = 'primario' | 'secundario' | 'discreto' | 'peligro' | 'fantasma'
+
+/**
+ * Escala de botones (la misma en todas las pantallas):
+ *  primario   = la acción principal del modal o de la pantalla (dorado lleno; una sola por contexto)
+ *  secundario = acción alternativa (con borde): Cancelar, Volver, Exportar
+ *  discreto   = acciones de fila (relleno suave): Ver, Editar, Subir, Deshacer...
+ *  peligro    = anular, borrar, deshacer algo que ya estaba hecho
+ * Tamaños: normal (40 px) y chico (32 px, para filas de tablas). "fantasma" es el nombre viejo de discreto.
+ */
+export function claseBtn(variant: VarianteBtn = 'primario', chico = false) {
+  const tam = chico ? 'min-h-8 px-3 text-[0.75rem]' : 'min-h-10 px-4 text-[0.8125rem]'
+  const v = {
+    primario: 'bg-dorado border-oro-borde text-sobre-oro font-bold shadow-sm hover:bg-[var(--c-oro-hover)]',
+    secundario: 'bg-transparent border-borde-fuerte text-crema font-semibold hover:border-acento hover:text-acento hover:bg-suave/60',
+    discreto: 'bg-suave border-transparent text-acento font-semibold hover:bg-borde/70 hover:border-borde-fuerte',
+    fantasma: 'bg-suave border-transparent text-acento font-semibold hover:bg-borde/70 hover:border-borde-fuerte',
+    peligro: 'tono-error font-semibold hover:brightness-95 hover:border-error',
+  }[variant]
+  return `inline-flex items-center justify-center gap-2 rounded-control border whitespace-nowrap transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none aria-busy:cursor-wait ${tam} ${v}`
+}
+
 export function Btn({
   children,
   onClick,
@@ -62,48 +94,87 @@ export function Btn({
   title,
   chico = false,
   ariaLabel,
+  cargando = false,
 }: {
   children: ReactNode
   onClick?: () => void
   /** Botón chico (para filas de tablas). */
   chico?: boolean
   ariaLabel?: string
-  variant?: 'primario' | 'secundario' | 'peligro' | 'fantasma'
+  variant?: VarianteBtn
   disabled?: boolean
   type?: 'button' | 'submit'
   className?: string
   title?: string
+  /** Muestra una ruedita y bloquea el botón mientras se hace la acción. */
+  cargando?: boolean
 }) {
-  const base = `inline-flex items-center justify-center gap-2 ${chico ? 'h-8 px-2.5 rounded-lg text-[0.75rem] font-semibold' : 'h-10 px-4 rounded-xl text-[0.8125rem] font-bold'} transition-colors disabled:opacity-40 disabled:cursor-not-allowed`
-  const v = {
-    primario: 'bg-dorado text-sobre-oro hover:bg-[#ffd966]',
-    secundario: 'bg-transparent border border-borde text-crema hover:border-acento hover:text-acento',
-    peligro: 'bg-red-900/60 border border-red-800 text-red-200 hover:bg-red-800',
-    fantasma: 'text-seco hover:text-acento px-2',
-  }[variant]
   return (
-    <button type={type} title={title} aria-label={ariaLabel} disabled={disabled} onClick={onClick} className={`${base} ${v} ${className}`}>
+    <button type={type} title={title} aria-label={ariaLabel} aria-busy={cargando || undefined} disabled={disabled || cargando} onClick={onClick} className={`${claseBtn(variant, chico)} ${className}`}>
+      {cargando && <span className="h-3.5 w-3.5 rounded-pastilla border-2 border-current border-t-transparent animate-spin" aria-hidden="true" />}
       {children}
     </button>
   )
 }
 
+/** Botón de solo ícono (cerrar, abrir menú): siempre con nombre accesible y al menos 32 px de alto y ancho. */
+export function BtnIcono({ children, onClick, label, className = '', disabled }: { children: ReactNode; onClick?: () => void; label: string; className?: string; disabled?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={label} title={label} disabled={disabled} className={`inline-flex h-8 w-8 items-center justify-center rounded-control text-seco hover:text-acento hover:bg-suave transition-colors disabled:opacity-50 ${className}`}>
+      {children}
+    </button>
+  )
+}
+
+export type TipoAviso = 'exito' | 'info' | 'advertencia' | 'error'
+const AVISO: Record<TipoAviso, { cls: string; rol: 'status' | 'alert'; icono: ReactNode }> = {
+  exito: { cls: 'tono-ok', rol: 'status', icono: <path d="M5 12l5 5 9-10" /> },
+  info: { cls: 'tono-info', rol: 'status', icono: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 7.5v.01" /></> },
+  advertencia: { cls: 'tono-aviso', rol: 'alert', icono: <><path d="M12 3.5l9.5 16.5h-19z" /><path d="M12 10v4.5M12 17.5v.01" /></> },
+  error: { cls: 'tono-error', rol: 'alert', icono: <><circle cx="12" cy="12" r="9" /><path d="M9 9l6 6M15 9l-6 6" /></> },
+}
+
+/**
+ * Aviso único del sistema: éxito, información, advertencia o error, siempre con ícono + color + texto.
+ * Los avisos que aparecen y se van (toasts) usan el mismo componente. `onCerrar` agrega la equis.
+ */
+export function Aviso({ tipo = 'info', titulo, children, onCerrar, accion, className = '', compacto = false, testId }: { tipo?: TipoAviso; titulo?: string; children?: ReactNode; onCerrar?: () => void; accion?: ReactNode; className?: string; compacto?: boolean; testId?: string }) {
+  const a = AVISO[tipo]
+  return (
+    <div role={a.rol} data-testid={testId} className={`${a.cls} flex items-start gap-3 rounded-control border ${compacto ? 'px-3 py-2 text-xs' : 'px-4 py-3 text-[0.8125rem]'} leading-snug ${className}`}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="mt-px shrink-0" aria-hidden="true">
+        {a.icono}
+      </svg>
+      <div className="min-w-0 flex-1 space-y-1">
+        {titulo && <p className="font-bold">{titulo}</p>}
+        {children}
+      </div>
+      {accion && <div className="shrink-0">{accion}</div>}
+      {onCerrar && (
+        <button type="button" onClick={onCerrar} aria-label="Cerrar aviso" title="Cerrar" className="-my-1 -mr-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-lg leading-none hover:bg-black/10">
+          ×
+        </button>
+      )}
+    </div>
+  )
+}
+
 export function Field({ label, children, hint, marcado }: { label: string; children: ReactNode; hint?: string; marcado?: 'ia' | 'falta' }) {
-  const borde = marcado === 'ia' ? 'ring-1 ring-dorado/70' : marcado === 'falta' ? 'ring-1 ring-red-500/70' : ''
+  const borde = marcado === 'ia' ? 'ring-1 ring-dorado/70' : marcado === 'falta' ? 'ring-1 ring-error' : ''
   return (
     <label className="block">
       <span className="text-[0.625rem] uppercase tracking-[0.14em] font-bold text-seco flex items-center gap-2">
         {label}
         {marcado === 'ia' && <span className="text-acento normal-case tracking-normal font-semibold">✦ leído por IA</span>}
-        {marcado === 'falta' && <span className="text-red-300 normal-case tracking-normal font-semibold">falta</span>}
+        {marcado === 'falta' && <span className="text-error normal-case tracking-normal font-semibold">falta</span>}
       </span>
-      <div className={`mt-1.5 rounded-xl ${borde}`}>{children}</div>
+      <div className={`mt-1.5 rounded-control ${borde}`}>{children}</div>
       {hint && <span className="text-[0.75rem] text-seco mt-1 block leading-snug">{hint}</span>}
     </label>
   )
 }
 
-export const inputCls = 'w-full h-10 bg-botella border border-borde text-crema text-sm rounded-xl px-3 focus:border-acento focus:ring-2 focus:ring-dorado/30 outline-none transition-shadow'
+export const inputCls = 'w-full h-10 bg-botella border border-borde-fuerte text-crema text-sm rounded-control px-3 focus:border-acento focus:ring-2 focus:ring-dorado/30 transition-shadow disabled:opacity-60 disabled:cursor-not-allowed'
 
 /**
  * Menú que flota sobre la pantalla debajo (o arriba, si no entra) de su ancla. Va en un portal porque las
@@ -155,7 +226,7 @@ function MenuFlotante({ ancla, onCerrar, children, anchoMin = 0 }: { ancla: HTML
   }, [ancla])
 
   return createPortal(
-    <div ref={ref} style={pos} className="z-[70] flex flex-col overflow-hidden rounded-xl border border-borde bg-pino menu-flotante">
+    <div ref={ref} style={pos} className="z-[70] flex flex-col overflow-hidden rounded-control border border-borde-fuerte bg-pino shadow-lg menu-flotante">
       {children}
     </div>,
     // En pantalla completa (Flujo) solo se ve lo que está dentro del elemento a pantalla completa: ahí se monta el menú.
@@ -172,7 +243,7 @@ function OpcionMenu({ activa, elegida, onElegir, onActivar, children, detalle, i
       onMouseDown={(e) => e.preventDefault()}
       onMouseEnter={onActivar}
       onClick={onElegir}
-      className={`flex items-start gap-2 px-3 py-2 rounded-lg cursor-pointer text-sm leading-snug ${activa ? 'bg-suave' : ''} ${elegida ? 'text-acento font-bold' : 'text-crema'}`}
+      className={`flex items-start gap-2 px-3 py-2 rounded-control cursor-pointer text-sm leading-snug ${activa ? 'bg-suave' : ''} ${elegida ? 'text-acento font-bold' : 'text-crema'}`}
     >
       <span className="flex-1 min-w-0 break-words">
         {children}
@@ -289,8 +360,8 @@ export function Desplegable({
             abrir()
           } else if (abierto && !conBuscador) teclas(e)
         }}
-        className={`${compacto ? 'h-9 rounded-xl px-3 bg-botella max-w-[15rem]' : 'w-full h-10 rounded-xl px-3 bg-botella'} inline-flex items-center gap-2 border text-sm text-left outline-none transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-          abierto ? 'border-acento ring-2 ring-dorado/30' : 'border-borde hover:border-acento/60 focus-visible:border-acento focus-visible:ring-2 focus-visible:ring-dorado/30'
+        className={`${compacto ? 'h-9 rounded-control px-3 bg-botella max-w-[15rem]' : 'w-full h-10 rounded-control px-3 bg-botella'} inline-flex items-center gap-2 border text-sm text-left transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+          abierto ? 'border-acento ring-2 ring-dorado/30' : 'border-borde-fuerte hover:border-acento focus-visible:border-acento'
         } ${className}`}
       >
         <span className={`flex-1 min-w-0 truncate ${elegida ? 'text-crema' : 'text-seco'}`}>{elegida?.label ?? placeholder}</span>
@@ -309,7 +380,7 @@ export function Desplegable({
                 }}
                 onKeyDown={teclas}
                 placeholder="Buscar…"
-                className="w-full h-9 bg-botella border border-borde text-crema text-sm rounded-lg px-3 outline-none focus:border-acento"
+                className="w-full h-9 bg-botella border border-borde-fuerte text-crema text-sm rounded-control px-3 focus:border-acento"
               />
             </div>
           )}
@@ -385,7 +456,7 @@ export function Combo({ value, onChange, opciones, placeholder = 'Escribí para 
             if (exacta && exacta !== value) onChange(exacta)
           }}
           placeholder={placeholder}
-          className={`${inputCls} pr-9 ${valido ? '' : 'border-red-600'}`}
+          className={`${inputCls} pr-9 ${valido ? '' : 'border-error'}`}
         />
         <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2">
           <Flecha abierto={abierto} />
@@ -403,7 +474,7 @@ export function Combo({ value, onChange, opciones, placeholder = 'Escribí para 
           {coinciden.length > visibles.length && <p className="px-4 py-2 border-t border-borde text-[0.75rem] text-seco">y {coinciden.length - visibles.length} más: escribí para achicar la lista</p>}
         </MenuFlotante>
       )}
-      {!valido && <span className="text-[0.75rem] text-red-300 mt-1 block">{soloLista}</span>}
+      {!valido && <span className="text-[0.75rem] text-error mt-1 block">{soloLista}</span>}
     </>
   )
 }
@@ -423,7 +494,7 @@ export function SelectorCuenta({ value, onChange, opciones, placeholder }: { val
 export function TablaDatos({ filas, titulo, accion }: { filas: [string, ReactNode][]; titulo?: string; accion?: ReactNode }) {
   const visibles = filas.filter(([, v]) => v !== undefined && v !== null && v !== '' && v !== false)
   return (
-    <div className="rounded-xl border border-borde overflow-hidden">
+    <div className="rounded-tarjeta border border-borde overflow-hidden">
       {(titulo || accion) && (
         <div className="flex items-center justify-between gap-3 px-4 py-2.5 bg-suave border-b border-borde">
           {titulo && <span className="text-[0.625rem] uppercase tracking-[0.16em] font-bold text-seco">{titulo}</span>}
@@ -448,13 +519,13 @@ export function TablaDatos({ filas, titulo, accion }: { filas: [string, ReactNod
 
 export function Modal({ titulo, children, onClose, ancho = 'max-w-2xl' }: { titulo: string; children: ReactNode; onClose: () => void; ancho?: string }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" onClick={onClose}>
-      <div className={`bg-pino border border-borde rounded-2xl w-full ${ancho} max-h-[92vh] overflow-y-auto fade-up`} onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 fondo-modal backdrop-blur-sm" onClick={onClose}>
+      <div className={`bg-pino border border-borde rounded-tarjeta shadow-2xl w-full ${ancho} max-h-[92vh] overflow-y-auto fade-up`} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-borde sticky top-0 bg-pino z-10">
           <h3 className="font-serif text-2xl text-crema">{titulo}</h3>
-          <button onClick={onClose} className="text-seco hover:text-acento text-xl leading-none" aria-label="Cerrar">
+          <BtnIcono onClick={onClose} label="Cerrar" className="text-xl leading-none">
             ×
-          </button>
+          </BtnIcono>
         </div>
         <div className="p-6">{children}</div>
       </div>
@@ -463,7 +534,7 @@ export function Modal({ titulo, children, onClose, ancho = 'max-w-2xl' }: { titu
 }
 
 export function Empty({ texto }: { texto: string }) {
-  return <div className="text-center py-14 text-seco border border-dashed border-borde rounded-2xl">{texto}</div>
+  return <div className="text-center py-14 text-seco border border-dashed border-borde rounded-tarjeta">{texto}</div>
 }
 
 /**
@@ -482,25 +553,25 @@ export function Tabs<T extends string>({
   compacto?: boolean
 }) {
   return (
-    <div className="inline-flex flex-wrap max-w-full gap-1 p-1 rounded-2xl bg-suave border border-borde">
+    <div className="inline-flex flex-wrap max-w-full gap-1 p-1 rounded-tarjeta bg-suave border border-borde">
       {tabs.map((t) => {
         const activo = t.id === value
         const nTono = activo
           ? 'bg-dorado text-sobre-oro'
           : t.tone === 'naranja'
-            ? 'bg-amber-600/25 text-amber-300'
+            ? 'tono-aviso'
             : t.tone === 'rojo'
-              ? 'bg-red-900/50 text-red-300'
+              ? 'tono-error'
               : 'bg-borde/60 text-crema'
         return (
           <button
             key={t.id}
             onClick={() => onChange(t.id)}
             aria-pressed={activo}
-            className={`${compacto ? 'h-8 px-3 rounded-lg text-[0.75rem]' : 'h-9 px-4 rounded-xl text-[0.8125rem]'} font-bold transition-colors ${activo ? 'bg-pino text-crema border border-borde' : 'text-seco hover:text-crema border border-transparent'}`}
+            className={`${compacto ? 'h-8 px-3 rounded-control text-[0.75rem]' : 'h-9 px-4 rounded-control text-[0.8125rem]'} font-bold transition-colors ${activo ? 'bg-pino text-crema border border-borde' : 'text-seco hover:text-crema border border-transparent'}`}
           >
             {t.label}
-            {!!t.n && <span className={`ml-2 inline-block min-w-5 px-1.5 rounded-md text-[0.6875rem] tabular ${nTono}`}>{t.n}</span>}
+            {!!t.n && <span className={`ml-2 inline-block min-w-5 px-1.5 rounded-pastilla text-[0.6875rem] tabular text-center ${nTono}`}>{t.n}</span>}
           </button>
         )
       })}
@@ -526,7 +597,7 @@ export function Table({
 }) {
   const th = fijo ? 'sticky top-0 z-10 bg-suave ' : ''
   return (
-    <div className={`rounded-xl border border-borde ${fijo ? 'overflow-auto max-h-[70vh]' : 'overflow-x-auto'}`}>
+    <div className={`rounded-tarjeta border border-borde ${fijo ? 'overflow-auto max-h-[70vh]' : 'overflow-x-auto'}`}>
       <table className="w-full text-sm">
         <thead className="bg-suave text-[0.625rem] uppercase tracking-[0.14em] text-seco">
           <tr>
@@ -561,7 +632,7 @@ export function BotonTema() {
       onClick={() => setTema(claro ? 'dark' : 'light')}
       title={claro ? 'Pasar a modo oscuro' : 'Pasar a modo claro'}
       aria-label={claro ? 'Pasar a modo oscuro' : 'Pasar a modo claro'}
-      className="h-9 w-9 inline-flex items-center justify-center rounded-xl border border-borde text-seco hover:text-acento hover:border-acento transition-colors"
+      className="h-9 w-9 inline-flex items-center justify-center rounded-control border border-borde-fuerte text-seco hover:text-acento hover:border-acento transition-colors"
     >
       {claro ? (
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -596,7 +667,7 @@ export function BotonLetra() {
     }
   }, [letra])
   return (
-    <div role="group" aria-label="Tamaño de letra" className="inline-flex items-center h-9 p-0.5 rounded-xl border border-borde">
+    <div role="group" aria-label="Tamaño de letra" className="inline-flex items-center h-9 p-0.5 rounded-control border border-borde-fuerte">
       {LETRAS.map((l) => (
         <button
           key={l.id}
@@ -604,7 +675,7 @@ export function BotonLetra() {
           title={l.label}
           aria-label={l.label}
           aria-pressed={letra === l.id}
-          className={`h-full w-8 rounded-[0.6rem] font-serif font-bold leading-none transition-colors ${l.tam} ${letra === l.id ? 'bg-suave text-acento' : 'text-seco hover:text-acento'}`}
+          className={`h-full w-8 rounded-control font-serif font-bold leading-none transition-colors ${l.tam} ${letra === l.id ? 'bg-suave text-acento' : 'text-seco hover:text-acento'}`}
         >
           A
         </button>

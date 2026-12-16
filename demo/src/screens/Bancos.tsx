@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useStore } from '../store'
 import type { CategoriaMovimiento, Conciliacion, CuentaBancaria, MovimientoBancario } from '../types'
 import type { OpcionesExtracto, PendienteXubio, ResultadoCorridaBancos, ResultadoExtracto } from '../data/fuente'
-import { Badge, Btn, Card, Desplegable, Empty, Field, inputCls, Kpi, Modal, SelectorCuenta, Table, Tabs } from '../components/ui'
+import { Aviso, Badge, Btn, Card, Desplegable, Empty, Field, inputCls, Kpi, Modal, SelectorCuenta, Table, Tabs, claseBtn } from '../components/ui'
 import { puede as tienePermiso } from '../lib/permisos'
 import { AvisoTesoreria, CampoMonto, ModalAnulacionManual, PUEDE_ANULAR_XUBIO_A_MANO } from '../components/Tesoreria'
 import { fecha, fechaHora, money } from '../lib/format'
@@ -112,7 +112,7 @@ function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: 
     <div className="space-y-6">
 
       {resultado && (
-        <div className={`rounded-2xl border px-5 py-4 text-sm flex items-start justify-between gap-4 ${resultado.r.repetido ? 'border-amber-600 bg-amber-950/30 text-amber-100' : 'border-emerald-700 bg-emerald-950/30 text-emerald-100'}`}>
+        <Aviso tipo={resultado.r.repetido ? 'advertencia' : 'exito'} onCerrar={() => setResultado(null)}>
           <div>
             <p className="font-bold">
               {resultado.cuenta}:{' '}
@@ -143,23 +143,19 @@ function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: 
                 : (resultado.r.detalle ?? (resultado.r.repetido ? 'No se duplicó nada.' : 'Los saldos de cierre ya están en la conciliación.'))}
             </p>
           </div>
-          <button onClick={() => setResultado(null)} className="text-lg leading-none opacity-70 hover:opacity-100" aria-label="Cerrar">
-            ×
-          </button>
-        </div>
+        </Aviso>
       )}
 
       {avisosDeFondos.length > 0 && (
-        <Card className="p-4" data-aviso="fondos-sin-movimientos">
-          <p className="text-sm font-semibold text-dorado">Fondos sin movimientos de su banco ({avisosDeFondos.length})</p>
-          <ul className="mt-1 text-xs text-seco list-disc pl-5 space-y-0.5">
+        <Aviso tipo="advertencia" titulo={`Fondos sin movimientos de su banco (${avisosDeFondos.length})`}>
+          <ul className="list-disc pl-5 space-y-0.5">
             {avisosDeFondos.slice(0, 6).map((a) => (
               <li key={a.cuentaId + a.fecha}>
                 {a.cuenta} · {fecha(a.fecha).slice(0, 5)}: {a.detalle}
               </li>
             ))}
           </ul>
-        </Card>
+        </Aviso>
       )}
 
       <Card className="p-0 overflow-hidden">
@@ -218,8 +214,8 @@ function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: 
                     </td>
                     <td className="px-4 py-3">
                       <Badge tone={ESTADO_CONCILIACION[estado].tone}>{ESTADO_CONCILIACION[estado].label}</Badge>
-                      {k?.diferencia !== undefined && estado === 'DIFERENCIA' && <p className="text-[0.6875rem] text-red-300 mt-1 tabular">{money(k.diferencia)}</p>}
-                      {k?.rendimiento ? <p className="text-[0.6875rem] text-emerald-300 mt-1 tabular">rinde {money(k.rendimiento)}</p> : null}
+                      {k?.diferencia !== undefined && estado === 'DIFERENCIA' && <p className="text-[0.6875rem] text-error mt-1 tabular">{money(k.diferencia)}</p>}
+                      {k?.rendimiento ? <p className="text-[0.6875rem] text-ok mt-1 tabular">rinde {money(k.rendimiento)}</p> : null}
                     </td>
                     <td className="px-4 py-3 text-[0.6875rem] space-y-1">
                       {comp && <Badge tone={comp.estadoXubio === 'SUBIDA' ? 'verde' : 'dorado'}>{comp.numero} {comp.estadoXubio === 'SUBIDA' ? 'en Xubio' : 'generado'}</Badge>}
@@ -241,36 +237,36 @@ function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: 
                       {puede ? (
                         <div className="flex flex-wrap gap-x-3 gap-y-1 text-[0.75rem]">
                           <button
-                            className="text-acento underline disabled:opacity-40"
+                            className={`${claseBtn('discreto', true)}`}
                             disabled={subiendo !== null}
                             onClick={() => setExtracto(c)}
                           >
                             {subiendo === c.id ? 'Subiendo…' : c.clase === 'FCI' ? 'Subir informe' : 'Subir extracto'}
                           </button>
                           {!s && movsDia.length === 0 && dia < t.hoy && (
-                            <button className="text-acento underline" onClick={() => setSinMov(c)}>
+                            <button className={`${claseBtn('discreto', true)}`} onClick={() => setSinMov(c)}>
                               Sin movimientos
                             </button>
                           )}
                           {(c.clase === 'FCI' || c.clase === 'REMUNERADA') && tienePermiso(usuario.rol, 'CARGAR_SALDOS') && (
-                            <button className="text-acento underline" onClick={() => setTenencia(c)}>
+                            <button className={`${claseBtn('discreto', true)}`} onClick={() => setTenencia(c)}>
                               Cargar tenencia
                             </button>
                           )}
                           {conComprobante && comp?.estadoXubio !== 'SUBIDA' && (
-                            <button className="text-acento underline" onClick={() => void generarComprobanteGastos(c.id, dia)}>
+                            <button className={`${claseBtn('discreto', true)}`} onClick={() => void generarComprobanteGastos(c.id, dia)}>
                               {comp ? 'Rehacer comprobante' : 'Comprobante de gastos'}
                             </button>
                           )}
                           {conAsiento && asi?.estadoXubio !== 'SUBIDA' && (
-                            <button className="text-acento underline" onClick={() => void generarAsientoBancario(c.id, dia)}>
+                            <button className={`${claseBtn('discreto', true)}`} onClick={() => void generarAsientoBancario(c.id, dia)}>
                               {asi ? 'Rehacer asiento' : 'Asiento del día'}
                             </button>
                           )}
                           {asi?.estadoXubio === 'SUBIDA' &&
                             (movsDia.some((m) => m.destinoXubio === 'ASIENTO' && !m.asientoId && m.estado !== 'CONTABILIZADO' && m.estado !== 'CARGADO_A_MANO') ||
                               complementos.some((k) => k.estadoXubio !== 'SUBIDA')) && (
-                              <button className="text-acento underline" title="El asiento del día ya está en Xubio: lo nuevo va en un asiento aparte" onClick={() => void generarAsientoBancario(c.id, dia)}>
+                              <button className={`${claseBtn('discreto', true)}`} title="El asiento del día ya está en Xubio: lo nuevo va en un asiento aparte" onClick={() => void generarAsientoBancario(c.id, dia)}>
                                 {complementos.some((k) => k.estadoXubio !== 'SUBIDA') ? 'Rehacer complemento' : 'Asiento complementario'}
                               </button>
                             )}
@@ -331,7 +327,7 @@ function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: 
             }
           >
             {movsVista.slice(0, 400).map((m) => (
-              <tr key={m.id} className={m.estado === 'A_REVISAR' ? 'bg-amber-950/10' : ''}>
+              <tr key={m.id} className={m.estado === 'A_REVISAR' ? 'bg-aviso/10' : ''}>
                 <td className="px-2 py-2 whitespace-nowrap tabular min-w-[5.75rem]">{fecha(m.fecha)}</td>
                 <td className="px-2 py-2 text-seco whitespace-nowrap max-w-[7.5rem] truncate" title={nombre(m.cuentaId)}>{nombre(m.cuentaId)}</td>
                 <td className="px-2 py-2 min-w-[150px] max-w-[230px]">
@@ -341,14 +337,14 @@ function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: 
                   {m.contraparteCuentaId && <p className="text-[0.6875rem] text-seco">contra {nombre(m.contraparteCuentaId)}</p>}
                   {/* Débito de cheque sin número con un único cheque emitido por el mismo importe (±$1): solo se sugiere, marcar debitado es a mano en Cheques. */}
                   {!m.chequeId && sugerido(m.id) && (
-                    <p className="text-[0.6875rem] text-amber-300">
+                    <p className="text-[0.6875rem] text-aviso">
                       Puede ser el cheque {sugerido(m.id)!.numero} (mismo importe): confirmalo en Cheques con «Marcar debitado».
                     </p>
                   )}
                   {/* Suscripción o rescate en una cuenta con más de un fondo: Tesorería dice a cuál corresponde (0031). */}
                   {puede && !m.contraparteCuentaId && m.categoria === 'FCI' && fondosDe(m.cuentaId).length > 1 && (
                     <select
-                      className="mt-1 text-[0.6875rem] bg-suave border border-borde rounded px-1 py-0.5"
+                      className="mt-1 text-[0.6875rem] bg-suave border border-borde-fuerte rounded-control px-2 py-1"
                       defaultValue=""
                       aria-label="Fondo de la suscripción o el rescate"
                       onChange={(e) => e.target.value && void asignarContraparte(m.id, e.target.value)}
@@ -410,7 +406,7 @@ function Movimientos({ cuentas, dia, puede }: { cuentas: CuentaBancaria[]; dia: 
                   <td className="px-4 py-2 text-right">
                     {puede && (
                       <button
-                        className="text-[0.6875rem] text-acento underline"
+                        className={`${claseBtn('peligro', true)}`}
                         title="Si lo subiste a la cuenta equivocada: borra el archivo importado, sus movimientos y sus saldos. No se puede si algo ya está conciliado."
                         onClick={() => {
                           if (window.confirm(`¿Deshacer este extracto (${x.archivo})? Se borran sus ${x.movimientos} movimientos y sus saldos. Solo se puede si ninguno está conciliado ni en un asiento.`)) void borrarExtracto(x.id)
@@ -463,7 +459,7 @@ function PastillaTipo({ texto, n, activa, onClick }: { texto: string; n: number;
       type="button"
       aria-pressed={activa}
       onClick={onClick}
-      className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full border text-[0.75rem] font-semibold transition-colors ${activa ? 'border-acento bg-suave text-acento' : 'border-borde text-seco hover:border-acento hover:text-acento'}`}
+      className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-pastilla border text-[0.75rem] font-semibold transition-colors ${activa ? 'border-acento bg-suave text-acento' : 'border-borde-fuerte text-seco hover:border-acento hover:text-acento'}`}
     >
       {texto}
       <span className="tabular opacity-80">{n}</span>
@@ -492,10 +488,10 @@ function ModalReclasificar({ mov, onClose }: { mov: MovimientoBancario; onClose:
   return (
     <Modal titulo="Reclasificar movimiento" onClose={onClose} ancho="max-w-xl">
       <div className="space-y-4">
-        <div className="rounded-xl border border-borde px-4 py-3 text-sm">
+        <div className="rounded-tarjeta border border-borde px-4 py-3 text-sm">
           <p className="font-semibold">{mov.descripcion}</p>
           <p className="text-seco text-xs">
-            {fecha(mov.fecha)} · <span className={mov.importe < 0 ? 'text-red-300' : 'text-emerald-300'}>{money(mov.importe)}</span>
+            {fecha(mov.fecha)} · <span className={mov.importe < 0 ? 'text-error' : 'text-ok'}>{money(mov.importe)}</span>
           </p>
         </div>
         <Field label="Clasificación">
@@ -550,14 +546,14 @@ function ModalSinMovimientos({ cuenta, dia, onClose }: { cuenta: CuentaBancaria;
           El {fecha(dia)} queda con el saldo anterior{ant ? ` (${money(ant.saldo)} del ${fecha(ant.fecha)})` : ''}. Nunca se inventa un saldo: si no hay saldo anterior, se carga a mano.
         </p>
         {cuenta.rindeDiario && (
-          <div className="rounded-xl border border-amber-600 bg-amber-950/30 p-4 space-y-2 text-amber-100">
+          <Aviso tipo="advertencia">
             <p className="font-bold">Esta cuenta rinde todos los días.</p>
             <p>Lo normal es que haya un rendimiento. Lo correcto es subir el extracto; marcalo sin movimientos solo si confirmaste que ese día no rindió.</p>
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={confirmo} onChange={(e) => setConfirmo(e.target.checked)} className="accent-dorado w-4 h-4" />
               Confirmo que el {fecha(dia)} no hubo rendimiento ni movimientos
             </label>
-          </div>
+          </Aviso>
         )}
         <div className="flex justify-end gap-2">
           <Btn variant="secundario" onClick={onClose}>
@@ -675,9 +671,9 @@ function ModalTenencia({ cuenta, dia, onClose }: { cuenta: CuentaBancaria; dia: 
       <div className="space-y-4">
         <p className="text-sm text-seco">El valor de la tenencia según el informe del fondo. El rendimiento del día sale solo: saldo − anterior − suscripciones + rescates, y entra real al Flujo.</p>
         {sinBanco && (
-          <p className="text-sm text-dorado" data-aviso="fondo-sin-movimientos">
+          <Aviso tipo="advertencia" compacto>
             OJO: no hay movimientos de {madre!.nombre} el {fecha(f)}. Si hubo rescate o suscripción, subí antes el extracto del banco.
-          </p>
+          </Aviso>
         )}
         <div className="grid grid-cols-2 gap-3">
           <Field label="Fecha">
@@ -788,14 +784,14 @@ function ConciliacionTab({ cuentas, dia, onDia }: { cuentas: CuentaBancaria[]; d
                       <p className="text-[0.6875rem] text-seco">{empresa(c.empresaId).corto}</p>
                     </td>
                     <td className="px-3 py-2 text-right tabular">{m(k?.saldoAnterior)}</td>
-                    <td className="px-3 py-2 text-right tabular text-emerald-300">{k ? num(k.creditos) : dash}</td>
-                    <td className="px-3 py-2 text-right tabular text-red-300">{k ? num(k.debitos) : dash}</td>
+                    <td className="px-3 py-2 text-right tabular text-ok">{k ? num(k.creditos) : dash}</td>
+                    <td className="px-3 py-2 text-right tabular text-error">{k ? num(k.debitos) : dash}</td>
                     <td className="px-3 py-2 text-right tabular">{m(k?.saldoCalculado)}</td>
                     <td className="px-3 py-2 text-right tabular font-semibold">{m(k?.saldoExtracto)}</td>
-                    <td className={`px-3 py-2 text-right tabular ${k?.estado === 'DIFERENCIA' ? 'text-red-300 font-bold bg-red-950/30' : 'text-seco'}`}>{c.clase === 'FCI' || c.clase === 'REMUNERADA' ? dash : m(k?.diferencia)}</td>
+                    <td className={`px-3 py-2 text-right tabular ${k?.estado === 'DIFERENCIA' ? 'text-error font-bold bg-error/10' : 'text-seco'}`}>{c.clase === 'FCI' || c.clase === 'REMUNERADA' ? dash : m(k?.diferencia)}</td>
                     <td className="px-3 py-2 text-right tabular">{m(k?.saldoXubio)}</td>
-                    <td className={`px-3 py-2 text-right tabular ${k?.diferenciaXubio ? 'text-amber-300 font-bold bg-amber-950/30' : 'text-seco'}`}>{m(k?.diferenciaXubio)}</td>
-                    <td className="px-3 py-2 text-right tabular text-emerald-300">{k?.rendimiento !== undefined ? num(k.rendimiento) : dash}</td>
+                    <td className={`px-3 py-2 text-right tabular ${k?.diferenciaXubio ? 'text-aviso font-bold bg-aviso/10' : 'text-seco'}`}>{m(k?.diferenciaXubio)}</td>
+                    <td className="px-3 py-2 text-right tabular text-ok">{k?.rendimiento !== undefined ? num(k.rendimiento) : dash}</td>
                     <td className="px-3 py-2 text-right">
                       <Badge tone={ESTADO_CONCILIACION[est].tone}>{ESTADO_CONCILIACION[est].label}</Badge>
                     </td>
@@ -841,7 +837,7 @@ function FilasUnidad({
             const e = estadoDe(c.id, d)
             const k = fila(c.id, d)
             return (
-              <td key={d} className={`px-2 py-2 text-center ${e === 'DIFERENCIA' ? 'bg-red-950/30' : d === dia ? 'bg-dorado/5' : ''}`}>
+              <td key={d} className={`px-2 py-2 text-center ${e === 'DIFERENCIA' ? 'bg-error/10' : d === dia ? 'bg-dorado/5' : ''}`}>
                 {e ? (
                   <button onClick={() => onDia(d)} title={k?.diferencia ? `Diferencia ${money(k.diferencia)}` : undefined}>
                     <Badge tone={ESTADO_CONCILIACION[e].tone}>{e === 'DIFERENCIA' && k?.diferencia !== undefined ? num(k.diferencia) : ESTADO_CONCILIACION[e].label}</Badge>
@@ -933,7 +929,7 @@ function PendientesXubioTab({ empresaId }: { empresaId: string }) {
               </Btn>
               {confirmarReal ? (
                 <>
-                  <Btn variant="fantasma" onClick={() => setConfirmarReal(false)}>
+                  <Btn variant="secundario" onClick={() => setConfirmarReal(false)}>
                     Cancelar
                   </Btn>
                   <Btn disabled={corriendo !== null} onClick={() => void correr(false)}>
@@ -951,7 +947,7 @@ function PendientesXubioTab({ empresaId }: { empresaId: string }) {
           )}
         </div>
         {corrida && (
-          <div className="mt-4 rounded-xl border border-borde p-4 space-y-2 text-sm" data-testid="resultado-corrida">
+          <div className="mt-4 rounded-tarjeta border border-borde p-4 space-y-2 text-sm" data-testid="resultado-corrida">
             <p className="font-bold">
               {corrida.omitido ? `No se corrió: ${corrida.omitido}` : corrida.real ? `Envío real · ${corrida.items.length} procesado(s)` : `En seco · ${corrida.items.length} procesado(s), sin cambiar nada`}
             </p>
@@ -975,7 +971,7 @@ function PendientesXubioTab({ empresaId }: { empresaId: string }) {
       ) : (
         <Table head={['Fecha', 'Empresa', 'Qué', 'Detalle', 'Importe', 'Estado', 'Último intento', '']}>
           {lista.map((p) => (
-            <tr key={`${p.tipo}-${p.id}`} data-pendiente={p.tipo} className={p.estado === 'ERROR' ? 'bg-red-950/10' : ''}>
+            <tr key={`${p.tipo}-${p.id}`} data-pendiente={p.tipo} className={p.estado === 'ERROR' ? 'bg-error/10' : ''}>
               <td className="px-4 py-2 whitespace-nowrap">{fecha(p.fecha)}</td>
               <td className="px-4 py-2 whitespace-nowrap">{empresa(p.empresaId).corto}</td>
               <td className="px-4 py-2 whitespace-nowrap text-xs">
@@ -993,7 +989,7 @@ function PendientesXubioTab({ empresaId }: { empresaId: string }) {
                   {p.descripcion}
                 </p>
                 {p.xubioId && <p className="text-[0.6875rem] text-seco">Xubio {p.xubioId}</p>}
-                {p.error && <p className="text-[0.6875rem] text-red-300">{p.error}</p>}
+                {p.error && <p className="text-[0.6875rem] text-error">{p.error}</p>}
               </td>
               <td className="px-4 py-2 text-right tabular whitespace-nowrap">{p.importe !== undefined ? money(p.importe) : '—'}</td>
               <td className="px-4 py-2">
@@ -1010,7 +1006,7 @@ function PendientesXubioTab({ empresaId }: { empresaId: string }) {
               </td>
               <td className="px-4 py-2 text-right">
                 {puedeCorrer && p.tipo.startsWith('ANULAR_') && (
-                  <button className="text-[0.75rem] text-acento underline whitespace-nowrap" onClick={() => setAMano(p)}>
+                  <button className={`${claseBtn('discreto', true)}`} onClick={() => setAMano(p)}>
                     Ya lo anulé en Xubio
                   </button>
                 )}

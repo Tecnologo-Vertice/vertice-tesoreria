@@ -57,7 +57,7 @@ function FilaPago({ p, nueva }: { p: Pago; nueva: boolean }) {
   const prov = proveedor(p.proveedorId)
   const nFacturas = facturas.filter((f) => p.facturaIds.includes(f.id)).length
   return (
-    <div className={`flex items-center gap-4 px-4 py-3 rounded-xl border border-borde bg-pino ${p.estado === 'ANULADO' ? 'opacity-60' : ''}`}>
+    <div className={`flex items-center gap-4 px-4 py-3 rounded-tarjeta border border-borde bg-pino ${p.estado === 'ANULADO' ? 'opacity-60' : ''}`}>
       <div className="flex-1 min-w-0">
         <div className="flex flex-wrap items-center gap-2 mb-0.5">
           {nueva && <Badge tone="azul">Nuevo</Badge>}

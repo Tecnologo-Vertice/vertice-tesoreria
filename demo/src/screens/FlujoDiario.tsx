@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useStore } from '../store'
 import type { AlertaFlujo, LineaFlujo } from '../types'
-import { Badge, Btn, Card, Desplegable, Kpi } from '../components/ui'
+import { Badge, Btn, Card, Desplegable, Kpi, claseBtn } from '../components/ui'
 import { AvisoTesoreria } from '../components/Tesoreria'
 import { alDiaHabil, armarGrilla, diaCorto, diaHabilAnterior, diaHabilDesde, diasHabiles, num, saldoAl, sumarHabiles } from '../lib/tesoreria'
 
@@ -222,8 +222,8 @@ export function FlujoDiario() {
       </div>
 
       {alertasUnidad.length > 0 && (
-        <Card className="p-4 border-red-700/60" >
-          <p className="text-[0.625rem] uppercase tracking-[0.16em] font-bold text-red-300 mb-2" data-testid="alertas-flujo">
+        <Card className="p-4 border-error/60" >
+          <p className="text-[0.625rem] uppercase tracking-[0.16em] font-bold text-error mb-2" data-testid="alertas-flujo">
             Alertas del Flujo · {alertasUnidad.length}
           </p>
           <ul className="space-y-1 text-[0.8125rem]">
@@ -283,7 +283,7 @@ export function FlujoDiario() {
               <p className="mt-2">
                 <span className="font-serif text-2xl tabular">{pesos(b.aPagar)}</span> <span className="text-xs text-seco">a pagar</span>
               </p>
-              {b.ingresos > 0 && <p className="text-xs text-emerald-300 mt-1">+ {pesos(b.ingresos)} de ingresos</p>}
+              {b.ingresos > 0 && <p className="text-xs text-ok mt-1">+ {pesos(b.ingresos)} de ingresos</p>}
               {b.pagado > 0 && <p className="text-xs text-seco mt-1">✓ {pesos(b.pagado)} ya pagado</p>}
               <div className="mt-3 flex-1">
                 {b.pagos.length === 0 ? (
@@ -299,14 +299,14 @@ export function FlujoDiario() {
                         <p className="text-[0.6875rem] text-seco">
                           {origenTexto(l)}
                           {vista === 'semana' && ` · ${dm(l.fecha)}`}
-                          {l.vencido && <span className="text-red-300"> · vencida el {dm(l.fechaCalculada)}</span>}
+                          {l.vencido && <span className="text-error"> · vencida el {dm(l.fechaCalculada)}</span>}
                         </p>
                       </li>
                     ))}
                   </ul>
                 )}
                 {b.pagos.length > 5 && (
-                  <button type="button" className="mt-2 text-xs text-acento underline" onClick={() => setAbiertos((s) => { const n = new Set(s); if (n.has(b.clave)) n.delete(b.clave); else n.add(b.clave); return n })}>
+                  <button type="button" className={`${claseBtn('discreto', true)}`} onClick={() => setAbiertos((s) => { const n = new Set(s); if (n.has(b.clave)) n.delete(b.clave); else n.add(b.clave); return n })}>
                     {abierto ? 'Ver menos' : `Ver ${b.pagos.length - 5} más`}
                   </button>
                 )}
@@ -397,11 +397,11 @@ function Velas({ dias, hoy, inicial, final, ingresos, egresos }: { dias: string[
         })}
       </svg>
       {d && (
-        <div className="absolute top-2 right-2 bg-pino border border-borde rounded-xl px-4 py-3 text-xs shadow-lg pointer-events-none min-w-[210px]" data-testid="vela-detalle">
+        <div className="absolute top-2 right-2 bg-pino border border-borde rounded-tarjeta px-4 py-3 text-xs shadow-lg pointer-events-none min-w-[210px]" data-testid="vela-detalle">
           <p className="font-bold text-acento mb-1.5">{diaCorto(d)}{d === hoy ? ' · hoy' : d < hoy ? ' · real' : ' · proyectado'}</p>
           <p className="flex justify-between gap-4"><span className="text-seco">Caja inicial</span><span className="tabular">{pesos(inicial[d])}</span></p>
-          <p className="flex justify-between gap-4"><span className="text-seco">Ingresos</span><span className="tabular text-emerald-300">+ {pesos(ingresos[d])}</span></p>
-          <p className="flex justify-between gap-4"><span className="text-seco">Egresos</span><span className="tabular text-red-300">- {pesos(egresos[d])}</span></p>
+          <p className="flex justify-between gap-4"><span className="text-seco">Ingresos</span><span className="tabular text-ok">+ {pesos(ingresos[d])}</span></p>
+          <p className="flex justify-between gap-4"><span className="text-seco">Egresos</span><span className="tabular text-error">- {pesos(egresos[d])}</span></p>
           <p className="flex justify-between gap-4 font-bold border-t border-borde/60 mt-1 pt-1"><span>Caja final</span><span className="tabular">{pesos(final[d])}</span></p>
         </div>
       )}

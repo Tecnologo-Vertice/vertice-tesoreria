@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useStore } from '../store'
 import { CATEGORIAS } from '../data/demo'
-import { Badge, BadgeVencimiento, Btn, Card, Desplegable, Empty, Field, inputCls, SelectorCuenta, TablaDatos, Tabs } from '../components/ui'
+import { Aviso, Badge, BadgeVencimiento, Btn, Card, Desplegable, Empty, Field, inputCls, SelectorCuenta, TablaDatos, Tabs, claseBtn } from '../components/ui'
 import { cuentasFactura, enLista } from '../lib/cuentas'
 import { useFiltro } from '../components/Filtros'
 import { FormFactura } from '../components/FormFactura'
@@ -165,7 +165,7 @@ function TarjetaDocumento({ d }: { d: Documento }) {
         </div>
         {puedeActuar && !descartando && (d.estado === 'ERROR' || d.estado === 'DUPLICADO') && (
           <div className="flex gap-2 shrink-0">
-            <Btn variant="fantasma" onClick={() => setDescartando(true)}>
+            <Btn variant="secundario" onClick={() => setDescartando(true)}>
               Descartar
             </Btn>
             <Btn variant="secundario" onClick={() => void reintentarDocumento(d.id)}>
@@ -175,7 +175,7 @@ function TarjetaDocumento({ d }: { d: Documento }) {
         )}
       </div>
       {d.error && (
-        <p className={`text-xs p-2 rounded-lg border ${d.estado === 'DUPLICADO' ? 'border-borde text-seco' : 'bg-red-950/40 border-red-900 text-red-200'}`}>{d.error}</p>
+        <Aviso compacto tipo={d.estado === 'DUPLICADO' ? 'info' : 'error'}>{d.error}</Aviso>
       )}
       {descartando && (
         <div className="flex flex-col md:flex-row gap-2 md:items-end">
@@ -184,7 +184,7 @@ function TarjetaDocumento({ d }: { d: Documento }) {
               <input autoFocus value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej.: es un presupuesto, es una factura de otra empresa…" className={inputCls} />
             </Field>
           </div>
-          <Btn variant="fantasma" onClick={() => setDescartando(false)}>
+          <Btn variant="secundario" onClick={() => setDescartando(false)}>
             Cancelar
           </Btn>
           <Btn variant="peligro" disabled={!motivo.trim()} onClick={() => void descartarDocumento(d.id, motivo.trim())}>
@@ -238,7 +238,7 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
         <input autoFocus value={motivo} onChange={(ev) => setMotivo(ev.target.value)} placeholder="Ej.: factura duplicada, importe mal facturado…" className={inputCls} />
       </Field>
       <div className="flex justify-end gap-2">
-        <Btn variant="fantasma" onClick={() => setRechazando(false)}>
+        <Btn variant="secundario" onClick={() => setRechazando(false)}>
           Cancelar
         </Btn>
         <Btn variant="peligro" disabled={!motivo.trim()} onClick={() => rechazarFactura(f.id, motivo.trim())}>
@@ -293,7 +293,7 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
               titulo="Lo que leyó la IA · comprobante"
               accion={
                 editable && (
-                  <button onClick={() => setEditando(true)} className="text-[0.75rem] font-bold text-acento hover:underline">
+                  <button onClick={() => setEditando(true)} className={claseBtn('discreto', true)}>
                     Editar datos
                   </button>
                 )
@@ -310,11 +310,11 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
                 [
                   'PDF',
                   f.pdfPath ? (
-                    <button key="pdf" onClick={() => void abrirArchivo('facturas', f.pdfPath!)} className="text-acento font-bold hover:underline">
+                    <button key="pdf" onClick={() => void abrirArchivo('facturas', f.pdfPath!)} className="enlace">
                       Abrir PDF
                     </button>
                   ) : f.driveUrl ? (
-                    <a key="pdf" href={f.driveUrl} target="_blank" rel="noreferrer" className="text-acento font-bold hover:underline">
+                    <a key="pdf" href={f.driveUrl} target="_blank" rel="noreferrer" className="enlace">
                       Abrir en Drive
                     </a>
                   ) : (
@@ -324,19 +324,19 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
               ]}
             />
             {duplicado && modo !== 'HISTORIAL' && (
-              <div className="p-3 rounded-xl bg-amber-950/40 border border-amber-700/60 text-amber-200 text-[0.8125rem]">
+              <Aviso tipo="advertencia">
                 <strong>Posible duplicado</strong> de: {duplicado}. Revisala antes de aprobar; si es la misma factura, rechazala con el motivo «duplicada».
-              </div>
+              </Aviso>
             )}
             {f.advertencia && (
-              <div className="p-3 rounded-xl bg-amber-950/40 border border-amber-900 text-amber-200 text-[0.8125rem]">
+              <Aviso tipo="advertencia">
                 <strong>Aviso:</strong> {f.advertencia}
-              </div>
+              </Aviso>
             )}
             {f.motivoValidacion && (
-              <div className="p-3 rounded-xl bg-red-950/40 border border-red-900 text-red-200 text-[0.8125rem]">
+              <Aviso tipo="error">
                 <strong>Motivo:</strong> {f.motivoValidacion}
-              </div>
+              </Aviso>
             )}
             {f.aprobadoEn && (
               <p className="text-xs text-seco">
@@ -362,7 +362,7 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
             {modo !== 'HISTORIAL' && !puedeAprobar && <p className="text-sm text-seco">Solo consulta: aprueba el responsable de aprobaciones o Administración.</p>}
 
             {modo !== 'HISTORIAL' && puedeAprobar && (
-              <div className="rounded-xl border border-borde bg-suave/40 p-5 space-y-4">
+              <div className="rounded-tarjeta border border-borde bg-suave/40 p-5 space-y-4">
                 <p className="text-[0.625rem] uppercase tracking-[0.16em] font-bold text-seco">{modo === 'ERRORES' ? 'Excepción' : 'Aprobar'}</p>
 
                 {rechazando && panelRechazo}
@@ -396,7 +396,7 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
                       )}
                     </div>
                     {yaPagada && (
-                      <div className="rounded-lg border border-borde p-4 space-y-3">
+                      <div className="rounded-control border border-borde p-4 space-y-3">
                         <p className="text-sm text-seco">La factura ya se pagó. Elegí cómo, con el método de pago de arriba. Sin banco, queda en Para pagar marcada y Tesorería solo adjunta el comprobante.</p>
                         <label className="flex items-center gap-2 text-sm">
                           <input id={`ya-xubio-${f.id}`} type="checkbox" checked={yaEnXubio} onChange={(ev) => setYaEnXubio(ev.target.checked)} />
@@ -425,7 +425,7 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
                           )}
                         </div>
                         <div className="flex justify-end gap-2">
-                          <Btn variant="fantasma" onClick={() => setYaPagada(false)}>
+                          <Btn variant="secundario" onClick={() => setYaPagada(false)}>
                             Cancelar
                           </Btn>
                           <Btn
@@ -448,7 +448,7 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
                         Rechazar
                       </Btn>
                       {!yaPagada && (
-                        <Btn variant="fantasma" onClick={() => setYaPagada(true)}>
+                        <Btn variant="secundario" onClick={() => setYaPagada(true)}>
                           Aprobar · ya pagada
                         </Btn>
                       )}

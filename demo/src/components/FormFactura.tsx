@@ -9,7 +9,7 @@ import { cuentasFactura } from '../lib/cuentas'
 import { money } from '../lib/format'
 import type { DatosEdicion } from '../data/fuente'
 import type { Factura } from '../types'
-import { Btn, Combo, Desplegable, Field, inputCls, SelectorCuenta } from './ui'
+import { Aviso, Btn, BtnIcono, Combo, Desplegable, Field, inputCls, SelectorCuenta } from './ui'
 
 const TIPOS = ['Factura A', 'Factura B', 'Factura C', 'Factura M', 'Factura E', 'Nota de Crédito A', 'Nota de Crédito B', 'Nota de Crédito C', 'Nota de Débito A', 'Nota de Débito B', 'Recibo C', 'Sin tipo']
 
@@ -139,9 +139,9 @@ export function FormFactura({ f, onCerrar }: { f: Factura; onCerrar: () => void 
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <span className="text-[0.625rem] uppercase tracking-widest text-seco">Percepciones e impuestos</span>
-          <button onClick={() => set('percepciones', [...d.percepciones, { nombre: '', importe: 0 }])} className="text-xs text-acento hover:text-crema">
+          <Btn variant="discreto" chico onClick={() => set('percepciones', [...d.percepciones, { nombre: '', importe: 0 }])}>
             + Agregar percepción
-          </button>
+          </Btn>
         </div>
         {d.percepciones.length === 0 && <p className="text-xs text-seco">Sin percepciones.</p>}
         {d.percepciones.map((x, i) => (
@@ -159,23 +159,23 @@ export function FormFactura({ f, onCerrar }: { f: Factura; onCerrar: () => void 
               onChange={(e) => set('percepciones', d.percepciones.map((y, j) => (j === i ? { ...y, importe: num(e.target.value) } : y)))}
               className={`${inputCls} max-w-[160px]`}
             />
-            <button onClick={() => set('percepciones', d.percepciones.filter((_, j) => j !== i))} className="text-red-300 hover:text-red-200 px-2" title="Quitar">
+            <BtnIcono onClick={() => set('percepciones', d.percepciones.filter((_, j) => j !== i))} label="Quitar percepción" className="!text-error">
               ✕
-            </button>
+            </BtnIcono>
           </div>
         ))}
       </div>
 
       <div className="grid sm:grid-cols-[1fr_auto] gap-3 items-end">
-        <div className={`rounded-lg border p-3 text-xs ${Math.abs(dif) < 1 ? 'border-emerald-800 bg-emerald-950/30 text-emerald-200' : 'border-red-800 bg-red-950/30 text-red-200'}`}>
+        <Aviso compacto tipo={Math.abs(dif) < 1 ? 'exito' : 'error'}>
           Neto + IVA + exento + percepciones = <strong>{money(suma)}</strong>
           {Math.abs(dif) < 1 ? ' · cierra con el total ✓' : ` · no cierra: diferencia de ${money(dif)}`}
-        </div>
+        </Aviso>
         <div className="sm:w-56">{numero('total', 'Total')}</div>
       </div>
 
       <div className="flex justify-end gap-2">
-        <Btn variant="fantasma" onClick={onCerrar}>
+        <Btn variant="secundario" onClick={onCerrar}>
           Cancelar
         </Btn>
         <Btn disabled={guardando || !cuitOk} onClick={() => void guardar()}>

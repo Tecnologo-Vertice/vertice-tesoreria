@@ -6,7 +6,7 @@ import { supabase } from '../lib/supabase'
 import type { EstadoEspejo, Rol } from '../types'
 import { AUDITORIA, SECCIONES, pestanasVisibles, seccionDef, type Ruta, type Seccion } from '../lib/navegacion'
 import { esperaFactura, estaContabilizado, faltaComprobante, faltaNumeroOp } from '../lib/pagos'
-import { BotonLetra, BotonTema, Desplegable, type Tone } from './ui'
+import { Aviso, BotonLetra, BotonTema, Btn, Desplegable, type Tone, type TipoAviso } from './ui'
 
 interface PestanaBarra {
   id: string
@@ -24,8 +24,8 @@ function PestanasSeccion({ pestanas, value, onChange }: { pestanas: PestanaBarra
   const contador = (p: PestanaBarra, activo: boolean) =>
     p.n ? (
       <span
-        className={`ml-2 inline-block min-w-5 px-1.5 rounded-md text-[0.6875rem] tabular text-center ${
-          activo ? 'bg-dorado text-sobre-oro' : p.tone === 'naranja' ? 'bg-amber-600/25 text-amber-300' : p.tone === 'rojo' ? 'bg-red-900/50 text-red-300' : 'bg-borde/60 text-crema'
+        className={`ml-2 inline-block min-w-5 px-1.5 rounded-pastilla text-[0.6875rem] tabular text-center ${
+          activo ? 'bg-dorado text-sobre-oro' : p.tone === 'naranja' ? 'tono-aviso border' : p.tone === 'rojo' ? 'tono-error border' : 'bg-borde/60 text-crema'
         }`}
       >
         {p.n}
@@ -147,7 +147,7 @@ function useContadores() {
 }
 
 export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Seccion, pestana?: string) => void; children: ReactNode }) {
-  const { modo, cargando, usuario, setUsuario, espejo, toasts, reiniciar, recargar } = useStore()
+  const { modo, cargando, usuario, setUsuario, espejo, toasts, cerrarToast, reiniciar, recargar } = useStore()
   const [actualizando, setActualizando] = useState(false)
   const { secciones: contSecciones, pestanas: contPestanas } = useContadores()
   // Barra lateral contraída (solo escritorio). Se recuerda; si no hay almacenamiento, la página anda igual.
@@ -184,7 +184,7 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
         aria-current={activo ? 'page' : undefined}
         aria-label={contraida ? `${s.titulo}${hayN ? ` (${c.n})` : ''}` : undefined}
         title={contraida ? s.titulo : undefined}
-        className={`group relative w-full text-left rounded-xl flex items-center transition-colors ${contraida ? 'justify-center px-0' : 'pl-4 pr-3 gap-3'} ${chico ? 'py-1.5' : 'py-2.5'} ${activo ? 'bg-suave text-crema' : 'text-seco hover:text-crema hover:bg-suave/60'}`}
+        className={`group relative w-full text-left rounded-control flex items-center transition-colors ${contraida ? 'justify-center px-0' : 'pl-4 pr-3 gap-3'} ${chico ? 'py-1.5' : 'py-2.5'} ${activo ? 'bg-suave text-crema' : 'text-seco hover:text-crema hover:bg-suave/60'}`}
       >
         {activo && <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-dorado" />}
         <span className="relative flex">
@@ -192,7 +192,7 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
             {ICONOS[s.id]}
           </svg>
           {contraida && hayN && (
-            <span className="absolute -top-2 -right-3 min-w-4 h-4 px-1 rounded-full bg-dorado text-sobre-oro text-[0.5625rem] font-bold tabular flex items-center justify-center">{(c.n ?? 0) > 99 ? '99+' : c.n}</span>
+            <span className="absolute -top-2 -right-3 min-w-4 h-4 px-1 rounded-pastilla bg-dorado text-sobre-oro text-[0.5625rem] font-bold tabular flex items-center justify-center">{(c.n ?? 0) > 99 ? '99+' : c.n}</span>
           )}
         </span>
         {!contraida && (
@@ -201,7 +201,7 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
               <span className={`block font-bold leading-tight ${chico ? 'text-[0.75rem]' : 'text-[0.875rem]'}`}>{s.titulo}</span>
               {!chico && <span className="block text-[0.6875rem] opacity-75">{s.sub}</span>}
             </span>
-            {hayN && <span className={`text-[0.6875rem] font-bold tabular px-2 py-0.5 rounded-md ${activo ? 'bg-dorado text-sobre-oro' : 'bg-borde/60 text-crema'}`}>{c.n}</span>}
+            {hayN && <span className={`text-[0.6875rem] font-bold tabular px-2 py-0.5 rounded-pastilla ${activo ? 'bg-dorado text-sobre-oro' : 'bg-borde/60 text-crema'}`}>{c.n}</span>}
           </>
         )}
       </button>
@@ -218,7 +218,7 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
             title={contraida ? 'Expandir menú' : 'Contraer menú'}
             aria-label={contraida ? 'Expandir menú' : 'Contraer menú'}
             aria-expanded={!contraida}
-            className="h-8 w-8 rounded-lg flex items-center justify-center text-seco hover:text-crema hover:bg-suave/60"
+            className="h-8 w-8 rounded-control flex items-center justify-center text-seco hover:text-crema hover:bg-suave/60"
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               {contraida ? <path d="M13 17l5-5-5-5M6 17l5-5-5-5" /> : <path d="M11 17l-5-5 5-5M18 17l-5-5 5-5" />}
@@ -236,7 +236,7 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
         <div className="px-3 pt-2 mt-2 border-t border-borde/60">{botonSeccion(AUDITORIA, true)}</div>
         {!contraida && (
           <>
-            <div className="mx-3 mb-3 mt-3 rounded-xl border border-borde bg-suave/60 p-4 text-[0.75rem] text-seco space-y-1">
+            <div className="mx-3 mb-3 mt-3 rounded-tarjeta border border-borde bg-suave/60 p-4 text-[0.75rem] text-seco space-y-1">
               <p className="text-crema font-bold">{usuario.nombre}</p>
               <p>{ROLES[usuario.rol]}</p>
               {modo === 'demo' ? (
@@ -278,25 +278,25 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
                   title="Entrar como"
                   opciones={USUARIOS.map((u) => ({ value: u.nombre, label: `${u.nombre} · ${ROLES[u.rol]}` }))}
                 />
-                <button onClick={() => void reiniciar()} title="Vuelve los datos ficticios al inicio" className="h-9 px-3 rounded-xl text-[0.8125rem] text-seco hover:text-acento">
+                <Btn variant="discreto" onClick={() => void reiniciar()} title="Vuelve los datos ficticios al inicio">
                   Reiniciar
-                </button>
+                </Btn>
               </>
             ) : (
               <>
                 <span className="hidden sm:inline text-sm text-seco mr-1">
                   <span className="font-bold text-crema">{usuario.nombre}</span> · {ROLES[usuario.rol]}
                 </span>
-                <button
+                <Btn
+                  variant="secundario"
                   onClick={() => { setActualizando(true); void recargar().finally(() => setActualizando(false)) }}
-                  disabled={actualizando}
-                  className="h-9 px-3 rounded-xl text-[0.8125rem] font-bold text-seco hover:text-acento border border-borde hover:border-acento disabled:opacity-60 disabled:cursor-wait"
+                  cargando={actualizando}
                 >
                   {actualizando ? 'Actualizando…' : 'Actualizar'}
-                </button>
-                <button onClick={() => supabase?.auth.signOut()} className="h-9 px-3 rounded-xl text-[0.8125rem] text-seco hover:text-acento">
+                </Btn>
+                <Btn variant="discreto" onClick={() => supabase?.auth.signOut()}>
                   Salir
-                </button>
+                </Btn>
               </>
             )}
             <BotonLetra />
@@ -313,7 +313,7 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
                 <button
                   key={s.id}
                   onClick={() => onNav(s.id)}
-                  className={`min-w-0 truncate h-9 px-2 rounded-xl text-xs font-bold border ${s.id === ruta.seccion ? 'bg-dorado text-sobre-oro border-dorado' : 'border-borde text-crema'}`}
+                  className={`min-w-0 truncate h-10 px-2 rounded-control text-xs font-bold border ${s.id === ruta.seccion ? 'bg-dorado text-sobre-oro border-dorado' : 'border-borde-fuerte text-crema'}`}
                 >
                   {s.titulo}
                   {c.n ? ` · ${c.n}` : ''}
@@ -334,7 +334,7 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
             )}
             {cargando ? (
               <div className="flex flex-col items-center justify-center py-24 text-center">
-                <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-dorado mb-4" />
+                <div className="animate-spin rounded-pastilla h-10 w-10 border-t-2 border-b-2 border-dorado mb-4" />
                 <p className="text-seco">Cargando…</p>
               </div>
             ) : (
@@ -346,14 +346,16 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
 
       {/* Los avisos van al elemento en pantalla completa si lo hay (la grilla del Flujo); si no, se verían recién al salir. */}
       {createPortal(
-        <div className="fixed top-5 right-5 z-[60] space-y-2 max-w-sm">
+        <div className="fixed top-5 right-5 z-[60] space-y-2 w-[min(24rem,calc(100vw-2.5rem))]">
           {toasts.map((t) => (
-            <div
+            <Aviso
               key={t.id}
-              className={`fade-up px-4 py-3 rounded-xl text-sm border ${t.tipo === 'ok' ? 'bg-emerald-950 border-emerald-700 text-emerald-100' : t.tipo === 'error' ? 'bg-red-950 border-red-700 text-red-100' : 'bg-pino border-borde text-crema'}`}
+              tipo={({ ok: 'exito', error: 'error', info: 'info' } as Record<string, TipoAviso>)[t.tipo] ?? 'info'}
+              onCerrar={() => cerrarToast(t.id)}
+              className="fade-up shadow-lg"
             >
               {t.texto}
-            </div>
+            </Aviso>
           ))}
         </div>,
         (document.fullscreenElement as HTMLElement | null) ?? document.body,
@@ -372,8 +374,8 @@ function EstadoCopia({ espejo }: { espejo: EstadoEspejo[] }) {
   return (
     <div className="text-[0.6875rem] pt-1 space-y-0.5">
       <p className="flex items-center gap-1.5">
-        <span className={`inline-block w-1.5 h-1.5 rounded-full ${minutos <= 25 ? 'bg-emerald-400/80' : 'bg-red-400/80'}`} />
-        <span className={minutos <= 25 ? 'text-emerald-300' : 'text-amber-300'}>
+        <span className={`inline-block w-1.5 h-1.5 rounded-pastilla ${minutos <= 25 ? 'bg-ok' : 'bg-error'}`} />
+        <span className={minutos <= 25 ? 'text-ok' : 'text-aviso'}>
           Copia de la hoja real: {minutos < 1 ? 'recién' : minutos < 120 ? `hace ${minutos} min` : `hace ${Math.round(minutos / 60)} h`}
         </span>
       </p>

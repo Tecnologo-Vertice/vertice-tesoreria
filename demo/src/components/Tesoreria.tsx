@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import { useStore } from '../store'
 import type { Factura, TipoPagoFactura } from '../types'
-import { Btn, Desplegable, Field, inputCls, Modal } from './ui'
+import { Aviso, Btn, Desplegable, Field, inputCls, Modal } from './ui'
 import { fecha, money, nroComprobante, pendiente } from '../lib/format'
 import { parseMonto, sumarHabiles } from '../lib/tesoreria'
 
@@ -13,11 +13,11 @@ export function AvisoTesoreria(): ReactNode {
   if (!tesoreria) return <p className="text-seco">Cargando Tesorería…</p>
   if (tesoreria.disponible) return null
   return (
-    <div className="rounded-2xl border border-amber-600 bg-amber-950/30 p-6 text-sm text-amber-100 space-y-1">
+    <Aviso tipo="advertencia">
       <p className="font-bold">Tesorería todavía no está disponible en esta base.</p>
       <p>Faltan las migraciones 0023 a 0027 (bancos, cheques y Flujo sin planillas){modo === 'conectado' ? ' o tu usuario no tiene acceso' : ''}.</p>
       {tesoreria.error && <p className="text-xs opacity-80">Detalle: {tesoreria.error}</p>}
-    </div>
+    </Aviso>
   )
 }
 
@@ -27,7 +27,7 @@ export function CampoMonto({ value, onChange, placeholder = '0,00', autoFocus }:
   return (
     <div>
       <input className={`${inputCls} text-right tabular`} inputMode="decimal" value={value} placeholder={placeholder} autoFocus={autoFocus} onChange={(e) => onChange(e.target.value)} />
-      {value && n === null && <span className="text-[0.75rem] text-red-300">No es un importe válido</span>}
+      {value && n === null && <span className="text-[0.75rem] text-error">No es un importe válido</span>}
       {value && n !== null && <span className="text-[0.75rem] text-seco">{money(n)}</span>}
     </div>
   )
@@ -119,7 +119,7 @@ export function ModalFormaPago({ factura, onClose }: { factura: Factura; onClose
         </p>
         <div className="grid gap-2">
           {(Object.keys(FORMAS_PAGO) as TipoPagoFactura[]).map((t) => (
-            <label key={t} className={`flex items-center gap-3 px-4 py-3 rounded-xl border cursor-pointer ${tipo === t ? 'border-dorado bg-dorado/10' : 'border-borde'}`}>
+            <label key={t} className={`flex items-center gap-3 px-4 py-3 rounded-control border cursor-pointer ${tipo === t ? 'border-dorado bg-dorado/10' : 'border-borde'}`}>
               <input type="radio" name="forma" checked={tipo === t} onChange={() => setTipo(t)} className="accent-dorado" />
               <span className="font-bold text-sm">{FORMAS_PAGO[t]}</span>
             </label>

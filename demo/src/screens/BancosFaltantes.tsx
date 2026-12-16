@@ -172,7 +172,7 @@ export function FaltantesTab({ cuentas, dia, puede }: { cuentas: CuentaBancaria[
           )}
         </p>
         {f.enDocumento.length > 0 && (
-          <p className="mt-2 text-xs text-amber-200">
+          <p className="mt-2 text-xs text-aviso">
             {f.enDocumento.length} movimiento(s) ya están en un asiento o comprobante generado que todavía no subió a Xubio ({money(-suma(f.enDocumento))}). Se sube solo; el estado está en Pendiente en Xubio.
           </p>
         )}
@@ -181,7 +181,7 @@ export function FaltantesTab({ cuentas, dia, puede }: { cuentas: CuentaBancaria[
       <Card className="p-5">
         <p className="font-semibold">A · Impuestos → asiento del día</p>
         {f.asiento && (
-          <p className={`mt-1 text-xs ${asientoSubido ? 'text-emerald-300' : 'text-amber-200'}`}>
+          <p className={`mt-1 text-xs ${asientoSubido ? 'text-ok' : 'text-aviso'}`}>
             Asiento del {fecha(dia).slice(0, 5)} {asientoSubido ? 'contabilizado en Xubio' : 'generado: pendiente de subir a Xubio'}
             {f.asiento.total !== undefined && ` · ${money(f.asiento.total)}`}.
           </p>
@@ -216,7 +216,7 @@ export function FaltantesTab({ cuentas, dia, puede }: { cuentas: CuentaBancaria[
       <Card className="p-5">
         <p className="font-semibold">C · Gastos bancarios + IVA → comprobante "Extracto Bancario"</p>
         {f.comprobante && (
-          <p className={`mt-1 text-xs ${f.comprobante.estadoXubio === 'SUBIDA' ? 'text-emerald-300' : 'text-amber-200'}`}>
+          <p className={`mt-1 text-xs ${f.comprobante.estadoXubio === 'SUBIDA' ? 'text-ok' : 'text-aviso'}`}>
             Comprobante {f.comprobante.numero} {f.comprobante.estadoXubio === 'SUBIDA' ? 'en Xubio' : 'generado: pendiente de subir a Xubio'}
             {f.comprobante.total !== undefined && ` · ${money(f.comprobante.total)}`}.
           </p>
@@ -244,8 +244,8 @@ export function FaltantesTab({ cuentas, dia, puede }: { cuentas: CuentaBancaria[
         )}
       </Card>
 
-      <Card className={`p-5 ${f.alertas.length ? 'border-amber-700/70' : ''}`}>
-        <p className={`font-semibold ${f.alertas.length ? 'text-amber-200' : ''}`}>D · Alertas: cobros y pagos del extracto que no se cruzaron con nada</p>
+      <Card className={`p-5 ${f.alertas.length ? 'border-aviso/60' : ''}`}>
+        <p className={`font-semibold ${f.alertas.length ? 'text-aviso' : ''}`}>D · Alertas: cobros y pagos del extracto que no se cruzaron con nada</p>
         {f.alertas.length === 0 ? (
           <p className="mt-1 text-xs text-seco">Sin alertas: todo lo demás ya está resuelto.</p>
         ) : (
@@ -255,7 +255,7 @@ export function FaltantesTab({ cuentas, dia, puede }: { cuentas: CuentaBancaria[
               <span>
                 Neto <b className="tabular">{money(totalAlertas)}</b>
               </span>
-              <a href="#bancos/movimientos" className="text-acento underline text-xs">
+              <a href="#bancos/movimientos" className="enlace text-xs">
                 Clasificarlos en Movimientos bancarios
               </a>
             </div>
@@ -264,7 +264,7 @@ export function FaltantesTab({ cuentas, dia, puede }: { cuentas: CuentaBancaria[
       </Card>
 
       {f.resueltos.length > 0 && (
-        <details className="rounded-2xl border border-borde bg-pino px-5 py-3">
+        <details className="rounded-tarjeta border border-borde bg-pino px-5 py-3">
           <summary className="cursor-pointer text-sm text-seco">Ya resuelto ({f.resueltos.length}) · con qué se cruzó cada movimiento</summary>
           <Lista filas={f.resueltos.map(({ m, par }) => [m.descripcion, money(m.importe), par])} cols={['Concepto', 'Importe', 'Se cruzó con']} />
         </details>

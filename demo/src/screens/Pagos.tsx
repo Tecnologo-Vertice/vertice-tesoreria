@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../store'
-import { Badge, BadgeVencimiento, Btn, Desplegable, Empty, Field, inputCls, Modal, SelectorCuenta } from '../components/ui'
+import { Aviso, Badge, BadgeVencimiento, Btn, Desplegable, Empty, Field, inputCls, Modal, SelectorCuenta, claseBtn } from '../components/ui'
 import { cuentasImpuestos, cuentasOrigenDe, cuentasPara, enLista, esVep } from '../lib/cuentas'
 import { SelectorEmpresa, useFiltro } from '../components/Filtros'
 import { ModalFormaPago, etiquetaFormaPago } from '../components/Tesoreria'
@@ -139,7 +139,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
               <div
                 key={f.id}
                 onClick={() => puedePagar && !otraEmpresa && !frenada && toggle(f.id)}
-                className={`flex items-center gap-4 px-4 py-3 rounded-xl border transition-colors ${puedePagar && !esNc ? 'cursor-pointer' : ''} ${marcada ? 'border-dorado bg-dorado/10' : 'border-borde bg-pino hover:bg-suave/60'} ${otraEmpresa && !esNc ? 'opacity-40 cursor-not-allowed' : ''} ${frenada ? 'border-red-400/50 cursor-not-allowed' : ''}`}
+                className={`flex items-center gap-4 px-4 py-3 rounded-tarjeta border transition-colors ${puedePagar && !esNc ? 'cursor-pointer' : ''} ${marcada ? 'border-dorado bg-dorado/10' : 'border-borde bg-pino hover:bg-suave/60'} ${otraEmpresa && !esNc ? 'opacity-40 cursor-not-allowed' : ''} ${frenada ? 'border-red-400/50 cursor-not-allowed' : ''}`}
                 title={esNc ? 'Una nota de crédito no se paga: se aplica a una factura' : otraEmpresa ? 'Un pago agrupa facturas de una sola empresa' : frenada ? 'No se puede pagar: el CUIT del proveedor no pasa el control' : ''}
               >
                 {puedePagar && !esNc && <input type="checkbox" readOnly disabled={frenada} checked={marcada} className="accent-dorado w-4 h-4" />}
@@ -163,9 +163,9 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                   <p className="text-xs text-seco">
                     {f.tipo} {nroComprobante(f.puntoVenta, f.numero)} · {f.metodoPago} · {f.cuentaContable}
                   </p>
-                  {f.xubioError && <p className="text-[0.6875rem] text-red-300 mt-0.5">Xubio: {f.xubioError}</p>}
+                  {f.xubioError && <p className="text-[0.6875rem] text-error mt-0.5">Xubio: {f.xubioError}</p>}
                   {ctl && !ctl.pasa && (
-                    <p className="text-[0.6875rem] text-red-300 mt-0.5">
+                    <p className="text-[0.6875rem] text-error mt-0.5">
                       {ctl.bloquea ? 'No se puede pagar ni vincular. ' : 'Aviso: '}
                       {ctl.motivo}
                     </p>
@@ -177,21 +177,21 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                           ev.stopPropagation()
                           setConfirmarCuit(f)
                         }}
-                        className="text-[0.6875rem] text-acento underline mt-0.5 mr-3"
+                        className={`${claseBtn('discreto', true)} mt-2 mr-2`}
                       >
                         Confirmar CUIT
                       </button>
                     ) : (
                       <p className="text-[0.6875rem] text-seco mt-0.5">Lo tiene que confirmar un Controller.</p>
                     ))}
-                  {ctl?.aviso && <p className="text-[0.6875rem] text-amber-300 mt-0.5">{ctl.aviso}</p>}
+                  {ctl?.aviso && <p className="text-[0.6875rem] text-aviso mt-0.5">{ctl.aviso}</p>}
                   {esNc && puedePagar && (
                     <button
                       onClick={(ev) => {
                         ev.stopPropagation()
                         setNcModal(f.id)
                       }}
-                      className="text-[0.6875rem] text-acento underline mt-0.5 mr-3"
+                      className={`${claseBtn('discreto', true)} mt-2 mr-2`}
                     >
                       Aplicar a una factura
                     </button>
@@ -202,7 +202,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                         ev.stopPropagation()
                         setVincular({ facturaId: f.id })
                       }}
-                      className="text-[0.6875rem] text-acento underline mt-0.5 mr-3"
+                      className={`${claseBtn('discreto', true)} mt-2 mr-2`}
                     >
                       Vincular pago sin factura
                     </button>
@@ -213,7 +213,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                         ev.stopPropagation()
                         setFormaPago(f)
                       }}
-                      className="text-[0.6875rem] text-acento underline mt-0.5 mr-3"
+                      className={`${claseBtn('discreto', true)} mt-2 mr-2`}
                     >
                       Forma de pago
                     </button>
@@ -224,7 +224,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                         ev.stopPropagation()
                         void subirFacturaXubio(f.id)
                       }}
-                      className="text-[0.6875rem] text-acento underline mt-0.5"
+                      className={`${claseBtn('discreto', true)} mt-2`}
                     >
                       {f.estadoXubio === 'ERROR' ? 'Reintentar subida a Xubio' : modo === 'demo' ? 'Subir a Xubio (simulado)' : 'Subir a Xubio'}
                     </button>
@@ -261,7 +261,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
               <div
                 key={f.id}
                 onClick={() => puedePagar && setSelPagadas((s) => (s.includes(f.id) ? s.filter((x) => x !== f.id) : [...s, f.id]))}
-                className={`flex items-center gap-4 px-4 py-3 rounded-xl border ${puedePagar ? 'cursor-pointer' : ''} ${marcadaMail ? 'border-dorado bg-dorado/10' : 'border-borde bg-pino'}`}
+                className={`flex items-center gap-4 px-4 py-3 rounded-tarjeta border ${puedePagar ? 'cursor-pointer' : ''} ${marcadaMail ? 'border-dorado bg-dorado/10' : 'border-borde bg-pino'}`}
               >
                 {puedePagar && <input type="checkbox" readOnly checked={marcadaMail} className="accent-dorado w-4 h-4" aria-label="Elegir para el mail" />}
                 <div className="flex-1 min-w-0">
@@ -279,7 +279,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                   {puedePagar && pg && (
                     <div className="flex flex-wrap gap-3 mt-0.5 text-[0.6875rem]">
                       <button
-                        className="text-acento underline"
+                        className={`${claseBtn('discreto', true)}`}
                         onClick={(ev) => {
                           ev.stopPropagation()
                           setAdjuntar(pg)
@@ -289,7 +289,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                       </button>
                       {pg.comprobante && (
                         <button
-                          className="text-red-300 underline"
+                          className={`${claseBtn('peligro', true)}`}
                           onClick={(ev) => {
                             ev.stopPropagation()
                             if (window.confirm('¿Quitar el comprobante de este pago? El archivo no se borra, pero el pago queda sin comprobante.')) void quitarComprobantePago(pg.id)
@@ -320,7 +320,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
             const e = empresa(f.empresaId)
             const xubio = ESTADO_XUBIO[f.estadoXubio] ?? { label: f.estadoXubio, tone: 'neutro' as const }
             return (
-              <div key={f.id} className="flex items-center gap-4 px-4 py-3 rounded-xl border border-borde bg-pino">
+              <div key={f.id} className="flex items-center gap-4 px-4 py-3 rounded-tarjeta border border-borde bg-pino">
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2 mb-0.5">
                     {filtroNc.esNueva(f) && <Badge tone="azul">Nueva</Badge>}
@@ -333,14 +333,14 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                   <p className="text-xs text-seco">
                     {f.tipo} {nroComprobante(f.puntoVenta, f.numero)} · emitida {fecha(f.fecha)} · {f.cuentaContable}
                   </p>
-                  {f.xubioError && <p className="text-[0.6875rem] text-red-300 mt-0.5">Xubio: {f.xubioError}</p>}
+                  {f.xubioError && <p className="text-[0.6875rem] text-error mt-0.5">Xubio: {f.xubioError}</p>}
                   {puedePagar && !aplicada && (
-                    <button onClick={() => setNcModal(f.id)} className="text-[0.6875rem] text-acento underline mt-0.5 mr-3">
+                    <button onClick={() => setNcModal(f.id)} className={`${claseBtn('discreto', true)} mt-2 mr-2`}>
                       Aplicar a una factura
                     </button>
                   )}
                   {puedeXubio && e.erp === 'XUBIO' && (f.estadoXubio === 'PENDIENTE' || f.estadoXubio === 'ERROR') && (
-                    <button onClick={() => void subirFacturaXubio(f.id)} className="text-[0.6875rem] text-acento underline mt-0.5">
+                    <button onClick={() => void subirFacturaXubio(f.id)} className={`${claseBtn('discreto', true)} mt-2`}>
                       {f.estadoXubio === 'ERROR' ? 'Reintentar subida a Xubio' : modo === 'demo' ? 'Subir a Xubio (simulado)' : 'Subir a Xubio'}
                     </button>
                   )}
@@ -369,7 +369,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
             const prov = proveedor(p.proveedorId)
             const dias = Math.max(0, Math.floor((Date.now() - new Date(p.cargadoEn).getTime()) / 86400000))
             return (
-              <div key={p.id} className="flex items-center gap-4 px-4 py-3 rounded-xl border border-borde bg-pino">
+              <div key={p.id} className="flex items-center gap-4 px-4 py-3 rounded-tarjeta border border-borde bg-pino">
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2 mb-0.5">
                     <Badge tone="dorado">{empresa(p.empresaId).corto}</Badge>
@@ -392,10 +392,10 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                   </p>
                   {puedePagar && p.gestion !== 'HOJA' && (
                     <div className="flex flex-wrap gap-3 mt-0.5 text-[0.6875rem]">
-                      <button className="text-acento underline" onClick={() => setVincular({ pagoId: p.id })}>
+                      <button className={`${claseBtn('discreto', true)}`} onClick={() => setVincular({ pagoId: p.id })}>
                         Vincular a una factura
                       </button>
-                      <button className="text-acento underline" onClick={() => setCorregir(p)}>
+                      <button className={`${claseBtn('discreto', true)}`} onClick={() => setCorregir(p)}>
                         Corregir proveedor
                       </button>
                     </div>
@@ -416,7 +416,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
           </div>
           {nFaltaComprobante === 0 && <Empty texto={empresaLista ? 'No hay pagos esperando comprobante de esta empresa.' : 'No hay pagos esperando comprobante.'} />}
           {yaPagadasVista.map((fa) => (
-            <div key={fa.id} className="flex items-center gap-4 px-4 py-3 rounded-xl border border-borde bg-pino">
+            <div key={fa.id} className="flex items-center gap-4 px-4 py-3 rounded-tarjeta border border-borde bg-pino">
               <div className="flex-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2 mb-0.5">
                   <Badge tone="dorado">{empresa(fa.empresaId).corto}</Badge>
@@ -427,7 +427,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                   {fa.tipo} {nroComprobante(fa.puntoVenta, fa.numero)} · {fa.yaPagadaSegunAdmin}
                 </p>
                 {puedePagar && (
-                  <button className="text-[0.6875rem] text-acento underline mt-0.5" onClick={() => setModal({ facturaIds: [fa.id] })}>
+                  <button className={`${claseBtn('discreto', true)} mt-2`} onClick={() => setModal({ facturaIds: [fa.id] })}>
                     Cargar el pago con su comprobante
                   </button>
                 )}
@@ -436,7 +436,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
             </div>
           ))}
           {faltaComprobanteVista.map((p) => (
-            <div key={p.id} className="flex items-center gap-4 px-4 py-3 rounded-xl border border-borde bg-pino">
+            <div key={p.id} className="flex items-center gap-4 px-4 py-3 rounded-tarjeta border border-borde bg-pino">
               <div className="flex-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2 mb-0.5">
                   <Badge tone="dorado">{empresa(p.empresaId).corto}</Badge>
@@ -450,7 +450,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                   {p.cuentaOrigen ? ` · ${p.cuentaOrigen}` : ''}
                 </p>
                 {puedePagar && (
-                  <button className="text-[0.6875rem] text-acento underline mt-0.5" onClick={() => setAdjuntar(p)}>
+                  <button className={`${claseBtn('discreto', true)} mt-2`} onClick={() => setAdjuntar(p)}>
                     Adjuntar el comprobante
                   </button>
                 )}
@@ -532,7 +532,7 @@ function ModalMails({ facturaIds, onClose }: { facturaIds: string[]; onClose: ()
             const valido = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to.trim())
             const hecho = abiertos.includes(m.clave)
             return (
-              <div key={m.clave} className={`rounded-xl border p-4 space-y-3 ${hecho ? 'border-dorado/60' : 'border-borde'}`}>
+              <div key={m.clave} className={`rounded-tarjeta border p-4 space-y-3 ${hecho ? 'border-dorado/60' : 'border-borde'}`}>
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="font-semibold">{m.proveedor || 'Proveedor sin nombre'}</p>
                   <Badge tone="dorado">{m.empresa}</Badge>
@@ -557,7 +557,7 @@ function ModalMails({ facturaIds, onClose }: { facturaIds: string[]; onClose: ()
                 <Field label="Asunto">
                   <p className="text-sm">{m.subject}</p>
                 </Field>
-                <pre className="text-[0.8125rem] whitespace-pre-wrap rounded-lg bg-suave/50 p-3 max-h-64 overflow-auto font-sans">{m.body}</pre>
+                <pre className="text-[0.8125rem] whitespace-pre-wrap rounded-control bg-suave/50 p-3 max-h-64 overflow-auto font-sans">{m.body}</pre>
                 <div className="flex justify-end">
                   {valido ? (
                     <a
@@ -568,19 +568,19 @@ function ModalMails({ facturaIds, onClose }: { facturaIds: string[]; onClose: ()
                         setAbiertos((a) => (a.includes(m.clave) ? a : [...a, m.clave]))
                         void marcarMailPreparado(m.facturaIds)
                       }}
-                      className="inline-flex items-center h-10 px-4 rounded-xl bg-dorado text-pino font-bold text-sm hover:opacity-90"
+                      className={claseBtn('primario')}
                     >
                       Abrir en Gmail
                     </a>
                   ) : (
-                    <p className="text-xs text-red-300">Falta el mail del proveedor</p>
+                    <Aviso tipo="error" compacto>Falta el mail del proveedor</Aviso>
                   )}
                 </div>
               </div>
             )
           })}
           <div className="flex justify-end">
-            <Btn variant="fantasma" onClick={onClose}>
+            <Btn variant="secundario" onClick={onClose}>
               Cerrar
             </Btn>
           </div>
@@ -632,7 +632,7 @@ function ModalAplicarNc({ ncId, onClose }: { ncId: string; onClose: () => void }
           </>
         )}
         <div className="flex justify-end gap-2">
-          <Btn variant="fantasma" onClick={onClose}>
+          <Btn variant="secundario" onClick={onClose}>
             Cancelar
           </Btn>
           <Btn
@@ -664,7 +664,7 @@ function ModalConfirmarCuit({ factura, onClose }: { factura: Factura; onClose: (
         <p className="text-sm">
           {p?.nombre} · CUIT {p?.cuit ? fmtCuit(p.cuit) : ''} · {empresa(factura.empresaId).nombre}
         </p>
-        <p className="text-xs text-red-300">{factura.controlCuit?.motivo}</p>
+        <Aviso tipo="error" compacto>{factura.controlCuit?.motivo}</Aviso>
         <p className="text-xs text-seco">Confirmá solo si este CUIT es el correcto para esta empresa. Vale para todas las facturas de este proveedor en esta empresa y queda en la auditoría.</p>
         <Field label="Por qué es el correcto" marcado={!motivo.trim() ? 'falta' : undefined}>
           <input value={motivo} onChange={(ev) => setMotivo(ev.target.value)} className={inputCls} placeholder="Ej.: servicios que Vértice le factura a Beratung" aria-label="Motivo" />
@@ -717,7 +717,7 @@ function ModalVincular({ pagoId, facturaId, onClose }: { pagoId?: string; factur
   return (
     <Modal titulo="Vincular pago sin factura" onClose={onClose} ancho="max-w-xl">
       <div className="space-y-4">
-        <div className="rounded-xl border border-borde px-4 py-3 text-sm">
+        <div className="rounded-tarjeta border border-borde px-4 py-3 text-sm">
           {pago ? (
             <>
               <p className="font-semibold">
@@ -741,7 +741,7 @@ function ModalVincular({ pagoId, facturaId, onClose }: { pagoId?: string; factur
         <p className="text-xs text-seco">
           {pago ? 'Elegí la factura a la que corresponde.' : 'Elegí el pago que corresponde a esta factura.'} La factura baja por lo pagado y el pago pasa a ser el pago de esa factura; no se crea otro pago ni otro envío a Xubio.
         </p>
-        <div className="max-h-64 overflow-y-auto rounded-lg border border-borde divide-y divide-borde/60">
+        <div className="max-h-64 overflow-y-auto rounded-control border border-borde divide-y divide-borde/60">
           {pago && facturasPosibles.length === 0 && <p className="p-3 text-xs text-seco">No hay facturas aprobadas de este proveedor con saldo. Cuando llegue y se apruebe, se puede vincular desde acá.</p>}
           {!pago && pagosPosibles.length === 0 && <p className="p-3 text-xs text-seco">No hay pagos sin factura de este proveedor.</p>}
           {pago &&
@@ -765,8 +765,8 @@ function ModalVincular({ pagoId, facturaId, onClose }: { pagoId?: string; factur
               </label>
             ))}
         </div>
-        {frenadaVinculo && <p className="text-xs text-red-300">No se puede vincular: {facturaElegida?.controlCuit?.motivo}</p>}
-        {elegido && sobra >= 1 && <p className="text-xs text-amber-300">El pago es {money(sobra)} mayor que el saldo de la factura: se aplica el saldo y la diferencia queda anotada en el pago.</p>}
+        {frenadaVinculo && <Aviso tipo="error" compacto>No se puede vincular: {facturaElegida?.controlCuit?.motivo}</Aviso>}
+        {elegido && sobra >= 1 && <Aviso tipo="advertencia" compacto>El pago es {money(sobra)} mayor que el saldo de la factura: se aplica el saldo y la diferencia queda anotada en el pago.</Aviso>}
         {elegido && queda >= 1 && <p className="text-xs text-seco">Queda un saldo de {money(queda)} por pagar en la factura.</p>}
         <div className="flex justify-end gap-2">
           <Btn variant="secundario" onClick={onClose}>
@@ -793,7 +793,7 @@ function ModalCorregirProveedor({ pago, onClose }: { pago: Pago; onClose: () => 
         <p className="text-sm">
           Pago de {money(pago.importe)} del {fecha(pago.fecha)} · hoy figura a nombre de <span className="font-semibold">{proveedor(pago.proveedorId)?.nombre ?? pago.proveedorDestino ?? 'nadie'}</span>.
         </p>
-        {yaEnXubio && <p className="text-xs text-red-300">Este pago ya está registrado en Xubio. Si quedó con otro proveedor, primero hay que anular esa orden de pago en Xubio.</p>}
+        {yaEnXubio && <Aviso tipo="error" compacto>Este pago ya está registrado en Xubio. Si quedó con otro proveedor, primero hay que anular esa orden de pago en Xubio.</Aviso>}
         <Field label="Proveedor correcto">
           <Desplegable
             value={provId}
@@ -1050,7 +1050,7 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
         <div className="md:col-span-2 space-y-3">
           <p className="text-[0.625rem] uppercase tracking-widest text-seco">1 · Comprobante</p>
           {!archivo && (
-            <div className="border border-dashed border-borde rounded-xl p-4 text-center space-y-3">
+            <div className="border border-dashed border-borde rounded-tarjeta p-4 text-center space-y-3">
               <input
                 ref={inputArchivo}
                 type="file"
@@ -1068,7 +1068,7 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
                 <>
                   <p className="text-xs text-seco">O probá con uno de ejemplo:</p>
                   {ejemplos.map((c) => (
-                    <button key={c.id} onClick={() => void elegir(c)} className="w-full text-left p-3 rounded-lg border border-borde hover:border-dorado transition-colors">
+                    <button key={c.id} onClick={() => void elegir(c)} className="w-full text-left p-3 rounded-control border border-borde hover:border-dorado transition-colors">
                       <p className="text-sm font-semibold text-crema">{c.nombre}</p>
                       <p className="text-xs text-seco">{c.descripcion}</p>
                     </button>
@@ -1078,11 +1078,11 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
             </div>
           )}
           {archivo && (
-            <div className="rounded-xl border border-borde p-4 space-y-3">
+            <div className="rounded-tarjeta border border-borde p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <p className="text-sm font-semibold truncate">{archivo.nombre}</p>
                 <button
-                  className="text-xs text-seco hover:text-acento"
+                  className={claseBtn('discreto', true)}
                   onClick={() => {
                     setArchivo(null)
                     setLectura(null)
@@ -1091,11 +1091,11 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
                   cambiar
                 </button>
               </div>
-              <div className="h-36 rounded-lg bg-botella border border-borde flex items-center justify-center text-seco text-xs">vista previa del comprobante</div>
+              <div className="h-36 rounded-control bg-botella border border-borde flex items-center justify-center text-seco text-xs">vista previa del comprobante</div>
               {leyendo && (
                 <div className="space-y-2">
-                  <div className="h-3 rounded shimmer" />
-                  <div className="h-3 rounded shimmer w-3/4" />
+                  <div className="h-3 rounded-control shimmer" />
+                  <div className="h-3 rounded-control shimmer w-3/4" />
                   <p className="text-xs text-acento">✦ La IA está leyendo el comprobante…</p>
                 </div>
               )}
@@ -1107,7 +1107,7 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
               {lectura && !lectura.simulada && (
                 <div className="text-xs space-y-1">
                   <p className="text-acento">✦ Leído · confianza {Math.round(lectura.confianza * 100)}%</p>
-                  {lectura.confianza < 0.7 && <p className="text-amber-300">Imagen poco legible: revisá importe y fecha antes de confirmar.</p>}
+                  {lectura.confianza < 0.7 && <Aviso tipo="advertencia" compacto>Imagen poco legible: revisá importe y fecha antes de confirmar.</Aviso>}
                   {lectura.beneficiario && (
                     <p className="text-seco">
                       Beneficiario: <span className="text-crema">{lectura.beneficiario}</span>
@@ -1215,7 +1215,7 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
           </div>
 
           <p className="text-[0.625rem] uppercase tracking-widest text-seco pt-2">3 · Facturas que cancela</p>
-          <div className="max-h-40 overflow-y-auto rounded-lg border border-borde divide-y divide-borde/60">
+          <div className="max-h-40 overflow-y-auto rounded-control border border-borde divide-y divide-borde/60">
             {facturasEmpresa.length === 0 && <p className="p-3 text-xs text-seco">Esta empresa no tiene facturas para pagar.</p>}
             {facturasEmpresa.map((f) => {
               const on = vinculadas.includes(f.id)
@@ -1235,11 +1235,11 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
             <p className="text-xs text-seco">
               Vinculado {money(totalVinculado)} · pago {money(importe)} ·{' '}
               {Math.abs(totalVinculado - importe) < 1 ? (
-                <span className="text-emerald-300">cancela el 100 %</span>
+                <span className="text-ok">cancela el 100 %</span>
               ) : importe < totalVinculado ? (
-                <span className="text-amber-300">pago parcial ({Math.round((importe / totalVinculado) * 100)} %)</span>
+                <span className="text-aviso">pago parcial ({Math.round((importe / totalVinculado) * 100)} %)</span>
               ) : (
-                <span className="text-red-300">el pago supera lo vinculado: cargá el excedente como un pago aparte</span>
+                <span className="text-error">el pago supera lo vinculado: cargá el excedente como un pago aparte</span>
               )}
             </p>
           )}
@@ -1247,7 +1247,7 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
           {vinculadas.length === 0 && proyecciones.length > 0 && (
             <>
               <p className="text-[0.625rem] uppercase tracking-widest text-seco pt-2">Proyección del Flujo que cubre este pago (opcional)</p>
-              <div className="max-h-40 overflow-y-auto rounded-lg border border-borde divide-y divide-borde/60">
+              <div className="max-h-40 overflow-y-auto rounded-control border border-borde divide-y divide-borde/60">
                 <label className={`flex items-center gap-3 px-3 py-2 text-xs cursor-pointer ${proyElegida === '' ? 'bg-dorado/10' : 'hover:bg-suave/60'}`}>
                   <input type="radio" name="proyeccion" checked={proyElegida === ''} onChange={() => setProyElegida('')} className="accent-dorado" />
                   <span className="flex-1">Ninguna</span>
@@ -1294,8 +1294,8 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
             />
           </Field>
           {vep && (
-            <div className="rounded-md border border-dorado/40 p-2 text-xs text-crema">
-              <p className="text-dorado mb-1">Es un VEP de ARCA: ¿a qué cuenta de impuestos de la empresa va?</p>
+            <div className="rounded-control border border-borde-fuerte p-3 text-xs text-crema">
+              <p className="text-acento font-semibold mb-1">Es un VEP de ARCA: ¿a qué cuenta de impuestos de la empresa va?</p>
               {impuestosEmpresa.length === 0 && <p className="text-seco">No hay cuentas de impuestos en el plan de esta empresa. Elegila en la lista.</p>}
               {impuestosEmpresa.map((c) => (
                 <button
@@ -1305,7 +1305,8 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
                     setCuenta(c)
                     marcar('cuenta')
                   }}
-                  className={`m-0.5 px-2 py-1 rounded border text-xs ${c === cuenta ? 'bg-dorado text-black border-dorado' : 'border-dorado/40 hover:bg-dorado/20'}`}
+                  aria-pressed={c === cuenta}
+                  className={`m-0.5 px-3 min-h-8 rounded-pastilla border text-xs transition-colors ${c === cuenta ? 'bg-dorado text-sobre-oro border-oro-borde font-bold' : 'border-borde-fuerte text-crema hover:border-acento hover:text-acento'}`}
                 >
                   {c}
                 </button>
@@ -1323,7 +1324,7 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
           </p>
 
           {frenadasCuit.length > 0 && (
-            <div className="rounded-lg border border-red-400/50 bg-red-500/10 px-3 py-2 text-xs text-red-300 space-y-1" role="alert">
+            <Aviso tipo="error" compacto>
               <p className="font-semibold">No se puede pagar: el CUIT del proveedor no pasa el control.</p>
               {frenadasCuit.map((f) => (
                 <p key={f.id}>
@@ -1331,10 +1332,10 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
                 </p>
               ))}
               <p>Sacala de este pago o corregí el proveedor de la factura.</p>
-            </div>
+            </Aviso>
           )}
           <div className="flex justify-end gap-2 pt-3 border-t border-borde">
-            <Btn variant="fantasma" onClick={onClose}>
+            <Btn variant="secundario" onClick={onClose}>
               Cancelar
             </Btn>
             <Btn disabled={falta || excede || leyendo || guardando || frenadasCuit.length > 0} onClick={() => void confirmar()} title={frenadasCuit.length ? 'El CUIT del proveedor no pasa el control' : motivoFalta || (excede ? 'El pago supera lo vinculado' : '')}>

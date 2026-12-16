@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../store'
 import type { Cheque, TipoCheque } from '../types'
-import { Badge, Btn, Desplegable, Empty, Field, inputCls, Kpi, Modal, Tabs } from '../components/ui'
+import { Badge, Btn, Desplegable, Empty, Field, inputCls, Kpi, Modal, Tabs, claseBtn } from '../components/ui'
 import { AvisoTesoreria, CampoMonto, ModalAnulacionManual, ModalMotivo, PUEDE_ANULAR_XUBIO_A_MANO } from '../components/Tesoreria'
 import { addDays, fecha, iso, money, parseIso } from '../lib/format'
 import { ESTADO_CHEQUE, parseMonto, sumarHabiles } from '../lib/tesoreria'
@@ -165,7 +165,7 @@ export function Cheques() {
           <Btn variant="secundario" className="!h-7 !px-2.5 !text-[0.75rem]" onClick={() => rango(...rangoMes(mesAnterior(mes)))}>
             Mes pasado
           </Btn>
-          <Btn variant="fantasma" className="!h-7 !text-[0.75rem]" disabled={!hayFiltros} onClick={limpiar}>
+          <Btn variant="discreto" chico disabled={!hayFiltros} onClick={limpiar}>
             Limpiar
           </Btn>
         </div>
@@ -180,7 +180,7 @@ export function Cheques() {
 
       {lista.length === 0 && <Empty texto="No hay cheques para esta selección." />}
       {lista.length > 0 && (
-        <div className="overflow-auto max-h-[70vh] max-w-full rounded-xl border border-borde">
+        <div className="overflow-auto max-h-[70vh] max-w-full rounded-tarjeta border border-borde">
           <table className="w-full text-sm">
             <thead className="text-[0.625rem] uppercase tracking-[0.14em] text-seco">
               <tr>
@@ -200,14 +200,14 @@ export function Cheques() {
                 const prov = c.proveedorId && !c.acreedor ? proveedor(c.proveedorId) : undefined
                 const xubioPend = c.anulacionXubio === 'PENDIENTE' || c.anulacionXubio === 'ERROR'
                 return (
-                  <tr key={c.id} data-cheque={c.numero} className={`align-top ${vencido ? 'bg-red-950/20' : ''}`}>
+                  <tr key={c.id} data-cheque={c.numero} className={`align-top ${vencido ? 'bg-error/10' : ''}`}>
                     <td className="px-3 py-2.5 whitespace-nowrap">
-                      <span className={`tabular ${vencido ? 'text-red-300 font-semibold' : cobro === t.hoy ? 'text-acento font-semibold' : ''} ${c.estado === 'DEBITADO' ? '' : 'italic'}`} title={c.estado === 'DEBITADO' ? 'Fecha en que se debitó' : 'Fecha de cobro prevista'}>
+                      <span className={`tabular ${vencido ? 'text-error font-semibold' : cobro === t.hoy ? 'text-acento font-semibold' : ''} ${c.estado === 'DEBITADO' ? '' : 'italic'}`} title={c.estado === 'DEBITADO' ? 'Fecha en que se debitó' : 'Fecha de cobro prevista'}>
                         {fecha(cobro)}
                       </span>
                       <div className="flex flex-wrap gap-1 mt-0.5">
                         {cobro === t.hoy && <span className="text-[0.625rem] text-acento">hoy</span>}
-                        {vencido && <span className="text-[0.625rem] text-red-300">vencido sin marcar</span>}
+                        {vencido && <span className="text-[0.625rem] text-error">vencido sin marcar</span>}
                         {c.estado === 'DEBITADO' && cobro > t.hoy && <Badge tone="naranja" title="Está debitado pero con fecha de cobro futura">Fecha futura</Badge>}
                       </div>
                     </td>
@@ -261,16 +261,16 @@ export function Cheques() {
                       <div className="flex flex-col items-start gap-1">
                         {puede && abierto && (
                           <>
-                            <button className="text-acento underline" onClick={() => setDebitar(c)}>
+                            <button className={`${claseBtn('discreto', true)}`} onClick={() => setDebitar(c)}>
                               Marcar debitado
                             </button>
-                            <button className="text-red-300 underline" onClick={() => setAnular(c)}>
+                            <button className={`${claseBtn('peligro', true)}`} onClick={() => setAnular(c)}>
                               Anular
                             </button>
                           </>
                         )}
                         {puedeXubio && xubioPend && (
-                          <button className="text-acento underline" onClick={() => setAMano(c)}>
+                          <button className={`${claseBtn('discreto', true)}`} onClick={() => setAMano(c)}>
                             Ya la anulé en Xubio
                           </button>
                         )}
@@ -328,7 +328,7 @@ function ModalDebitado({ cheque, onClose }: { cheque: Cheque; onClose: () => voi
   return (
     <Modal titulo="Marcar cheque debitado" onClose={onClose} ancho="max-w-lg">
       <div className="space-y-4">
-        <div className="rounded-xl border border-borde px-4 py-3 text-sm">
+        <div className="rounded-tarjeta border border-borde px-4 py-3 text-sm">
           <p className="font-semibold">{cheque.acreedor ?? cheque.beneficiario}</p>
           <p className="text-seco text-xs">
             {money(cheque.importe)} · pago {fecha(cheque.fechaPago)}
@@ -464,7 +464,7 @@ function ModalEmitir({ onClose }: { onClose: () => void }) {
               {candidatos.map((p) => {
                 const m = sel.includes(p.id)
                 return (
-                  <label key={p.id} className={`flex items-center gap-3 px-3 py-2 rounded-xl border cursor-pointer text-sm ${m ? 'border-dorado bg-dorado/10' : 'border-borde'}`}>
+                  <label key={p.id} className={`flex items-center gap-3 px-3 py-2 rounded-control border cursor-pointer text-sm ${m ? 'border-dorado bg-dorado/10' : 'border-borde'}`}>
                     <input type="checkbox" className="accent-dorado w-4 h-4" checked={m} onChange={() => setSel((s) => (m ? s.filter((x) => x !== p.id) : [...s, p.id]))} />
                     <span className="flex-1 truncate">
                       {proveedor(p.proveedorId)?.nombre ?? p.proveedorDestino ?? p.descripcion} <span className="text-seco">· {fecha(p.fecha)}</span>

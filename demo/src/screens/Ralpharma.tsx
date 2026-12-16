@@ -77,7 +77,7 @@ export function Ralpharma() {
                     <>
                       {' '}
                       ·{' '}
-                      <button onClick={() => void abrirArchivo('facturas', f.pdfPath!)} className="text-acento underline">
+                      <button onClick={() => void abrirArchivo('facturas', f.pdfPath!)} className="enlace">
                         ver PDF
                       </button>
                     </>
@@ -136,7 +136,7 @@ export function Ralpharma() {
         <div className="space-y-2">
           {facturasHechas.length + pagosHechos.length === 0 && <Empty texto="Todavía no se confirmó ninguna carga." />}
           {facturasHechas.map((f) => (
-            <div key={f.id} className="flex items-center gap-3 px-4 py-2 rounded-xl border border-borde bg-pino text-sm">
+            <div key={f.id} className="flex items-center gap-3 px-4 py-2 rounded-tarjeta border border-borde bg-pino text-sm">
               <Badge tone="verde">Factura</Badge>
               <span className="flex-1 truncate">
                 {empresa(f.empresaId).corto} · {proveedor(f.proveedorId)?.nombre} · {nroComprobante(f.puntoVenta, f.numero)}
@@ -148,7 +148,7 @@ export function Ralpharma() {
             </div>
           ))}
           {pagosHechos.map((p) => (
-            <div key={p.id} className="flex items-center gap-3 px-4 py-2 rounded-xl border border-borde bg-pino text-sm">
+            <div key={p.id} className="flex items-center gap-3 px-4 py-2 rounded-tarjeta border border-borde bg-pino text-sm">
               <Badge tone="verde">Pago</Badge>
               <span className="flex-1 truncate">
                 {empresa(p.empresaId).corto} · {proveedor(p.proveedorId)?.nombre ?? p.descripcion}

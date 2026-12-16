@@ -59,7 +59,7 @@ export function Vencimientos() {
               <td className="px-4 py-2.5">
                 <Badge tone={e.erp === 'XUBIO' ? 'verde' : 'naranja'}>{e.erp === 'XUBIO' ? 'Xubio' : 'Ralpharma'}</Badge>
               </td>
-              <td className={`px-4 py-2.5 ${vencido > 0 ? 'text-red-300' : 'text-seco'}`}>{vencido > 0 ? money(vencido) : '—'}</td>
+              <td className={`px-4 py-2.5 ${vencido > 0 ? 'text-error' : 'text-seco'}`}>{vencido > 0 ? money(vencido) : '—'}</td>
               <td className={`px-4 py-2.5 ${semana > 0 ? 'text-acento' : 'text-seco'}`}>{semana > 0 ? money(semana) : '—'}</td>
               <td className="px-4 py-2.5">{mes > 0 ? money(mes) : '—'}</td>
               <td className="px-4 py-2.5 font-semibold">{money(total)}</td>

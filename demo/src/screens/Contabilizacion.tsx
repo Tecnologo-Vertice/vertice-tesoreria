@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useStore } from '../store'
-import { Badge, Btn, Card, Desplegable, Empty, Field, inputCls,SelectorCuenta, TablaDatos } from '../components/ui'
+import { Aviso, Badge, Btn, Card, Desplegable, Empty, Field, inputCls, SelectorCuenta, TablaDatos, claseBtn } from '../components/ui'
 import { cuentasOrigenDe, cuentasPara, enLista, sugerirCuentaOrigen } from '../lib/cuentas'
 import { useFiltro } from '../components/Filtros'
 import { fecha, fechaHora, fmtCuit, money, moneyShort, nroComprobante } from '../lib/format'
@@ -73,7 +73,7 @@ export function Contabilizacion({ tab }: { tab: TabContabilizacion }) {
       {aCargo && (
         <div className="flex flex-wrap items-center gap-3 text-sm" data-testid="empresas-a-cargo">
           <span className="text-seco">{soloMias ? `Mostrando tus empresas: ${aCargo.map((id) => empresa(id).corto).join(', ')}.` : 'Mostrando todas las empresas que ves.'}</span>
-          <button className="text-acento underline" onClick={() => setSoloMias(!soloMias)}>
+          <button className={`${claseBtn('discreto', true)}`} onClick={() => setSoloMias(!soloMias)}>
             {soloMias ? 'Ver todas' : 'Ver solo las mías'}
           </button>
         </div>
@@ -82,7 +82,7 @@ export function Contabilizacion({ tab }: { tab: TabContabilizacion }) {
       <p className="text-sm text-seco tabular">
         {listaActual.length} {listaActual.length === 1 ? 'pago' : 'pagos'} · {moneyShort(listaActual.reduce((a, p) => a + p.importe, 0))}
         {tab === 'PENDIENTES' && sinCuenta > 0 && (
-          <span className="ml-3 text-amber-300">
+          <span className="ml-3 text-aviso">
             {sinCuenta} sin cuenta definida
           </span>
         )}
@@ -153,11 +153,11 @@ function TarjetaPago({ p, empresaNombre, erp, nueva }: { p: Pago; empresaNombre:
   }
 
   const comprobante = p.comprobanteUrl ? (
-    <a href={p.comprobanteUrl} target="_blank" rel="noreferrer" className="text-acento font-bold hover:underline">
+    <a href={p.comprobanteUrl} target="_blank" rel="noreferrer" className="enlace">
       Abrir en Drive
     </a>
   ) : p.comprobante ? (
-    <button onClick={() => void abrirArchivo('comprobantes', p.comprobante)} className="text-acento font-bold hover:underline">
+    <button onClick={() => void abrirArchivo('comprobantes', p.comprobante)} className="enlace">
       {p.comprobante.split('/').pop()}
     </button>
   ) : undefined
@@ -208,63 +208,61 @@ function TarjetaPago({ p, empresaNombre, erp, nueva }: { p: Pago; empresaNombre:
                 `${f.tipo} ${nroComprobante(f.puntoVenta, f.numero)}`,
                 <span key={f.id}>
                   {money(f.total)}
-                  {f.pagadoPct < 100 && <span className="text-amber-300"> · {f.pagadoPct}% pagado</span>}
+                  {f.pagadoPct < 100 && <span className="text-aviso"> · {f.pagadoPct}% pagado</span>}
                 </span>,
               ]),
               ['Contabilizado', p.contabilizadoEn ? `${p.contabilizadoPor} · ${fechaHora(p.contabilizadoEn)}` : undefined],
             ]}
           />
           {sinLeer && (
-            <div className="rounded-xl bg-amber-950/40 border border-amber-900 text-amber-200 text-[0.8125rem] p-3">
+            <Aviso tipo="advertencia">
               La IA no pudo leer el comprobante ({p.estadoExtraccion}). Revisá importe, banco y fecha mirándolo antes de contabilizar.
-            </div>
+            </Aviso>
           )}
-          {p.avisoImporte && <div className="rounded-xl bg-amber-950/40 border border-amber-900 text-amber-200 text-[0.8125rem] p-3">{p.avisoImporte}</div>}
+          {p.avisoImporte && <Aviso tipo="advertencia">{p.avisoImporte}</Aviso>}
           {p.posibleDuplicado && (
-            <div className="rounded-xl bg-amber-950/40 border border-amber-900 text-amber-200 text-[0.8125rem] p-3">
+            <Aviso tipo="advertencia">
               Posible pago duplicado: se parece a {p.posibleDuplicado}. Revisalo antes de contabilizar; si es otro pago, seguí normal.
-            </div>
+            </Aviso>
           )}
-          {p.avisoCheque && <div className="rounded-xl bg-suave border border-borde text-seco text-[0.8125rem] p-3">{p.avisoCheque}</div>}
+          {p.avisoCheque && <Aviso tipo="info">{p.avisoCheque}</Aviso>}
           {p.observaciones && (
-            <div className="rounded-xl bg-suave border border-borde p-4">
+            <div className="rounded-tarjeta bg-suave border border-borde p-4">
               <p className="text-[0.625rem] uppercase tracking-[0.16em] font-bold text-seco mb-1">Comentario de {p.cargadoPor}</p>
               <p className="italic text-crema">"{p.observaciones}"</p>
             </div>
           )}
         </div>
 
-        <div className="rounded-xl border border-borde bg-suave/40 p-5 space-y-4 self-start w-full">
+        <div className="rounded-tarjeta border border-borde bg-suave/40 p-5 space-y-4 self-start w-full">
           <p className="text-[0.625rem] uppercase tracking-[0.16em] font-bold text-seco">{hecho ? 'Cómo quedó' : erp === 'XUBIO' ? 'Contabilizar en Xubio' : 'Carga en Ralpharma'}</p>
           {!hecho && !puedeContabilizar && <p className="text-sm text-seco">Lo contabiliza Administración.</p>}
           {envioEnCurso && (
-            <div className="rounded-lg border border-borde bg-suave p-3">
-              <p className="text-[0.8125rem] text-seco leading-snug">
+            <Aviso tipo="info">
                 <b className="text-crema">Envío a Xubio en curso</b> (salió {fechaHora(p.envioXubioEn!)}). Mientras tanto no se puede volver a enviar ni anular.{' '}
                 {resolubleDesde != null
                   ? `Si a las ${new Date(resolubleDesde).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })} sigue sin quedar contabilizado, actualizá la pantalla: acá va a aparecer cómo resolverlo.`
                   : 'Actualizá la pantalla en unos minutos para ver cómo quedó.'}
-              </p>
-            </div>
+              </Aviso>
           )}
           {trabado && !envioEnCurso && (
-            <div className="rounded-lg border border-amber-900 bg-amber-950/40 p-3 space-y-3">
-              <p className="text-[0.8125rem] text-amber-200 leading-snug">
+            <div className="space-y-3">
+              <Aviso tipo="advertencia">
                 <b>Envío a Xubio sin confirmar</b> ({fechaHora(p.envioXubioEn!)}). No se sabe si Xubio creó el comprobante, así que no se puede volver a enviar ni anular
                 hasta resolverlo. {puedeContabilizar ? `Buscalo en Xubio de ${empresaNombre} y elegí qué pasó.` : 'Lo resuelve Administración.'}
-              </p>
+              </Aviso>
               {puedeContabilizar && (
                 <>
                   <Field label="Número del comprobante en Xubio" hint="Solo si lo encontraste en Xubio. Queda contabilizado con la cuenta contable y la forma elegidas abajo, sin enviar nada.">
                     <input id={`xubio-${p.id}`} value={nroXubio} onChange={(ev) => setNroXubio(ev.target.value)} placeholder="Ej.: OP-1234" className={inputCls} />
                   </Field>
                   {confirmandoLiberar && (
-                    <div className="rounded-lg border border-red-500/40 p-3 space-y-2">
-                      <p className="text-[0.8125rem] text-red-200 leading-snug">
+                    <div className="tono-error rounded-control border p-3 space-y-2">
+                      <p className="text-[0.8125rem] text-error leading-snug">
                         ¿Seguro que no está en Xubio de {empresaNombre}? Al liberar, el pago se puede volver a enviar: si el comprobante sí existe, quedaría cargado dos veces.
                       </p>
                       <div className="flex justify-end gap-2">
-                        <Btn variant="fantasma" onClick={() => setConfirmandoLiberar(false)}>
+                        <Btn variant="secundario" onClick={() => setConfirmandoLiberar(false)}>
                           Cancelar
                         </Btn>
                         <Btn variant="peligro" onClick={() => void liberarPagoXubio(p.id, '', {}).then(() => setConfirmandoLiberar(false))}>
@@ -290,11 +288,9 @@ function TarjetaPago({ p, empresaNombre, erp, nueva }: { p: Pago; empresaNombre:
             </div>
           )}
           {loCargaElRobot && (
-            <div className="rounded-lg border border-borde bg-suave p-3">
-              <p className="text-[0.8125rem] text-seco leading-snug">
+            <Aviso tipo="info">
                 <b className="text-crema">Lo carga el robot</b>: este e-cheq está marcado para que lo cargue el robot en Xubio. No se contabiliza desde acá para no duplicarlo.
-              </p>
-            </div>
+              </Aviso>
           )}
           {!hecho && !loCargaElRobot && puedeContabilizar && erp === 'XUBIO' && (
             <>
@@ -312,7 +308,7 @@ function TarjetaPago({ p, empresaNombre, erp, nueva }: { p: Pago; empresaNombre:
                   ]}
                 />
               </Field>
-              {echeq && <p className="text-[0.75rem] text-amber-300 leading-snug">E-cheq: Xubio no deja crear esta orden de pago por API. En seco se verifica igual; en real hay que cargarla a mano.</p>}
+              {echeq && <p className="text-[0.75rem] text-aviso leading-snug">E-cheq: Xubio no deja crear esta orden de pago por API. En seco se verifica igual; en real hay que cargarla a mano.</p>}
               <Field
                 label="Cuenta contable"
                 marcado={!cuenta ? 'falta' : p.sugerenciaOrigen && !p.cuentaContable ? 'ia' : undefined}
@@ -324,7 +320,7 @@ function TarjetaPago({ p, empresaNombre, erp, nueva }: { p: Pago; empresaNombre:
                 <Desplegable value={forma} onChange={(v) => setForma(v as FormaCargaXubio)} opciones={FORMAS.map((f) => ({ value: f.id, label: f.label }))} />
               </Field>
               <div className="flex items-center justify-end gap-3 pt-1">
-                {falta && <p className="text-[0.75rem] text-red-300">{falta}</p>}
+                {falta && <p className="text-[0.75rem] text-error">{falta}</p>}
                 <Btn disabled={!!falta || enviando || trabado} onClick={contabilizar} title={trabado ? 'Primero resolvé el envío sin confirmar' : falta}>
                   {enviando ? 'Registrando en Xubio…' : 'Contabilizar en Xubio'}
                 </Btn>
@@ -340,17 +336,17 @@ function TarjetaPago({ p, empresaNombre, erp, nueva }: { p: Pago; empresaNombre:
             </>
           )}
           {puedeAnular && !anulando && (
-            <button onClick={() => setAnulando(true)} className="text-[0.75rem] text-red-300 hover:underline">
+            <button onClick={() => setAnulando(true)} className={`${claseBtn('peligro', true)}`}>
               Anular este pago
             </button>
           )}
           {puedeAnular && anulando && (
-            <div className="rounded-lg border border-red-500/40 p-3 space-y-2">
+            <div className="tono-error rounded-control border p-3 space-y-2">
               <Field label="Motivo de la anulación" hint="Lo aplicado vuelve a sus facturas. Queda en la auditoría con tu nombre.">
                 <input id={`anular-${p.id}`} autoFocus value={motivoAnular} onChange={(ev) => setMotivoAnular(ev.target.value)} placeholder="Ej.: comprobante equivocado, pago duplicado…" className={inputCls} />
               </Field>
               <div className="flex justify-end gap-2">
-                <Btn variant="fantasma" onClick={() => setAnulando(false)}>
+                <Btn variant="secundario" onClick={() => setAnulando(false)}>
                   Cancelar
                 </Btn>
                 <Btn variant="peligro" disabled={!motivoAnular.trim()} onClick={() => void anularPago(p.id, motivoAnular.trim())}>
@@ -361,7 +357,7 @@ function TarjetaPago({ p, empresaNombre, erp, nueva }: { p: Pago; empresaNombre:
           )}
           {(hecho || p.estado === 'REVISADO') && p.detalleXubio && <p className="text-[0.8125rem] text-seco leading-snug">{p.detalleXubio}</p>}
           {hecho && erp === 'XUBIO' && p.xubioId !== 'RALPHARMA' && (
-            <div className="rounded-lg border border-borde p-3 space-y-2">
+            <div className="rounded-control border border-borde p-3 space-y-2">
               <p className="text-[0.8125rem] text-seco leading-snug">
                 {p.numeroOp ? (
                   <>

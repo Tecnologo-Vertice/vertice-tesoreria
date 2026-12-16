@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useStore } from '../store'
 import { supabase } from '../lib/supabase'
-import { Badge, Btn, Card, Desplegable, Empty, Kpi, Table } from '../components/ui'
+import { Aviso, Badge, Btn, Card, Desplegable, Empty, Kpi, Table } from '../components/ui'
 import { money } from '../lib/format'
 
 // Panel del robot de e-cheqs (solicitarCorridaRobotEcheqs, cancelarCorridaRobotEcheqs y estadoRobotEcheqs del Apps Script).
@@ -218,7 +218,7 @@ export function Robot() {
         )}
       </div>
 
-      {error && <Card className="border-red-700"><p className="text-sm text-red-300">{error}</p></Card>}
+      {error && <Aviso tipo="error">{error}</Aviso>}
       {!panel && !error && <p className="text-seco">Cargando…</p>}
 
       {panel && !panel.habilitado && (
@@ -243,7 +243,7 @@ export function Robot() {
               <Btn disabled={!puede || ocupado} onClick={() => pedir('real', 'op')}>Subir e-cheqs · real</Btn>
               <Btn variant="secundario" disabled={!puede || ocupado} onClick={() => pedir('prueba', 'debito')}>Debitar cobrados · prueba</Btn>
               <Btn disabled={!puede || ocupado} onClick={() => pedir('real', 'debito')}>Debitar cobrados · real</Btn>
-              <Btn variant="fantasma" disabled={!puede || trabajando || !panel.solicitada} onClick={() => void llamar('robot_cancelar_corrida', undefined)}>Cancelar pedido</Btn>
+              <Btn variant="secundario" disabled={!puede || trabajando || !panel.solicitada} onClick={() => void llamar('robot_cancelar_corrida', undefined)}>Cancelar pedido</Btn>
             </div>
             {!puede && <p className="text-xs text-seco mt-3">Tu rol puede mirar pero no pedir corridas.</p>}
             <p className="text-xs text-seco mt-3">El robot mira cada 5 minutos si hay un pedido (si la PC está prendida). La prueba completa el formulario y lo descarta; la real guarda en Xubio. Corridas automáticas: 13 y 17 h, días hábiles.</p>
@@ -261,7 +261,7 @@ export function Robot() {
                   <span className="text-seco">pedida {c.pedida} por {c.pedidoPor || '—'}{c.origen === 'AUTOMATICA' ? ' (automática)' : ''}</span>
                 </p>
                 {c.modo === 'real' && c.modoEntregado === 'prueba' && (
-                  <p className="text-amber-300">Se pidió en real pero el servidor la entregó como prueba: falta encender ROBOT_ECHEQS_ENVIO_REAL.</p>
+                  <Aviso tipo="advertencia" compacto>Se pidió en real pero el servidor la entregó como prueba: falta encender ROBOT_ECHEQS_ENVIO_REAL.</Aviso>
                 )}
                 {c.desde && <p className="text-seco">La tomó a las {c.desde.slice(11)}{c.hasta ? ` y terminó a las ${c.hasta.slice(11)}` : ''}.</p>}
                 {c.estado !== 'pedida' && c.estado !== 'cancelada' && (
@@ -271,7 +271,7 @@ export function Robot() {
                   </>
                 )}
                 {c.avisos.map((a, i) => (
-                  <p key={i} className="text-red-300">{a[0].slice(11)} · {a[1]} {a[2]}</p>
+                  <Aviso key={i} tipo="error" compacto>{a[0].slice(11)} · {a[1]} {a[2]}</Aviso>
                 ))}
               </div>
             )}

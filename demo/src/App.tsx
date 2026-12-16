@@ -21,7 +21,7 @@ import { supabase } from './lib/supabase'
 import { USUARIOS } from './data/demo'
 import type { Fuente } from './data/fuente'
 import type { Usuario } from './types'
-import { Btn } from './components/ui'
+import { Aviso, Btn } from './components/ui'
 
 // Pestaña de la barra de sección -> pestaña que recibe cada pantalla.
 const TAB_PAGOS: Record<string, TabPagos> = {
@@ -133,7 +133,7 @@ function Sesion({ fuente, children }: { fuente: Fuente; children: (u: Usuario) =
 
   return (
     <div className="min-h-screen flex items-center justify-center p-6">
-      <div className="max-w-md w-full bg-pino border border-borde rounded-xl p-8 text-center space-y-4 fade-up">
+      <div className="max-w-md w-full bg-pino border border-borde rounded-tarjeta p-8 text-center space-y-4 fade-up">
         <h1 className="font-serif text-4xl">Vértice BI+</h1>
         <p className="text-[0.625rem] tracking-[0.25em] uppercase text-acento">VBI+ · Tesorería y administración</p>
         {estado === 'cargando' && <p className="text-seco text-sm">Verificando sesión…</p>}
@@ -147,7 +147,7 @@ function Sesion({ fuente, children }: { fuente: Fuente; children: (u: Usuario) =
         )}
         {estado === 'sin-acceso' && (
           <>
-            <p className="text-sm text-red-300">La cuenta {email} no está habilitada en el sistema.</p>
+            <Aviso tipo="error">La cuenta {email} no está habilitada en el sistema.</Aviso>
             <p className="text-xs text-seco">Pedile al administrador que la agregue a la tabla de usuarios con su rol.</p>
             <Btn variant="secundario" onClick={() => supabase!.auth.signOut()}>
               Salir

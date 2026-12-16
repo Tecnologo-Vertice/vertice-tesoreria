@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../store'
 import type { EstadoGastoMes, GastoMes } from '../types'
-import { Badge, Btn, Card, Desplegable, Empty, Field, inputCls, Kpi, Modal, Table, Tabs, type Tone } from '../components/ui'
+import { Aviso, Badge, Btn, Card, Desplegable, Empty, Field, inputCls, Kpi, Modal, Table, Tabs, type Tone } from '../components/ui'
 import { AvisoTesoreria } from '../components/Tesoreria'
 import { fecha, fechaHora, money } from '../lib/format'
 import { puede as tienePermiso } from '../lib/permisos'
@@ -112,7 +112,7 @@ export function GastosMes() {
             <Kpi label="Sin factura" value={String(cuenta('SIN_FACTURA'))} tone={cuenta('SIN_FACTURA') ? 'dorado' : 'crema'} sub="pendientes de factura en el Flujo" />
             <Kpi label="Salteadas" value={String(cuenta('SALTEADA'))} sub="vencidas: se toman como pagadas" />
           </div>
-          {cuenta('SIN_DATO') > 0 && <p className="text-sm text-amber-300">{cuenta('SIN_DATO')} renglón(es) se cargaron antes de que se guardara el importe de la factura: no se pueden controlar hasta que se vuelva a cargar la planilla.</p>}
+          {cuenta('SIN_DATO') > 0 && <Aviso tipo="advertencia">{cuenta('SIN_DATO')} renglón(es) se cargaron antes de que se guardara el importe de la factura: no se pueden controlar hasta que se vuelva a cargar la planilla.</Aviso>}
 
           <Tabs
             compacto
@@ -142,7 +142,7 @@ export function GastosMes() {
                   </td>
                   <td className="px-4 py-2.5 text-xs">{g.facturaNumero ? `${g.facturaNumero} · ${g.facturaProveedor ?? ''}` : <span className="text-seco">—</span>}</td>
                   <td className="px-4 py-2.5 text-right tabular whitespace-nowrap">{g.importeFactura !== undefined ? money(g.importeFactura) : <span className="text-seco">—</span>}</td>
-                  <td className={`px-4 py-2.5 text-right tabular whitespace-nowrap ${g.estado === 'DIFERENCIA' ? 'text-red-300 font-semibold' : ''}`}>
+                  <td className={`px-4 py-2.5 text-right tabular whitespace-nowrap ${g.estado === 'DIFERENCIA' ? 'text-error font-semibold' : ''}`}>
                     {g.diferencia !== undefined ? (
                       <>
                         {money(g.diferencia)}
@@ -228,7 +228,7 @@ function ModalPlanilla({ unidadId, unidadNombre, anioMes, archivoInicial, textoI
         <Field label="Renglones" hint="Separados por tabulaciones (copiados del Excel) o por punto y coma. La primera línea puede ser el encabezado.">
           <textarea
             data-testid="gastos-texto"
-            className="w-full min-h-52 bg-botella border border-borde text-crema text-[0.8125rem] font-mono rounded-xl p-3 focus:border-acento focus:ring-2 focus:ring-dorado/30 outline-none"
+            className="w-full min-h-52 bg-botella border border-borde-fuerte text-crema text-[0.8125rem] font-mono rounded-control p-3 focus:border-acento focus:ring-2 focus:ring-dorado/30 "
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
             spellCheck={false}
@@ -237,12 +237,10 @@ function ModalPlanilla({ unidadId, unidadNombre, anioMes, archivoInicial, textoI
         <div className="text-sm space-y-1">
           <p>
             {analisis.lineas.length} renglón(es) leídos · {money(total)}
-            {analisis.lineas.some((l) => l.fecha === null && !l.pami) && <span className="text-amber-300"> · hay renglones sin fecha: se saltean</span>}
+            {analisis.lineas.some((l) => l.fecha === null && !l.pami) && <span className="text-aviso"> · hay renglones sin fecha: se saltean</span>}
           </p>
           {analisis.errores.map((e) => (
-            <p key={e} className="text-red-300">
-              {e}
-            </p>
+            <Aviso key={e} tipo="error" compacto>{e}</Aviso>
           ))}
         </div>
         <div className="flex justify-end gap-2">
