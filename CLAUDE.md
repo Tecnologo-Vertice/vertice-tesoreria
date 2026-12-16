@@ -12,6 +12,7 @@ Este archivo es el contexto común del proyecto en cualquier compu (casa y traba
   - Vivi: Tesorería. Decide qué pagar con el Flujo, paga y carga el pago.
   - Guido y Mariela: Administración. Aprueban facturas, corrigen lo que la IA no leyó y resuelven rechazos de Xubio. Guido contabiliza en Xubio.
   - Felipe: jefe de Brian. En el sistema mira sobre todo el Flujo de caja.
+- **Nombres (decisión del 16/12/2026).** La app nueva (`demo/`) se llama **Vértice BI+** y su sigla dentro del sistema es **VBI+**. En este archivo y en los documentos anteriores a esa fecha, "VBI+" es el sistema viejo de Apps Script; de ahora en más a ese se lo llama "el Apps Script".
 - Ocho empresas del grupo: cinco con Xubio y tres con Ralpharma, que no tiene API.
 - Objetivo: la app nueva (`demo/`) tiene que hacer todo lo que hace VBI+, con todo el contenido de Santi, para reemplazarlo. El pase es por módulo: el mismo día se apagan en VBI+ las tareas de ese módulo y se prenden las de la app. Comparar siempre "la misma pantalla en VBI+ y en la app".
 - Claude trabaja como orquestador de agentes (`agentes/`, ver `agentes/README.md`). Delegar en modelos más baratos (Sonnet) y cuidar los tokens.
