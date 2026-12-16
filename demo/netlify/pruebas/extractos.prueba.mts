@@ -540,10 +540,10 @@ l = leerExtracto('consulta_tenencias_FCI.xls', tenencia('30/11/2026'), { fechaTe
 check('Macro FCI: la fecha se puede indicar a mano', l.cuentas[0].saldos[0].fecha === '2026-11-30' && l.avisos[0].includes('a mano'))
 
 // ================================================================ Formatos que no se reconocen
-check('CSV desconocido: dice qué bancos faltan', /ICBC.*\[?FALTA|Sin lector todavía: ICBC/.test(falla(() => leerExtracto('x.csv', enc.encode('a;b;c\n1;2;3')))))
+check('CSV desconocido: dice qué bancos faltan', /Sin lector todavía: MP/.test(falla(() => leerExtracto('x.csv', enc.encode('a;b;c\n1;2;3')))))
 check('HTML guardado como .xls: pide guardarlo como .xlsx', /página web/.test(falla(() => leerExtracto('x.xls', enc.encode('<html><table><tr><td>1</td></tr></table></html>')))))
 check('archivo binario cualquiera: no se reconoce', /No se reconoce/.test(falla(() => leerExtracto('x.bin', new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 0, 0, 0, 0])))))
-check('los bancos sin ejemplo quedan listados como [FALTA ejemplo]', ['ICBC', 'MP', 'BBVA'].every((b) => PENDIENTES.some((p) => p.banco === b && p.nota.includes('[FALTA ejemplo]'))))
+check('los bancos sin ejemplo quedan listados como [FALTA ejemplo]', ['MP', 'BBVA'].every((b) => PENDIENTES.some((p) => p.banco === b && p.nota.includes('[FALTA ejemplo]'))))
 
 // ================================================================ 0044: Santander, ICBC CC y Chubut (portados de VBI+ iebParse_)
 // Fixtures armados con las posiciones que usa VBI+ (no hay archivo real en el repo). Importes con coma decimal.
@@ -571,6 +571,30 @@ l = leerExtracto('20261202_0867_movimientos.csv', enc.encode(csvIcbc))
 const mI = l.cuentas[0].movimientos
 check('ICBC CSV: lo reconoce y lee débito y crédito', l.banco === 'ICBC' && mI.length === 2 && mI[0].importe === 5000 && mI[1].importe === -2000, JSON.stringify(mI))
 check('ICBC CSV: número de cheque sin ceros a la izquierda', mI[1].numero_cheque === '12345', String(mI[1].numero_cheque))
+
+// ---------------------------------------------------------------- ICBC · tenencia FCI Alpha (CSV): fixture ficticio
+const ENC_ALPHA = 'Nro Inversor;Fondo;Clase;Moneda;Valor cuotapartes;Cantidad cuotapartes;Saldo valorizado;Suscripciones del día;Rescates del día;Fecha valorización del saldo;Perfil del fondo'
+const filaAlpha = (fondo: string, clase: string, saldo: string, fecha = '20261201', inv = '00000000001', mon = '$') => `${inv};${fondo};${clase};${mon};10,500000;1000,0000;${saldo};0,00;0,00;${fecha};INVERSOR FICTICIO`
+const csvAlpha = (...filas: string[]) => [ENC_ALPHA, ...filas].join('\r\n') + '\r\n'
+l = leerExtracto('20261202_1043_tenencia_Alpha_Fondos.csv', enc.encode(csvAlpha(filaAlpha('FONDO UNO', 'A', '1500000,25'))))
+check('ICBC FCI Alpha: formato tenencia, sin movimientos', l.formato === 'ICBC_FCI_TENENCIA_CSV' && l.banco === 'ICBC' && l.tenencia && l.cuentas[0].movimientos.length === 0)
+check('ICBC FCI Alpha: saldo y fecha de valorización del archivo', JSON.stringify(l.cuentas[0].saldos) === JSON.stringify([{ fecha: '2026-12-01', saldo: 1500000.25 }]), JSON.stringify(l.cuentas[0].saldos))
+l = leerExtracto('x.csv', new Uint8Array([0xef, 0xbb, 0xbf, ...enc.encode(csvAlpha(filaAlpha('FONDO UNO', 'A', '10,50')).replace('valorización', 'valorización'))]))
+check('ICBC FCI Alpha: tolera BOM', l.formato === 'ICBC_FCI_TENENCIA_CSV' && l.cuentas[0].saldos[0].saldo === 10.5)
+l = leerExtracto('x.csv', latin(csvAlpha(filaAlpha('FONDO UNO', 'A', '10,50')).replace('valorización', 'valorización')))
+check('ICBC FCI Alpha: tolera latin1', l.formato === 'ICBC_FCI_TENENCIA_CSV')
+l = leerExtracto('x.csv', enc.encode(csvAlpha(filaAlpha('FONDO UNO', 'A', '10,50')).replace('valorización', 'valorizaci�n')))
+check('ICBC FCI Alpha: tolera la "ó" rota (encabezado)', l.formato === 'ICBC_FCI_TENENCIA_CSV')
+for (const rota of ['?', 'Ã³', '\ufffd\ufffd']) check(`ICBC FCI Alpha: encabezado con la ó rota (${rota})`, leerExtracto('x.csv', enc.encode(csvAlpha(filaAlpha('FONDO UNO', 'A', '10,50')).replace('valorización', `valorizaci${rota}n`))).formato === 'ICBC_FCI_TENENCIA_CSV')
+l = leerExtracto('x.csv', enc.encode(csvAlpha(filaAlpha('FONDO UNO', 'A', '1000,10'), filaAlpha('FONDO UNO', 'B', '200,20'), filaAlpha('FONDO DOS', 'A', '300,30'))))
+check('ICBC FCI Alpha: varios fondos y clases (mismo inversor, moneda y fecha) se suman', l.cuentas[0].saldos[0].saldo === 1500.6 && l.avisos[0].includes('FONDO DOS'), JSON.stringify(l.cuentas[0].saldos))
+check('ICBC FCI Alpha: distinta fecha de valorización → error', /distintas fechas/.test(falla(() => leerExtracto('x.csv', enc.encode(csvAlpha(filaAlpha('F1', 'A', '1,00'), filaAlpha('F2', 'A', '2,00', '20261130')))))))
+check('ICBC FCI Alpha: distinta moneda → error', /mezcla monedas/.test(falla(() => leerExtracto('x.csv', enc.encode(csvAlpha(filaAlpha('F1', 'A', '1,00'), filaAlpha('F2', 'A', '2,00', '20261201', '00000000001', 'U$S')))))))
+check('ICBC FCI Alpha: distinto inversor → error', /varios números de inversor/.test(falla(() => leerExtracto('x.csv', enc.encode(csvAlpha(filaAlpha('F1', 'A', '1,00'), filaAlpha('F2', 'A', '2,00', '20261201', '00000000002')))))))
+check('ICBC FCI Alpha: fondo y clase repetidos → error', /repetido/.test(falla(() => leerExtracto('x.csv', enc.encode(csvAlpha(filaAlpha('F1', 'A', '1,00'), filaAlpha('F1', 'A', '2,00')))))))
+check('ICBC FCI Alpha: sin fondos → error', /no tiene fondos/.test(falla(() => leerExtracto('x.csv', enc.encode(csvAlpha())))))
+check('ICBC FCI Alpha: fecha inválida → error', /fecha de valorización/.test(falla(() => leerExtracto('x.csv', enc.encode(csvAlpha(filaAlpha('F1', 'A', '1,00', '20261340')))))))
+check('ICBC FCI Alpha: no se confunde con la cuenta corriente del ICBC', leerExtracto('20261202_0867_movimientos.csv', enc.encode(csvIcbc)).formato === 'ICBC_CSV')
 
 const csvChubut = [
   'CUIT cuenta;Cuenta;Fecha;Importe;Comprobante;Descripcion;Saldo',

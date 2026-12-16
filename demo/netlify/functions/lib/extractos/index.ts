@@ -10,6 +10,7 @@ import { galiciaXlsx } from './galicia-xlsx'
 import { hipotecarioCsv } from './hipotecario-csv'
 import { hipotecarioFciPdf } from './hipotecario-fci-pdf'
 import { icbcCsv } from './icbc-csv'
+import { icbcFciCsv } from './icbc-fci-csv'
 import { macroFciXls } from './macro-fci-xls'
 import { macroXls } from './macro-xls'
 import { santanderCsv } from './santander-csv'
@@ -22,11 +23,10 @@ export type { CuentaLeida, LecturaExtracto, MovimientoExtracto, ParteCuenta, Sal
 
 /** Formatos probados con un ejemplo real del banco (estructura) y fixtures ficticios. */
 // santanderCsv, icbcCsv y chubutCsv (0044, 02/12/2026): portados de VBI+ (iebParse_) sin archivo real en el repo; validar con el primero.
-export const LECTORES: Lector[] = [hipotecarioCsv, hipotecarioFciPdf, brubankXlsx, credicoopXls, galiciaXlsx, macroXls, macroFciXls, santanderCsv, icbcCsv, chubutCsv]
+export const LECTORES: Lector[] = [hipotecarioCsv, hipotecarioFciPdf, brubankXlsx, credicoopXls, galiciaXlsx, macroXls, macroFciXls, santanderCsv, icbcCsv, icbcFciCsv, chubutCsv]
 
 /** Formatos del grupo que todavía no tienen lector porque no hay un archivo de ejemplo. No se inventan. */
 export const PENDIENTES: { banco: Banco; formato: string; nota: string }[] = [
-  { banco: 'ICBC', formato: 'Tenencia FCI Alpha (CSV)', nota: '[FALTA ejemplo]' },
   { banco: 'MP', formato: 'Mercado Pago', nota: '[FALTA ejemplo] del grupo; el resumen PDF de MP viene cifrado: hace falta el Excel/CSV' },
   { banco: 'GALICIA', formato: 'Tenencia FCI', nota: '[FALTA ejemplo]' },
   { banco: 'BBVA', formato: 'Tenencia FCI', nota: '[FALTA ejemplo]' },

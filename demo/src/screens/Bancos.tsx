@@ -602,7 +602,7 @@ function ModalExtracto({ cuenta, onImportar, onClose }: { cuenta: CuentaBancaria
       <div className="space-y-4">
         <p className="text-sm text-seco">
           {cuenta.clase === 'FCI'
-            ? 'Subí el informe de tenencia tal como lo baja el banco (PDF o Excel). Se guarda el saldo del fondo como tenencia y el rendimiento del día sale solo de la conciliación.'
+            ? 'Subí el informe de tenencia tal como lo baja el banco (PDF, Excel o CSV). Se guarda el saldo del fondo como tenencia y el rendimiento del día sale solo de la conciliación.'
             : 'Subí el archivo tal como lo baja el banco (CSV, Excel o PDF). El sistema reconoce el banco y el formato; el mismo archivo no entra dos veces.'}
         </p>
         <Field label="Archivo">
