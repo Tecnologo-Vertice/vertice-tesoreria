@@ -237,7 +237,7 @@ export function FlujoDiario() {
               </li>
             ))}
           </ul>
-          <p className="text-xs text-seco mt-2">Las mismas que le llegan por mail al Controller (revisión cada hora, de 9 a 19 h, en días hábiles).</p>
+          <p className="text-xs text-seco mt-2">Falta de extracto y extractos atrasados también le llegan por mail al Controller (revisión cada hora, de 9 a 19 h, en días hábiles). Las F las avisa solo el control diario de las 8.</p>
         </Card>
       )}
 

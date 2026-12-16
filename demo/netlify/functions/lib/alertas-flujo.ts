@@ -1,5 +1,7 @@
 // Alertas del Flujo (VBI+ verificarAlertasFlujo, 0050). El Apps Script corre cada hora, de lunes a viernes de 9 a 19 h, y manda un mail
-// al controller si el control del Flujo da F, si falta el extracto de un día o si hay extractos atrasados. No repite el mismo mail.
+// al controller si falta el extracto de un día o si hay extractos atrasados. No repite el mismo mail.
+// Decisión de Santi (12/2026): el mail por hora NO avisa las F (FLUJO_F); las F las avisa solo el control diario de las 8. La función SQL
+// alertas_flujo las sigue devolviendo (las muestra la Consulta diaria): acá se descartan antes de comparar, mandar o registrar el aviso.
 // Acá la base arma la lista (alertas_flujo) y esta función decide si hay que avisar: compara contra el último aviso guardado en
 // alertas_flujo_avisos (misma fecha y mismas alertas = no se manda otra vez) y manda el mail con el mismo enviador del control diario.
 // En seco por defecto (ALERTAS_FLUJO_ENVIO_REAL=true para mandar) y sin proveedor de mail no manda nada: PENDIENTE DE FIRMA (docs/07).
@@ -24,6 +26,9 @@ export const destinatariosFijos = (): string[] =>
 /** Horario hábil de Buenos Aires en que corre (el Apps Script: de 9:00 a 19:59). */
 export const HORA_DESDE = 9
 export const HORA_HASTA = 19
+
+/** Tipos que el mail por hora no avisa (ni cuentan para la huella ni para alertas_flujo_avisos). */
+export const TIPOS_SIN_AVISO_POR_HORA: string[] = ['FLUJO_F']
 
 export interface AlertaFlujo {
   empresa_id: string
@@ -67,7 +72,7 @@ const TITULO: Record<string, string> = {
 export function armarMailAlertas(fecha: string, hora: number, empresas: Record<string, string>, alertas: AlertaFlujo[]): { asunto: string; html: string } {
   const asunto = `Flujo de caja: ${alertas.length} alerta(s)`
   const partes = [`<div style="font-family:Arial,sans-serif"><p>Revisión automática del Flujo de caja (${esc(ddmm(fecha))} ${String(hora).padStart(2, '0')}:00):</p>`]
-  for (const tipo of ['FLUJO_F', 'SIN_EXTRACTO', 'EXTRACTO_ATRASADO', ...new Set(alertas.map((a) => a.tipo))].filter((t, i, v) => v.indexOf(t) === i)) {
+  for (const tipo of ['SIN_EXTRACTO', 'EXTRACTO_ATRASADO', ...new Set(alertas.map((a) => a.tipo))].filter((t, i, v) => v.indexOf(t) === i)) {
     const lista = alertas.filter((a) => a.tipo === tipo).sort((a, b) => String(a.fecha ?? '').localeCompare(String(b.fecha ?? '')) || String(a.sujeto ?? '').localeCompare(String(b.sujeto ?? '')))
     if (!lista.length) continue
     partes.push(`<p style="margin-bottom:2px"><b>${esc(TITULO[tipo] ?? tipo)}</b></p><ul style="margin-top:2px">`)
@@ -110,7 +115,7 @@ export async function correrAlertasFlujo(db: SupabaseClient, o: OpcionesAlertas)
   }
   const { data, error } = await db.rpc('alertas_flujo', { p_organizacion: o.organizacionId })
   if (error) return fin({ estado: 'ERROR', detalle: `No se pudieron leer las alertas: ${error.message}` })
-  const alertas = ((data ?? []) as AlertaFlujo[]).map((a) => ({ ...a, importe: a.importe == null ? null : Number(a.importe), gravedad: Number(a.gravedad) }))
+  const alertas = ((data ?? []) as AlertaFlujo[]).filter((a) => !TIPOS_SIN_AVISO_POR_HORA.includes(a.tipo)).map((a) => ({ ...a, importe: a.importe == null ? null : Number(a.importe), gravedad: Number(a.gravedad) }))
 
   const { data: ultimo, error: eUlt } = await db.from('alertas_flujo_avisos').select('fecha, huella').eq('organizacion_id', o.organizacionId).maybeSingle()
   if (eUlt) return fin({ estado: 'ERROR', detalle: `No se pudo leer el último aviso: ${eUlt.message}`, alertas: alertas.length })

@@ -94,20 +94,20 @@ const avisos = (b: ReturnType<typeof baseFalsa>) => b.log.filter((l) => l.tabla 
 {
   const b = baseFalsa(nuevo()); const env = enviador()
   const r = await correrAlertasFlujo(b.db, { organizacionId: 'o1', real: false, enviador: env.enviador, ahora: jueves11 })
-  check('en seco: PRUEBA_OK, aunque haya proveedor de mail no manda', r.estado === 'PRUEBA_OK' && r.alertas === 3 && env.enviados.length === 0, JSON.stringify(r))
+  check('en seco: PRUEBA_OK, aunque haya proveedor de mail no manda', r.estado === 'PRUEBA_OK' && r.alertas === 2 && env.enviados.length === 0, JSON.stringify(r))
   check('en seco: queda en procesos_log como ALERTAS_FLUJO (modo PRUEBA)', b.log.some((l) => l.tabla === 'procesos_log' && l.fila?.proceso === 'ALERTAS_FLUJO' && l.fila?.modo === 'PRUEBA'))
   check('en seco: no anota el aviso (al prenderlo, avisa)', avisos(b).length === 0)
 }
 {
   const e = nuevo(); const b = baseFalsa(e); const env = enviador()
   const r1 = await correrAlertasFlujo(b.db, { organizacionId: 'o1', real: true, enviador: env.enviador, ahora: jueves11 })
-  check('real con proveedor: manda un mail al Controller', r1.estado === 'OK' && env.enviados.length === 1 && env.enviados[0].para[0] === 'controller@prueba.com' && env.enviados[0].asunto === 'Flujo de caja: 3 alerta(s)', JSON.stringify(r1))
-  check('…y anota qué avisó', avisos(b).length === 1 && avisos(b)[0].fila?.cantidad === 3)
+  check('real con proveedor: manda un mail al Controller', r1.estado === 'OK' && env.enviados.length === 1 && env.enviados[0].para[0] === 'controller@prueba.com' && env.enviados[0].asunto === 'Flujo de caja: 2 alerta(s)', JSON.stringify(r1))
+  check('…y anota qué avisó', avisos(b).length === 1 && avisos(b)[0].fila?.cantidad === 2)
   const r2 = await correrAlertasFlujo(b.db, { organizacionId: 'o1', real: true, enviador: env.enviador, ahora: new Date('2026-12-10T15:00:00Z') })
   check('la hora siguiente, con las mismas alertas: no repite el mail', r2.estado === 'OMITIDO' && /mismas alertas/.test(r2.detalle) && env.enviados.length === 1, JSON.stringify(r2))
-  e.alertas = alertas.slice(1)
+  e.alertas = alertas.slice(2)
   const r3 = await correrAlertasFlujo(b.db, { organizacionId: 'o1', real: true, enviador: env.enviador, ahora: new Date('2026-12-10T16:00:00Z') })
-  check('si cambian las alertas (una se resolvió): avisa de nuevo', r3.estado === 'OK' && env.enviados.length === 2 && env.enviados[1].asunto === 'Flujo de caja: 2 alerta(s)', JSON.stringify(r3))
+  check('si cambian las alertas (una se resolvió): avisa de nuevo', r3.estado === 'OK' && env.enviados.length === 2 && env.enviados[1].asunto === 'Flujo de caja: 1 alerta(s)', JSON.stringify(r3))
   const r4 = await correrAlertasFlujo(b.db, { organizacionId: 'o1', real: true, enviador: env.enviador, ahora: new Date('2026-12-11T14:00:00Z') })
   check('al día siguiente, aunque sean las mismas: avisa de nuevo (como el Apps Script)', r4.estado === 'OK' && env.enviados.length === 3, JSON.stringify(r4))
   e.alertas = []
@@ -176,7 +176,7 @@ for (const [nombre, ahora, habil] of [['antes de las 9', jueves8, true], ['despu
   const santi = mails.find((m) => m.para.includes('santi@prueba.com'))
   check('por empresa: dos mails distintos y el que no ve ninguna no recibe', r.estado === 'OK' && mails.length === 2 && !mails.some((m) => m.para.includes('nadie@prueba.com')), JSON.stringify(r))
   check('por empresa: Ana (solo Beratung) recibe 1 alerta y no ve las de India', ana?.asunto === 'Flujo de caja: 1 alerta(s)' && !ana.html.includes('India SA') && ana.html.includes('Beratung'))
-  check('por empresa: Santi recibe las 3', santi?.asunto === 'Flujo de caja: 3 alerta(s)')
+  check('por empresa: Santi recibe las 2 (sin la F)', santi?.asunto === 'Flujo de caja: 2 alerta(s)')
 }
 {
   const b = baseFalsa(nuevo({ controllers: ['santi@prueba.com'], visibles: { 'santi@prueba.com': ['otra'] } })); const env = enviador()
@@ -195,6 +195,18 @@ for (const [nombre, ahora, habil] of [['antes de las 9', jueves8, true], ['despu
   let n = 0
   const r = await correrAlertasFlujo(b.db, { organizacionId: 'o1', real: true, enviador: { nombre: 'p', enviar: async () => { if (++n === 2) throw new Error('rebotó'); return {} } }, ahora: jueves11 })
   check('si falla uno de los mails: ERROR y no anota el aviso (reintenta)', r.estado === 'ERROR' && /1 de 2/.test(r.detalle) && e.ultimo === null, JSON.stringify(r))
+}
+
+{
+  // Decisión de Santi: el mail por hora no avisa las F (solo el control diario de las 8).
+  const e = nuevo(); const b = baseFalsa(e)
+  const mails: { para: string[]; asunto: string; html: string }[] = []
+  const r = await correrAlertasFlujo(b.db, { organizacionId: 'o1', real: true, enviador: { nombre: 'p', enviar: async (m) => (mails.push(m), {}) }, ahora: jueves11 })
+  check('F: el mail por hora no la incluye (ni el título ni el detalle)', r.estado === 'OK' && mails.length === 1 && !mails[0].html.includes('Control del Flujo en F') && !mails[0].html.includes('3.000,00') && mails[0].html.includes('Falta el extracto'), JSON.stringify(r))
+  check('F: no se registra en alertas_flujo_avisos', avisos(b).length === 1 && JSON.stringify(avisos(b)[0].fila?.claves) === JSON.stringify(['EXTRACTO_ATRASADO|c1|2026-12-03', 'SIN_EXTRACTO|u1|2026-12-08']), JSON.stringify(avisos(b)[0]?.fila))
+  const soloF = nuevo({ alertas: alertas.filter((a) => a.tipo === 'FLUJO_F') }); const b2 = baseFalsa(soloF); const env2 = enviador()
+  const r2 = await correrAlertasFlujo(b2.db, { organizacionId: 'o1', real: true, enviador: env2.enviador, ahora: jueves11 })
+  check('F: si solo hay una F no se manda nada ni se registra el aviso', r2.estado === 'OMITIDO' && r2.alertas === 0 && env2.enviados.length === 0 && avisos(b2).length === 0, JSON.stringify(r2))
 }
 
 // ---------------------------------------------------------------- Planilla GASTOS en pantalla (src/lib/gastosMes.ts)
