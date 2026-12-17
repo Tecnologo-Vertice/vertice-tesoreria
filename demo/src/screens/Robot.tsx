@@ -3,6 +3,7 @@ import { useStore } from '../store'
 import { supabase } from '../lib/supabase'
 import { Aviso, Badge, Btn, Card, Desplegable, Empty, Kpi, Table } from '../components/ui'
 import { money } from '../lib/format'
+import { panelRobotDemo, simularRobotDemo } from '../lib/robotDemo'
 
 // Panel del robot de e-cheqs (solicitarCorridaRobotEcheqs, cancelarCorridaRobotEcheqs y estadoRobotEcheqs del Apps Script).
 // El robot corre en una PC y maneja la web de Xubio: acá solo se pide la corrida y se mira lo que hizo. Todo sale de las funciones
@@ -11,7 +12,7 @@ import { money } from '../lib/format'
 const PUEDE = ['TESORERIA', 'ADMINISTRACION', 'ADMIN']
 const PUEDE_VER = ['TESORERIA', 'ADMINISTRACION', 'DIRECCION', 'CONTROLLER', 'ADMIN']
 
-interface Corrida {
+export interface Corrida {
   estado: 'pedida' | 'corriendo' | 'terminada' | 'error' | 'sin_fin' | 'cancelada'
   tipo: string
   modo: string
@@ -27,13 +28,13 @@ interface Corrida {
   debito: Record<string, number>
   avisos: [string, string, string][]
 }
-interface Bloqueado {
+export interface Bloqueado {
   empresa: string
   cheque: string
   proveedor?: string
   motivo: string
 }
-interface Atencion {
+export interface Atencion {
   id: string
   tipo: 'op' | 'debito'
   empresa: string
@@ -45,7 +46,7 @@ interface Atencion {
   puedeCerrar?: boolean
   intentos?: number
 }
-interface LineaOP {
+export interface LineaOP {
   fecha: string
   modo: string
   empresa: string
@@ -56,7 +57,7 @@ interface LineaOP {
   numeroOP: string
   detalle: string
 }
-interface LineaDebito {
+export interface LineaDebito {
   fecha: string
   modo: string
   empresa: string
@@ -69,7 +70,7 @@ interface LineaDebito {
   movimiento: string
   detalle: string
 }
-interface Panel {
+export interface Panel {
   habilitado: boolean
   pendientes: number
   bloqueados: Bloqueado[]
@@ -127,7 +128,12 @@ export function Robot() {
   const puede = PUEDE.includes(usuario.rol)
 
   const cargar = useCallback(async () => {
-    if (!supabase || !PUEDE_VER.includes(usuario.rol)) return
+    if (!PUEDE_VER.includes(usuario.rol)) return
+    if (!supabase) {
+      // Demo con datos ficticios: el panel vive en memoria (ver lib/robotDemo).
+      setPanel((p) => p ?? panelRobotDemo())
+      return
+    }
     const { data, error: e } = await supabase.rpc('robot_estado_panel')
     if (e) setError(/function .*robot_estado_panel|does not exist|schema cache/i.test(e.message) ? 'Falta aplicar la migración 0039 (robot de e-cheqs) en esta base.' : e.message)
     else {
@@ -153,20 +159,14 @@ export function Robot() {
     )
   }
 
-  if (!supabase) {
-    return (
-      <div className="space-y-4">
-        <Card>
-          <p className="text-sm text-seco">
-            El robot de e-cheqs carga los e-cheqs en Xubio y debita los cheques cobrados desde una PC de la oficina. En la demo con datos ficticios no hay robot: esta pantalla funciona conectada a la base.
-          </p>
-        </Card>
-      </div>
-    )
-  }
-
   const llamar = async (fn: string, args: Record<string, unknown> | undefined, ok?: string) => {
-    if (!supabase) return
+    if (!supabase) {
+      if (!panel) return
+      const r = simularRobotDemo(panel, fn, args, usuario.nombre, (cambio, enMs) => { setTimeout(() => setPanel((p) => (p ? cambio(p) : p)), enMs) })
+      setPanel(r.panel)
+      toast(r.mensaje || ok || 'Listo')
+      return
+    }
     setTrabajando(true)
     try {
       const { data, error: e } = await supabase.rpc(fn, args)
@@ -218,6 +218,7 @@ export function Robot() {
         )}
       </div>
 
+      {!supabase && <Aviso tipo="info" compacto>Demo con datos de ejemplo: acá el robot está simulado y no toca Xubio.</Aviso>}
       {error && <Aviso tipo="error">{error}</Aviso>}
       {!panel && !error && <p className="text-seco">Cargando…</p>}
 

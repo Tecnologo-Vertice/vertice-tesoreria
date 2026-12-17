@@ -52,7 +52,7 @@ export function Ralpharma() {
       <p className="text-sm text-seco tabular">
         {tab === 'FACTURAS' && `${facturasPend.length} por cargar · ${moneyShort(facturasPend.reduce((a, f) => a + f.total, 0))}`}
         {tab === 'PAGOS' && `${pagosPend.length} por cargar · ${moneyShort(pagosPend.reduce((a, p) => a + p.importe, 0))}`}
-        {tab === 'HECHO' && `${facturasHechas.length} facturas y ${pagosHechos.length} pagos ya cargados`}
+        {tab === 'HECHO' && `${facturasHechas.length} ${facturasHechas.length === 1 ? 'factura' : 'facturas'} y ${pagosHechos.length} ${pagosHechos.length === 1 ? 'pago' : 'pagos'} ya cargados`}
       </p>
 
       {tab === 'FACTURAS' && (
