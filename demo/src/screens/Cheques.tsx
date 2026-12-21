@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useStore } from '../store'
+import { useStore, useEmpresaLocal } from '../store'
 import type { Cheque, TipoCheque } from '../types'
 import { Badge, Btn, Desplegable, Empty, Field, inputCls, Kpi, Modal, Tabs, claseBtn } from '../components/ui'
 import { AvisoTesoreria, CampoMonto, ModalAnulacionManual, ModalMotivo, PUEDE_ANULAR_XUBIO_A_MANO } from '../components/Tesoreria'
@@ -29,7 +29,7 @@ function mesAnterior(ym: string): string {
 export function Cheques() {
   const { tesoreria, empresa, usuario, proveedor } = useStore()
   const [vista, setVista] = useState<Vista>('A_DEBITAR')
-  const [empresaId, setEmpresaId] = useState('TODAS')
+  const [empresaId, setEmpresaId] = useEmpresaLocal('TODAS')
   const [cuentaFiltro, setCuentaFiltro] = useState('TODAS')
   const [acreedorFiltro, setAcreedorFiltro] = useState('TODOS')
   const [tipoFecha, setTipoFecha] = useState<TipoFecha>('COBRO')

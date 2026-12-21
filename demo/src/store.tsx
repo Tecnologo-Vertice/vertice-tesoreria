@@ -18,6 +18,9 @@ interface Store {
   espejo: EstadoEspejo[]
   usuario: Usuario
   setUsuario: (u: Usuario) => void
+  /** Empresa elegida arriba a la derecha ('' = todas las que ve la persona). Filtra facturas y pagos en todo el sistema. */
+  empresaActiva: string
+  setEmpresaActiva: (id: string) => void
   aprobarFactura: (id: string, datos: DatosAprobacion) => Promise<void>
   rechazarFactura: (id: string, motivo: string) => Promise<void>
   aprobarYaPagada: (id: string, datos: DatosAprobacion, pago: DatosYaPagada) => Promise<boolean>
@@ -92,6 +95,7 @@ interface Store {
 
 const Ctx = createContext<Store | null>(null)
 
+const CLAVE_EMPRESA = 'vertice.empresa'
 const CATALOGOS_VACIOS: Catalogos = { empresas: [], proveedores: [], cuentasOrigen: [], planCuentas: [], planPorEmpresa: {}, productos: [], codigosProducto: {} }
 
 export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fuente; usuarioInicial: Usuario; children: ReactNode }) {
@@ -103,6 +107,21 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
   const [espejo, setEspejo] = useState<EstadoEspejo[]>([])
   const [tesoreria, setTesoreria] = useState<DatosTesoreria | null>(null)
   const [usuario, setUsuario] = useState<Usuario>(usuarioInicial)
+  const [empresaElegida, setEmpresaElegida] = useState(() => {
+    try {
+      return localStorage.getItem(CLAVE_EMPRESA) ?? ''
+    } catch {
+      return ''
+    }
+  })
+  const setEmpresaActiva = useCallback((id: string) => {
+    setEmpresaElegida(id)
+    try {
+      localStorage.setItem(CLAVE_EMPRESA, id)
+    } catch {
+      /* sin almacenamiento: no se recuerda */
+    }
+  }, [])
   const [cargando, setCargando] = useState(true)
   const [toasts, setToasts] = useState<Toast[]>([])
 
@@ -162,13 +181,18 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
       else if (r.estado === 'EN_SECO') toast(`Xubio en modo prueba: ${r.detalle}`, 'info')
       else if (r.estado === 'ERROR') toast(`No se pudo subir a Xubio: ${r.detalle}`, 'error')
     }
+    // Si la empresa guardada ya no está entre las que ve la persona, vale "todas".
+    const empresaActiva = catalogos.empresas.some((e) => e.id === empresaElegida) ? empresaElegida : ''
+    const deLaEmpresa = <T extends { empresaId?: string }>(l: T[]) => (empresaActiva ? l.filter((x) => !x.empresaId || x.empresaId === empresaActiva) : l)
     return {
       modo: fuente.modo,
       cargando,
-      facturas,
-      pagos,
+      facturas: deLaEmpresa(facturas),
+      pagos: deLaEmpresa(pagos),
       auditoria,
       documentos,
+      empresaActiva,
+      setEmpresaActiva,
       catalogos,
       espejo,
       usuario,
@@ -401,7 +425,7 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
       proveedor: (id) => catalogos.proveedores.find((p) => p.id === id),
       empresa: empresaDe,
     }
-  }, [fuente, cargando, facturas, pagos, auditoria, documentos, catalogos, espejo, tesoreria, usuario, toasts, toast, cerrarToast, accion, recargar])
+  }, [empresaElegida, setEmpresaActiva, fuente, cargando, facturas, pagos, auditoria, documentos, catalogos, espejo, tesoreria, usuario, toasts, toast, cerrarToast, accion, recargar])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
@@ -410,4 +434,15 @@ export function useStore(): Store {
   const s = useContext(Ctx)
   if (!s) throw new Error('useStore fuera del provider')
   return s
+}
+
+/**
+ * Selector de empresa de una pantalla (Bancos, Cheques, Vencimientos, Flujo): si arriba hay una empresa elegida, manda esa
+ * y el selector de la pantalla la cambia para todo el sistema; si no, cada pantalla lleva la suya.
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export function useEmpresaLocal(todas: string): [string, (id: string) => void] {
+  const { empresaActiva, setEmpresaActiva } = useStore()
+  const [local, setLocal] = useState(todas)
+  return [empresaActiva || local, (id) => (empresaActiva ? (setEmpresaActiva(id === todas ? '' : id), setLocal(todas)) : setLocal(id))]
 }

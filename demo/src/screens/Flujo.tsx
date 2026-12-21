@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { useStore } from '../store'
+import { useStore, useEmpresaLocal } from '../store'
 import type { Factura, FilaFlujo, LineaFlujo, Proyeccion, RefLinea } from '../types'
 import { Badge, Btn, Card, Desplegable, Field, inputCls, Kpi, Modal, Tabs, claseBtn } from '../components/ui'
 import { AvisoTesoreria, CampoMonto, ModalFormaPago, ModalMotivo, etiquetaFormaPago } from '../components/Tesoreria'
@@ -60,7 +60,7 @@ export function Flujo() {
       return ''
     }
   })
-  const [empresaFlujo, setEmpresaFlujo] = useState('')
+  const [empresaFlujo, setEmpresaFlujo] = useEmpresaLocal('')
   const [corrimiento, setCorrimiento] = useState(0)
   const [ocultarVacias, setOcultarVacias] = useState(true)
   const [celda, setCelda] = useState<{ filaId: string; dia: string } | null>(null)

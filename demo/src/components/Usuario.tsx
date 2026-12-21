@@ -4,7 +4,7 @@ import { USUARIOS } from '../data/demo'
 import { supabase } from '../lib/supabase'
 import { puede, type Accion } from '../lib/permisos'
 import type { Rol } from '../types'
-import { BotonLetra, BotonTema, Btn, Modal } from './ui'
+import { BotonLetra, BotonTema, Btn, Desplegable, Modal } from './ui'
 
 export const ROLES: Record<Rol, string> = {
   TESORERIA: 'Tesorería',
@@ -30,6 +30,21 @@ const PERMISOS_TEXTO: [Accion, string][] = [
 function iniciales(nombre: string) {
   const p = nombre.trim().split(/\s+/)
   return ((p[0]?.[0] ?? '') + (p.length > 1 ? (p[p.length - 1][0] ?? '') : '')).toUpperCase() || '?'
+}
+
+/** Empresa con la que se trabaja, como en Xubio: "Todas" o una sola de las que ve la persona. Filtra todo el sistema y se recuerda. */
+export function SelectorEmpresa() {
+  const { catalogos, empresaActiva, setEmpresaActiva } = useStore()
+  if (catalogos.empresas.length < 2) return null
+  return (
+    <Desplegable
+      compacto
+      value={empresaActiva}
+      onChange={setEmpresaActiva}
+      title="Empresa"
+      opciones={[{ value: '', label: 'Todas las empresas' }, ...[...catalogos.empresas].sort((a, b) => a.corto.localeCompare(b.corto)).map((e) => ({ value: e.id, label: e.nombre }))]}
+    />
+  )
 }
 
 /** Círculo con las iniciales de la persona. */

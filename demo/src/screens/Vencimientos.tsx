@@ -1,12 +1,12 @@
-import { useMemo, useState } from 'react'
-import { useStore } from '../store'
+import { useMemo } from 'react'
+import { useStore, useEmpresaLocal } from '../store'
 import { Badge, BadgeVencimiento, Card, Desplegable, Kpi, Table } from '../components/ui'
 import { diasHasta, fecha, money, moneyShort, nroComprobante, pendiente } from '../lib/format'
 
 export function Vencimientos() {
   const { facturas, proveedor, empresa, catalogos } = useStore()
   const EMPRESAS = catalogos.empresas
-  const [empresaId, setEmpresaId] = useState<string>('TODAS')
+  const [empresaId, setEmpresaId] = useEmpresaLocal('TODAS')
 
   const deuda = useMemo(() => {
     const base = facturas

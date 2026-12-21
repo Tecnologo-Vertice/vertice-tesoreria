@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useStore } from '../store'
+import { useStore, useEmpresaLocal } from '../store'
 import type { CategoriaMovimiento, Conciliacion, CuentaBancaria, MovimientoBancario } from '../types'
 import type { OpcionesExtracto, PendienteXubio, ResultadoCorridaBancos, ResultadoExtracto } from '../data/fuente'
 import { Aviso, Badge, Btn, Card, Desplegable, Empty, Field, inputCls, Kpi, Modal, SelectorCuenta, Table, Tabs, claseBtn } from '../components/ui'
@@ -25,7 +25,7 @@ export type TabBancos = 'MOVIMIENTOS' | 'FALTANTES' | 'CONCILIACION' | 'XUBIO'
 
 export function Bancos({ tab }: { tab: TabBancos }) {
   const { tesoreria, empresa, usuario } = useStore()
-  const [empresaId, setEmpresaId] = useState('TODAS')
+  const [empresaId, setEmpresaId] = useEmpresaLocal('TODAS')
   const fer = useMemo(() => new Set(tesoreria?.feriados ?? []), [tesoreria])
   const ayer = tesoreria ? diaHabilAnterior(tesoreria.hoy, fer) : ''
   const [dia, setDia] = useState<string>('')

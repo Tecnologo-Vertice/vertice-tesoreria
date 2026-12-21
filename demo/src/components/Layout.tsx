@@ -5,7 +5,7 @@ import type { EstadoEspejo } from '../types'
 import { AUDITORIA, SECCIONES, pestanasVisibles, seccionDef, type Ruta, type Seccion } from '../lib/navegacion'
 import { esperaFactura, estaContabilizado, faltaComprobante, faltaNumeroOp } from '../lib/pagos'
 import { Aviso, Btn, Desplegable, type Tone, type TipoAviso } from './ui'
-import { MenuUsuario } from './Usuario'
+import { MenuUsuario, SelectorEmpresa } from './Usuario'
 
 interface PestanaBarra {
   id: string
@@ -261,6 +261,7 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
                 {actualizando ? 'Actualizando…' : 'Actualizar'}
               </Btn>
             )}
+            <SelectorEmpresa />
             <MenuUsuario />
           </div>
         </header>
