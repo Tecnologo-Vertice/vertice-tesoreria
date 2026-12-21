@@ -1,12 +1,11 @@
 import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useStore } from '../store'
-import { USUARIOS } from '../data/demo'
-import { supabase } from '../lib/supabase'
-import type { EstadoEspejo, Rol } from '../types'
+import type { EstadoEspejo } from '../types'
 import { AUDITORIA, SECCIONES, pestanasVisibles, seccionDef, type Ruta, type Seccion } from '../lib/navegacion'
 import { esperaFactura, estaContabilizado, faltaComprobante, faltaNumeroOp } from '../lib/pagos'
-import { Aviso, BotonLetra, BotonTema, Btn, Desplegable, type Tone, type TipoAviso } from './ui'
+import { Aviso, Btn, Desplegable, type Tone, type TipoAviso } from './ui'
+import { MenuUsuario } from './Usuario'
 
 interface PestanaBarra {
   id: string
@@ -25,14 +24,14 @@ function PestanasSeccion({ pestanas, value, onChange }: { pestanas: PestanaBarra
     p.n ? (
       <span
         className={`ml-2 inline-block min-w-5 px-1.5 rounded-pastilla text-[0.6875rem] tabular text-center ${
-          activo ? 'bg-dorado text-sobre-oro' : p.tone === 'naranja' ? 'tono-aviso border' : p.tone === 'rojo' ? 'tono-error border' : 'bg-borde/60 text-crema'
+          activo ? 'bg-sobre-oro/15 text-sobre-oro' : p.tone === 'naranja' ? 'tono-aviso border' : p.tone === 'rojo' ? 'tono-error border' : 'bg-suave text-crema'
         }`}
       >
         {p.n}
       </span>
     ) : null
   return (
-    <div className="mb-8">
+    <div className="mb-6">
       <div className="lg:hidden">
         <Desplegable
           className="w-full"
@@ -42,7 +41,7 @@ function PestanasSeccion({ pestanas, value, onChange }: { pestanas: PestanaBarra
           opciones={pestanas.map((p) => ({ value: p.id, label: p.n ? `${p.label} · ${p.n}` : p.label }))}
         />
       </div>
-      <nav className="hidden lg:flex flex-wrap gap-x-1 border-b border-borde" aria-label="Bandejas de la sección">
+      <nav className="hidden lg:flex flex-wrap gap-2" aria-label="Bandejas de la sección">
         {pestanas.map((p) => {
           const activo = p.id === value
           return (
@@ -50,8 +49,8 @@ function PestanasSeccion({ pestanas, value, onChange }: { pestanas: PestanaBarra
               key={p.id}
               onClick={() => onChange(p.id)}
               aria-current={activo ? 'page' : undefined}
-              className={`-mb-px h-11 px-3 xl:px-4 border-b-2 text-[0.8125rem] font-bold whitespace-nowrap transition-colors ${
-                activo ? 'border-dorado text-crema' : 'border-transparent text-seco hover:text-crema hover:border-borde'
+              className={`h-10 px-4 rounded-pastilla text-[0.8125rem] font-bold whitespace-nowrap shadow-tarjeta transition-colors ${
+                activo ? 'bg-dorado text-sobre-oro' : 'bg-pino text-seco hover:text-crema'
               }`}
             >
               {p.label}
@@ -62,15 +61,6 @@ function PestanasSeccion({ pestanas, value, onChange }: { pestanas: PestanaBarra
       </nav>
     </div>
   )
-}
-
-const ROLES: Record<Rol, string> = {
-  TESORERIA: 'Tesorería',
-  ADMINISTRACION: 'Administración',
-  APROBADOR: 'Aprobador',
-  DIRECCION: 'Dirección',
-  CONTROLLER: 'Controller',
-  ADMIN: 'Admin técnico',
 }
 
 /** Íconos de línea, 20 px, color del texto. */
@@ -147,7 +137,7 @@ function useContadores() {
 }
 
 export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Seccion, pestana?: string) => void; children: ReactNode }) {
-  const { modo, cargando, usuario, setUsuario, espejo, toasts, cerrarToast, reiniciar, recargar } = useStore()
+  const { modo, cargando, usuario, espejo, toasts, cerrarToast, recargar } = useStore()
   const [actualizando, setActualizando] = useState(false)
   const { secciones: contSecciones, pestanas: contPestanas } = useContadores()
   // Barra lateral contraída (solo escritorio). Se recuerda; si no hay almacenamiento, la página anda igual.
@@ -184,11 +174,10 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
         aria-current={activo ? 'page' : undefined}
         aria-label={contraida ? `${s.titulo}${hayN ? ` (${c.n})` : ''}` : undefined}
         title={contraida ? s.titulo : undefined}
-        className={`group relative w-full text-left rounded-control flex items-center ${contraida ? 'justify-center px-0' : 'pl-4 pr-3 gap-3'} ${chico ? 'py-2' : 'py-2.5'} ${activo ? 'bg-suave text-crema' : 'text-seco hover:text-crema hover:bg-suave/70'}`}
+        className={`group relative w-full text-left rounded-[1rem] flex items-center ${contraida ? 'justify-center px-0' : 'pl-4 pr-3 gap-3'} ${chico ? 'py-2.5' : 'py-3'} ${activo ? 'bg-dorado text-sobre-oro' : 'text-seco hover:text-crema hover:bg-suave/70'}`}
       >
-        {activo && <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-dorado" />}
         <span className="relative flex">
-          <svg width={chico && !contraida ? 16 : 20} height={chico && !contraida ? 16 : 20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={activo ? 'text-acento' : ''}>
+          <svg width={chico && !contraida ? 16 : 20} height={chico && !contraida ? 16 : 20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
             {ICONOS[s.id]}
           </svg>
           {contraida && hayN && (
@@ -201,7 +190,7 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
               <span className={`block font-bold leading-tight ${chico ? 'text-[0.75rem]' : 'text-[0.875rem]'}`}>{s.titulo}</span>
               {!chico && <span className="block text-[0.6875rem] opacity-75">{s.sub}</span>}
             </span>
-            {hayN && <span className={`text-[0.6875rem] font-bold tabular px-2 py-0.5 rounded-pastilla ${activo ? 'bg-dorado text-sobre-oro' : 'bg-borde/60 text-crema'}`}>{c.n}</span>}
+            {hayN && <span className={`text-[0.6875rem] font-bold tabular px-2 py-0.5 rounded-pastilla ${activo ? 'bg-sobre-oro/15 text-sobre-oro' : 'bg-suave text-crema'}`}>{c.n}</span>}
           </>
         )}
       </button>
@@ -211,7 +200,7 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
   return (
     <div className="min-h-screen flex bg-botella">
       {/* Barra lateral (en escritorio se contrae a una columna de íconos) */}
-      <aside className={`hidden md:flex shrink-0 flex-col border-r border-borde bg-pino sticky top-0 h-screen overflow-hidden transition-[width] duration-200 ease-out ${contraida ? 'w-[68px]' : 'w-64'}`}>
+      <aside className={`hidden md:flex shrink-0 flex-col bg-pino rounded-panel shadow-tarjeta sticky top-3 m-3 mr-0 h-[calc(100vh-1.5rem)] overflow-hidden transition-[width] duration-200 ease-out ${contraida ? 'w-[72px]' : 'w-[17rem]'}`}>
         <div className={`flex items-center pt-4 ${contraida ? 'justify-center px-2' : 'justify-end px-3'}`}>
           <button
             onClick={alternarMenu}
@@ -236,11 +225,9 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
         <div className="px-3 pt-2 mt-2 border-t border-borde/60">{botonSeccion(AUDITORIA, true)}</div>
         {!contraida && (
           <>
-            <div className="mx-3 mb-3 mt-3 rounded-tarjeta border border-borde bg-suave/60 p-4 text-[0.75rem] text-seco space-y-1">
-              <p className="text-crema font-bold">{usuario.nombre}</p>
-              <p>{ROLES[usuario.rol]}</p>
+            <div className="mx-3 mb-3 mt-3 rounded-[1rem] bg-suave/70 px-4 py-3 text-[0.75rem] text-seco">
               {modo === 'demo' ? (
-                <p className="text-[0.6875rem] pt-1">Demo con datos ficticios. Nada toca Xubio, Gmail ni Sheets.</p>
+                <p className="text-[0.6875rem]">Demo con datos ficticios. Nada toca Xubio, Gmail ni Sheets.</p>
               ) : (
                 <EstadoCopia espejo={espejo} />
               )}
@@ -253,58 +240,32 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
 
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Encabezado */}
-        <header className="sticky top-0 z-40 h-16 border-b border-borde bg-botella px-5 md:px-10 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-40 h-20 bg-botella px-5 md:px-8 flex items-center justify-between gap-4">
           <div className="min-w-0">
             <div className="md:hidden">
               <img src="/logo-oscuro.svg" alt="Vértice" className="logo-oscuro h-7 w-auto" />
               <img src="/logo-claro.svg" alt="Vértice" className="logo-claro h-7 w-auto" />
             </div>
-            <p className="hidden md:block text-[0.6875rem] uppercase tracking-[0.2em] font-bold text-seco truncate">
-              VBI+ <span className="text-borde mx-1.5">/</span> <span className={pestanaActual ? '' : 'text-crema'}>{actual.titulo}</span>
-              {pestanaActual && (
-                <>
-                  <span className="text-borde mx-1.5">/</span> <span className="text-crema">{pestanaActual.label.replace(/^\d+\.\s*/, '')}</span>
-                </>
-              )}
-            </p>
+            <div className="hidden md:block min-w-0">
+              <h1 className="font-serif text-[1.75rem] leading-none font-semibold text-crema truncate">{actual.titulo}</h1>
+              <p className="text-[0.8125rem] text-seco mt-1 truncate">{pestanaActual ? pestanaActual.label.replace(/^\d+\.\s*/, '') : actual.sub}</p>
+            </div>
           </div>
           <div className="flex items-center gap-2">
-            {modo === 'demo' ? (
-              <>
-                <Desplegable
-                  compacto
-                  value={usuario.nombre}
-                  onChange={(v) => setUsuario(USUARIOS.find((u) => u.nombre === v)!)}
-                  title="Entrar como"
-                  opciones={USUARIOS.map((u) => ({ value: u.nombre, label: `${u.nombre} · ${ROLES[u.rol]}` }))}
-                />
-                <Btn variant="discreto" onClick={() => void reiniciar()} title="Vuelve los datos ficticios al inicio">
-                  Reiniciar
-                </Btn>
-              </>
-            ) : (
-              <>
-                <span className="hidden sm:inline text-sm text-seco mr-1">
-                  <span className="font-bold text-crema">{usuario.nombre}</span> · {ROLES[usuario.rol]}
-                </span>
-                <Btn
-                  variant="secundario"
-                  onClick={() => { setActualizando(true); void recargar().finally(() => setActualizando(false)) }}
-                  cargando={actualizando}
-                >
-                  {actualizando ? 'Actualizando…' : 'Actualizar'}
-                </Btn>
-                <Btn variant="discreto" onClick={() => supabase?.auth.signOut()}>
-                  Salir
-                </Btn>
-              </>
+            {modo !== 'demo' && (
+              <Btn
+                variant="secundario"
+                onClick={() => { setActualizando(true); void recargar().finally(() => setActualizando(false)) }}
+                cargando={actualizando}
+              >
+                {actualizando ? 'Actualizando…' : 'Actualizar'}
+              </Btn>
             )}
-            <BotonLetra />
-            <BotonTema />
+            <MenuUsuario />
           </div>
         </header>
 
-        <main className="flex-1 min-w-0 px-5 py-8 md:px-10 md:py-10">
+        <main className="flex-1 min-w-0 px-5 pt-2 pb-8 md:px-8 md:pb-10">
           {/* Celular: las secciones (la barra lateral no se ve), en una grilla fija: nada se desliza. */}
           <nav className="md:hidden grid grid-cols-3 gap-2 mb-5" aria-label="Secciones">
             {[...SECCIONES, AUDITORIA].map((s) => {

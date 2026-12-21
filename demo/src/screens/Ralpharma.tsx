@@ -85,7 +85,7 @@ export function Ralpharma() {
                 </p>
               </div>
               <div className="text-right space-y-2 shrink-0">
-                <p className="font-serif text-xl">{money(f.total)}</p>
+                <p className="cifra text-xl">{money(f.total)}</p>
                 {puedeConfirmar ? (
                   <Btn variant="secundario" onClick={() => void marcarFacturaRalpharma(f.id)}>
                     Confirmo que la cargué
@@ -118,7 +118,7 @@ export function Ralpharma() {
                 {p.observaciones && <p className="text-xs italic text-crema mt-1">"{p.observaciones}"</p>}
               </div>
               <div className="text-right space-y-2 shrink-0">
-                <p className="font-serif text-xl">{money(p.importe)}</p>
+                <p className="cifra text-xl">{money(p.importe)}</p>
                 {puedeConfirmar ? (
                   <Btn variant="secundario" onClick={() => void marcarRalpharma(p.id)}>
                     Confirmo que lo cargué

@@ -184,7 +184,7 @@ function TarjetaPago({ p, empresaNombre, erp, nueva }: { p: Pago; empresaNombre:
           </p>
         </div>
         <div className="md:text-right shrink-0">
-          <p className="font-serif text-[2.2rem] leading-none text-crema">{money(p.importe)}</p>
+          <p className="cifra text-[2.2rem] leading-none text-crema">{money(p.importe)}</p>
           <p className="text-[0.6875rem] text-seco mt-1.5">Cargado por {p.cargadoPor} · {fechaHora(p.cargadoEn)}</p>
         </div>
       </div>

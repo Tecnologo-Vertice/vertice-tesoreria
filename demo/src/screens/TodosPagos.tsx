@@ -76,7 +76,7 @@ function FilaPago({ p, nueva }: { p: Pago; nueva: boolean }) {
           {p.numeroCheque ? ` · cheque ${p.numeroCheque}` : ''} · cargado por {p.cargadoPor} el {fechaHora(p.cargadoEn)}
         </p>
       </div>
-      <p className="font-serif text-xl">{money(p.importe)}</p>
+      <p className="cifra text-xl">{money(p.importe)}</p>
     </div>
   )
 }

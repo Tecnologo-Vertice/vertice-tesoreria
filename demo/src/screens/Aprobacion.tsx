@@ -274,7 +274,7 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
           </p>
         </div>
         <div className="text-right">
-          <p className="font-serif text-2xl text-crema">{money(f.total)}</p>
+          <p className="cifra text-2xl text-crema">{money(f.total)}</p>
           <BadgeVencimiento vencimiento={f.vencimiento} />
         </div>
       </button>
@@ -355,7 +355,7 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
                 ['Exento', f.exento ? money(f.exento) : undefined],
                 ['Percepciones', money(f.percepciones)],
                 ['Moneda', f.moneda && f.moneda !== 'ARS' ? `${f.moneda} · cotización ${f.cotizacion}` : undefined],
-                ['Total', <strong key="t" className="font-serif text-xl">{money(f.total)}</strong>],
+                ['Total', <strong key="t" className="cifra text-xl">{money(f.total)}</strong>],
               ]}
             />
 

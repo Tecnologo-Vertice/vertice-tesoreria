@@ -25,20 +25,28 @@
   --color-aviso: var(--t-aviso);
   --color-error: var(--t-error);
   --color-info: var(--t-info);
-  /* Escala de esquinas: solo estas tres. Control = botones, campos, menús y cajas chicas;
-     tarjeta = tarjetas, modales, tablas y paneles; pastilla = etiquetas, contadores y puntos. */
-  --radius-control: 0.5rem;
-  --radius-tarjeta: 0.875rem;
+  /* Escala de esquinas: solo estas. Control (12 px) = botones, campos, menús y cajas chicas;
+     tarjeta (20 px) = tarjetas, modales, tablas y paneles; panel (28 px) = el menú lateral y los
+     contenedores grandes; pastilla = etiquetas, contadores y puntos.
+     Regla de anidado: lo de adentro lleva el radio de afuera menos el margen que los separa
+     (un control de 12 px dentro de una tarjeta de 20 px con 8 px o más de margen). */
+  --radius-control: 0.75rem;
+  --radius-tarjeta: 1.25rem;
+  --radius-panel: 1.75rem;
   --radius-pastilla: 9999px;
+  --shadow-tarjeta: var(--sombra-tarjeta);
+  --shadow-flotante: var(--sombra-flotante);
   --font-serif: 'Cormorant Garamond', Georgia, serif;
   --font-sans: 'Carlito', Calibri, 'Segoe UI', Arial, sans-serif;
 }
 
 :root {
-  --c-fondo: #0e1d15;
-  --c-panel: #16291e;
-  --c-suave: #1e3528;
-  --c-borde: #243d2c;
+  --c-fondo: #0b1811;
+  --c-panel: #14261b;
+  --c-suave: #1d3326;
+  --c-borde: #223a2b;
+  --sombra-tarjeta: 0 1px 2px rgb(0 0 0 / 0.25);
+  --sombra-flotante: 0 12px 32px rgb(0 0 0 / 0.45);
   --c-tinta: #edf0e5;
   --c-tenue: #8fa394;
   --c-oro: #e5d079;
@@ -60,10 +68,12 @@
 }
 
 :root[data-theme='light'] {
-  --c-fondo: #ffffff;
+  --c-fondo: #eef2ea;
   --c-panel: #ffffff;
-  --c-suave: #f2f5ef;
-  --c-borde: #b8c8bc;
+  --c-suave: #eaf0e6;
+  --c-borde: #d5dfd3;
+  --sombra-tarjeta: 0 1px 2px rgb(22 41 30 / 0.05), 0 4px 16px rgb(22 41 30 / 0.04);
+  --sombra-flotante: 0 12px 32px rgb(22 41 30 / 0.16);
   --c-tinta: #16291e;
   --c-tenue: #33503f;
   --c-oro: #e5d079;
@@ -131,8 +141,20 @@ body {
 
 /* Importes siempre alineados */
 .font-serif,
-.tabular {
+.tabular,
+.cifra {
   font-variant-numeric: tabular-nums lining-nums;
+}
+/* Números que hay que leer de un vistazo (importes, totales, contadores): letra de cuerpo, gruesa. */
+.cifra {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+/* Tarjetas de resumen con un tinte del color de su estado. */
+.tinte {
+  background-color: color-mix(in srgb, var(--tinte, var(--c-tenue)) 13%, var(--c-panel));
 }
 
 /* Título de pantalla: Cormorant con la línea dorada de la marca debajo */

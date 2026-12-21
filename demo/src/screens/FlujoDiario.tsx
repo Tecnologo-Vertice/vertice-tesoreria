@@ -281,7 +281,7 @@ export function FlujoDiario() {
             <Card key={b.clave} className={`p-4 flex flex-col ${b.esHoy ? 'border-dorado/70' : ''}`}>
               <p className="text-[0.625rem] uppercase tracking-[0.16em] font-bold text-acento">{b.titulo}</p>
               <p className="mt-2">
-                <span className="font-serif text-2xl tabular">{pesos(b.aPagar)}</span> <span className="text-xs text-seco">a pagar</span>
+                <span className="cifra text-2xl tabular">{pesos(b.aPagar)}</span> <span className="text-xs text-seco">a pagar</span>
               </p>
               {b.ingresos > 0 && <p className="text-xs text-ok mt-1">+ {pesos(b.ingresos)} de ingresos</p>}
               {b.pagado > 0 && <p className="text-xs text-seco mt-1">✓ {pesos(b.pagado)} ya pagado</p>}

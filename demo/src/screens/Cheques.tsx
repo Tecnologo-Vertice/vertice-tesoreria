@@ -245,7 +245,7 @@ export function Cheques() {
                       )}
                       {c.observaciones && !c.motivoAnulacion && <p className="text-[0.6875rem] text-seco">{c.observaciones}</p>}
                     </td>
-                    <td className="px-3 py-2.5 text-right whitespace-nowrap font-serif text-base tabular">{money(c.importe)}</td>
+                    <td className="px-3 py-2.5 text-right whitespace-nowrap cifra text-base tabular">{money(c.importe)}</td>
                     <td className="px-3 py-2.5">
                       <div className="flex flex-col items-start gap-1">
                         <Badge tone={est.tone}>{est.label}</Badge>

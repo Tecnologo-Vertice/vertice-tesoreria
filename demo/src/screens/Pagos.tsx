@@ -231,7 +231,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                   )}
                 </div>
                 <div className="text-right">
-                  <p className="font-serif text-xl">{money(esNc ? (f.saldoNc ?? f.total) : pendiente(f))}</p>
+                  <p className="cifra text-xl">{money(esNc ? (f.saldoNc ?? f.total) : pendiente(f))}</p>
                   <p className="text-[0.625rem] text-seco">vence {fecha(f.vencimiento)}</p>
                 </div>
               </div>
@@ -301,7 +301,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                     </div>
                   )}
                 </div>
-                <p className="font-serif text-xl">{money(f.total)}</p>
+                <p className="cifra text-xl">{money(f.total)}</p>
               </div>
             )
           })}
@@ -346,7 +346,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                   )}
                 </div>
                 <div className="text-right">
-                  <p className="font-serif text-xl">{money(saldo)}</p>
+                  <p className="cifra text-xl">{money(saldo)}</p>
                   <p className="text-[0.625rem] text-seco">de {money(f.total)}</p>
                 </div>
               </div>
@@ -401,7 +401,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                     </div>
                   )}
                 </div>
-                <p className="font-serif text-xl">{money(p.importe)}</p>
+                <p className="cifra text-xl">{money(p.importe)}</p>
               </div>
             )
           })}
@@ -432,7 +432,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                   </button>
                 )}
               </div>
-              <p className="font-serif text-xl">{money(pendiente(fa))}</p>
+              <p className="cifra text-xl">{money(pendiente(fa))}</p>
             </div>
           ))}
           {faltaComprobanteVista.map((p) => (
@@ -455,7 +455,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                   </button>
                 )}
               </div>
-              <p className="font-serif text-xl">{money(p.importe)}</p>
+              <p className="cifra text-xl">{money(p.importe)}</p>
             </div>
           ))}
         </div>

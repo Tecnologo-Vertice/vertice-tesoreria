@@ -81,7 +81,7 @@ export const SECCIONES: SeccionDef[] = [
   },
 ]
 
-export const AUDITORIA: SeccionDef = { id: 'auditoria', titulo: 'Auditoría', sub: 'Quién hizo qué', pestanas: [] }
+export const AUDITORIA: SeccionDef = { id: 'auditoria', titulo: 'Movimientos', sub: 'Quién hizo qué y cuándo', pestanas: [] }
 
 export const TODAS_LAS_SECCIONES: SeccionDef[] = [...SECCIONES, AUDITORIA]
 

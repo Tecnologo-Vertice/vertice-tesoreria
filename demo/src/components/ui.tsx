@@ -6,19 +6,21 @@ import { enLista, norm } from '../lib/cuentas'
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
   // Padding por defecto, salvo que la tarjeta pida el suyo (p-0 para encabezado y cuerpo con borde propio).
   const pad = /(^|\s)p-\d/.test(className) ? '' : 'p-6'
-  return <div className={`bg-pino border border-borde rounded-tarjeta ${pad} fade-up ${className}`}>{children}</div>
+  return <div className={`bg-pino border border-borde/70 rounded-tarjeta shadow-tarjeta ${pad} fade-up ${className}`}>{children}</div>
 }
 
 export function Kpi({ label, value, sub, tone = 'crema' }: { label: string; value: string; sub?: string; tone?: 'crema' | 'dorado' | 'rojo' | 'verde' | 'ambar' }) {
   const color = { crema: 'text-crema', dorado: 'text-acento', rojo: 'text-error', verde: 'text-ok', ambar: 'text-aviso' }[tone]
-  const barra = { crema: 'bg-borde', dorado: 'bg-dorado', rojo: 'bg-error', verde: 'bg-ok', ambar: 'bg-aviso' }[tone]
+  // La tarjeta toma un tinte suave del color de su estado (como las tarjetas de un tablero).
+  const tinte = { crema: 'var(--c-tenue)', dorado: 'var(--c-oro)', rojo: 'var(--t-error)', verde: 'var(--t-ok)', ambar: 'var(--t-aviso)' }[tone]
   return (
-    <div className="relative overflow-hidden bg-pino border border-borde rounded-tarjeta px-5 py-4 fade-up">
-      <span className={`absolute left-0 top-4 bottom-4 w-[3px] rounded-pastilla ${barra}`} />
-      <p className="text-[0.625rem] uppercase tracking-[0.16em] text-seco font-bold">{label}</p>
-      {/* Montos largos (miles de millones): letra más chica en vez de cortarse. */}
-      <p title={value} className={`font-serif leading-tight mt-1 whitespace-nowrap ${value.length > 16 ? 'text-[1.35rem]' : value.length > 13 ? 'text-[1.65rem]' : 'text-[2.1rem]'} ${color}`}>{value}</p>
-      {sub && <p className="text-xs text-seco mt-0.5">{sub}</p>}
+    <div className="tinte rounded-tarjeta px-5 py-4 min-h-[6.5rem] flex flex-col justify-between fade-up" style={{ '--tinte': tinte } as CSSProperties}>
+      <p className="text-[0.8125rem] font-bold text-crema/80">{label}</p>
+      <div>
+        {/* Montos largos (miles de millones): letra más chica en vez de cortarse. */}
+        <p title={value} className={`cifra leading-none mt-2 ${value.length > 16 ? 'text-[1.25rem]' : value.length > 13 ? 'text-[1.5rem]' : 'text-[1.875rem]'} ${color}`}>{value}</p>
+        {sub && <p className="text-xs text-seco mt-1.5">{sub}</p>}
+      </div>
     </div>
   )
 }
@@ -67,19 +69,20 @@ export type VarianteBtn = 'primario' | 'secundario' | 'discreto' | 'peligro' | '
 /**
  * Escala de botones (la misma en todas las pantallas):
  *  primario   = la acción principal del modal o de la pantalla (dorado lleno; una sola por contexto)
- *  secundario = acción alternativa (con borde): Cancelar, Volver, Exportar
- *  discreto   = acciones de fila (relleno suave): Ver, Editar, Subir, Deshacer...
+ *  secundario = acción alternativa (relleno gris verdoso): Cancelar, Volver, Exportar
+ *  discreto   = acciones de fila (relleno más suave, texto en color): Ver, Editar, Subir, Deshacer...
+ * Todos van rellenos: ninguno es solo un borde.
  *  peligro    = anular, borrar, deshacer algo que ya estaba hecho
  * Tamaños: normal (40 px) y chico (32 px, para filas de tablas). "fantasma" es el nombre viejo de discreto.
  */
 export function claseBtn(variant: VarianteBtn = 'primario', chico = false) {
-  const tam = chico ? 'min-h-8 px-3 text-[0.75rem]' : 'min-h-10 px-4 text-[0.8125rem]'
+  const tam = chico ? 'min-h-8 px-3.5 text-[0.75rem]' : 'min-h-10 px-5 text-[0.8125rem]'
   const v = {
     primario: 'bg-dorado border-oro-borde text-sobre-oro font-bold shadow-sm hover:bg-[var(--c-oro-hover)]',
-    secundario: 'bg-transparent border-borde-fuerte text-crema font-semibold hover:border-acento hover:text-acento hover:bg-suave/60',
-    discreto: 'bg-suave border-transparent text-acento font-semibold hover:bg-borde/70 hover:border-borde-fuerte',
-    fantasma: 'bg-suave border-transparent text-acento font-semibold hover:bg-borde/70 hover:border-borde-fuerte',
-    peligro: 'tono-error font-semibold hover:brightness-95 hover:border-error',
+    secundario: 'bg-suave border-transparent text-crema font-bold hover:bg-borde',
+    discreto: 'bg-suave/70 border-transparent text-acento font-bold hover:bg-borde/80',
+    fantasma: 'bg-suave/70 border-transparent text-acento font-bold hover:bg-borde/80',
+    peligro: 'tono-error border-transparent font-bold hover:brightness-95',
   }[variant]
   return `inline-flex items-center justify-center gap-2 rounded-control border whitespace-nowrap transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none aria-busy:cursor-wait ${tam} ${v}`
 }
@@ -226,7 +229,7 @@ function MenuFlotante({ ancla, onCerrar, children, anchoMin = 0 }: { ancla: HTML
   }, [ancla])
 
   return createPortal(
-    <div ref={ref} style={pos} className="z-[70] flex flex-col overflow-hidden rounded-control border border-borde-fuerte bg-pino shadow-lg menu-flotante">
+    <div ref={ref} style={pos} className="z-[70] flex flex-col overflow-hidden rounded-control border border-borde bg-pino shadow-flotante menu-flotante">
       {children}
     </div>,
     // En pantalla completa (Flujo) solo se ve lo que está dentro del elemento a pantalla completa: ahí se monta el menú.
@@ -553,7 +556,7 @@ export function Tabs<T extends string>({
   compacto?: boolean
 }) {
   return (
-    <div className="inline-flex flex-wrap max-w-full gap-1 p-1 rounded-tarjeta bg-suave border border-borde">
+    <div className="inline-flex flex-wrap max-w-full gap-1 p-1 rounded-[calc(var(--radius-control)+0.25rem)] bg-suave">
       {tabs.map((t) => {
         const activo = t.id === value
         const nTono = activo
@@ -568,7 +571,7 @@ export function Tabs<T extends string>({
             key={t.id}
             onClick={() => onChange(t.id)}
             aria-pressed={activo}
-            className={`${compacto ? 'h-8 px-3 rounded-control text-[0.75rem]' : 'h-9 px-4 rounded-control text-[0.8125rem]'} font-bold transition-colors ${activo ? 'bg-pino text-crema border border-borde' : 'text-seco hover:text-crema border border-transparent'}`}
+            className={`${compacto ? 'h-8 px-3 rounded-control text-[0.75rem]' : 'h-9 px-4 rounded-control text-[0.8125rem]'} font-bold transition-colors ${activo ? 'bg-pino text-crema shadow-tarjeta' : 'text-seco hover:text-crema'}`}
           >
             {t.label}
             {!!t.n && <span className={`ml-2 inline-block min-w-5 px-1.5 rounded-pastilla text-[0.6875rem] tabular text-center ${nTono}`}>{t.n}</span>}
@@ -597,9 +600,9 @@ export function Table({
 }) {
   const th = fijo ? 'sticky top-0 z-10 bg-suave ' : ''
   return (
-    <div className={`rounded-tarjeta border border-borde ${fijo ? 'overflow-auto max-h-[70vh]' : 'overflow-x-auto'}`}>
+    <div className={`rounded-tarjeta border border-borde/70 bg-pino shadow-tarjeta ${fijo ? 'overflow-auto max-h-[70vh]' : 'overflow-x-auto'}`}>
       <table className="w-full text-sm">
-        <thead className="bg-suave text-[0.625rem] uppercase tracking-[0.14em] text-seco">
+        <thead className="bg-suave text-[0.6875rem] uppercase tracking-[0.08em] text-seco">
           <tr>
             {head.map((h, i) => (
               <th key={`${h}-${i}`} className={`${th}${derecha.includes(h) ? 'text-right' : 'text-left'} ${fijo ? 'px-2' : 'px-4'} py-3 font-bold whitespace-nowrap`}>
@@ -632,7 +635,7 @@ export function BotonTema() {
       onClick={() => setTema(claro ? 'dark' : 'light')}
       title={claro ? 'Pasar a modo oscuro' : 'Pasar a modo claro'}
       aria-label={claro ? 'Pasar a modo oscuro' : 'Pasar a modo claro'}
-      className="h-9 w-9 inline-flex items-center justify-center rounded-control border border-borde-fuerte text-seco hover:text-acento hover:border-acento transition-colors"
+      className="h-10 w-10 inline-flex items-center justify-center rounded-control bg-pino text-crema hover:text-acento transition-colors"
     >
       {claro ? (
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -667,7 +670,7 @@ export function BotonLetra() {
     }
   }, [letra])
   return (
-    <div role="group" aria-label="Tamaño de letra" className="inline-flex items-center h-10 p-0.5 rounded-control border border-borde-fuerte">
+    <div role="group" aria-label="Tamaño de letra" className="inline-flex items-center h-10 p-1 rounded-control bg-pino">
       {LETRAS.map((l) => (
         <button
           key={l.id}
@@ -675,7 +678,7 @@ export function BotonLetra() {
           title={l.label}
           aria-label={l.label}
           aria-pressed={letra === l.id}
-          className={`h-full w-8 rounded-control font-serif font-bold leading-none transition-colors ${l.tam} ${letra === l.id ? 'bg-suave text-acento' : 'text-seco hover:text-acento'}`}
+          className={`h-full w-8 rounded-[0.5rem] font-bold leading-none transition-colors ${l.tam} ${letra === l.id ? 'bg-dorado text-sobre-oro' : 'text-seco hover:text-crema'}`}
         >
           A
         </button>

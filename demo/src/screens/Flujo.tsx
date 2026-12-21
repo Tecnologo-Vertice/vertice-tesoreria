@@ -639,7 +639,7 @@ export function Flujo() {
                       </ul>
                     )}
                   </div>
-                  <p className={`font-serif text-xl tabular ${l.importe < 0 ? 'text-error' : 'text-ok'}`}>{money(l.importe)}</p>
+                  <p className={`cifra text-xl tabular ${l.importe < 0 ? 'text-error' : 'text-ok'}`}>{money(l.importe)}</p>
                   <div className="flex flex-col items-end gap-1 text-[0.75rem] min-w-[120px]">
                     {real ? (
                       <>
@@ -932,7 +932,7 @@ function ModalProyecciones({ unidadId, onClose }: { unidadId: string; onClose: (
                 {p.cuotas ? ` · ${p.cuotas} cuotas` : p.hasta ? ` · hasta ${fecha(p.hasta)}` : ''}
               </p>
             </div>
-            <p className={`font-serif text-lg tabular ${p.importe < 0 ? 'text-error' : 'text-ok'}`}>{money(p.importe)}</p>
+            <p className={`cifra text-lg tabular ${p.importe < 0 ? 'text-error' : 'text-ok'}`}>{money(p.importe)}</p>
             <button className={`${claseBtn('peligro', true)}`} onClick={() => setCancelar(p)}>
               Cancelar
             </button>
