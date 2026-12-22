@@ -12,29 +12,43 @@ alter table usuarios add constraint usuarios_email_minuscula check (email = lowe
 --    Roles: ADMIN (todo) · ADMINISTRACION (aprueba, contabiliza en Xubio, confirma Ralpharma)
 --           TESORERIA (carga pagos) · APROBADOR (solo aprueba facturas) · DIRECCION (ve todo, no modifica)
 --    Los mails van siempre en minúscula: el login compara en minúscula (por eso el lower() de abajo).
+--    Copia de la base al 22/12/2026. Si difiere de la base, vale la base: antes de volver a correr
+--    este archivo, comparar con la tabla usuarios, porque pisa nombre, rol y empresas de estos mails.
 insert into usuarios (email, nombre, rol)
 select lower(trim(email)), nombre, rol::rol from (values
   ('tecnologia@verticebi.com',     'Brian',   'ADMIN'),
-  ('md@verticebi.com',             'Felipe',  'ADMIN'),            -- dirección, con todos los permisos
-  ('controller@verticebi.com', 'Santi', 'ADMIN'),                  -- Controller, autor del sistema en Apps Script (de vacaciones)
-  ('contabilidad@verticebi.com',   'Mariela', 'ADMINISTRACION'),   -- contabilidad
+  ('controller@verticebi.com',     'Santi',   'ADMIN'),            -- Controller
+  ('md@verticebi.com',             'Felipe',  'DIRECCION'),        -- ve todo, no modifica
   ('tesoreria@verticebi.com',      'Vivi',    'TESORERIA'),
-  ('administracion@verticebi.com', 'Guido',   'ADMINISTRACION')
+  ('administracion@verticebi.com', 'Guido',   'ADMINISTRACION'),
+  ('contabilidad@verticebi.com',   'Agustín', 'ADMINISTRACION')
 ) as equipo(email, nombre, rol)
 on conflict (email) do update set nombre = excluded.nombre, rol = excluded.rol, activo = true;
 
 -- 1b) Qué empresas ve cada persona (0010_aislamiento_por_empresa.sql).
 --     todas_empresas = true → ve las 8. Si es false, ve SOLO las que figuren en usuarios_empresas;
 --     un usuario nuevo arranca en false y sin empresas: no ve nada hasta que se le asignen.
---     Hoy todo el equipo ve todas (como antes de 0010). Para limitar a alguien:
---       update usuarios set todas_empresas = false where email = 'tesoreria@verticebi.com';
---       insert into usuarios_empresas (email, empresa_id) values
---         ('tesoreria@verticebi.com', 'beratung'), ('tesoreria@verticebi.com', 'india')
---       on conflict do nothing;
 --     Ids de empresa: beratung, india, controlb, ysd, vertice, robles, hrobles, farmacontrol.
 update usuarios set todas_empresas = true where email in (
-  'tecnologia@verticebi.com', 'md@verticebi.com', 'controller@verticebi.com',
-  'contabilidad@verticebi.com', 'tesoreria@verticebi.com', 'administracion@verticebi.com');
+  'tecnologia@verticebi.com', 'controller@verticebi.com', 'md@verticebi.com', 'tesoreria@verticebi.com');
+update usuarios set todas_empresas = false where email in (
+  'administracion@verticebi.com', 'contabilidad@verticebi.com');
+
+--     Guido: las dos Robles. Agustín: Control B, Farma Control, India, Vértice e YSD.
+--     Beratung no la tiene ninguno de los dos: la ve quien tiene todas las empresas.
+delete from usuarios_empresas where email in ('administracion@verticebi.com', 'contabilidad@verticebi.com');
+insert into usuarios_empresas (email, empresa_id) values
+  ('administracion@verticebi.com', 'hrobles'), ('administracion@verticebi.com', 'robles'),
+  ('contabilidad@verticebi.com', 'controlb'), ('contabilidad@verticebi.com', 'farmacontrol'),
+  ('contabilidad@verticebi.com', 'india'), ('contabilidad@verticebi.com', 'vertice'),
+  ('contabilidad@verticebi.com', 'ysd')
+on conflict do nothing;
+
+-- 1c) Empresas a cargo (0048): acota "Pagos > Para contabilizar". null = todas las que ve la persona.
+update usuarios set empresas_a_cargo = array['beratung'] where email = 'controller@verticebi.com';
+update usuarios set empresas_a_cargo = null where email in (
+  'tecnologia@verticebi.com', 'md@verticebi.com', 'tesoreria@verticebi.com',
+  'administracion@verticebi.com', 'contabilidad@verticebi.com');
 
 -- 2) CUIT reales de las empresas (11 dígitos, sin guiones). Sirven para que la IA reconozca la
 --    empresa receptora de cada factura y nunca tome su CUIT como el del proveedor.
