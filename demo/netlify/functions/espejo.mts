@@ -56,10 +56,23 @@ export default manejar(async (req) => {
       else omitidasLocal.push({ fila: f._fila, motivo: r.motivo })
     }
   } else if (b.tipo === 'pagos') {
+    const anulados: Record<string, unknown>[] = []
     for (const f of filas) {
       const r = pagoDesdeFila(f, Number(f._fila) || 0, empresas)
-      if (r.ok) traducidas.push(r.dato)
-      else omitidasLocal.push({ fila: f._fila, motivo: r.motivo })
+      if (!r.ok) omitidasLocal.push({ fila: f._fila, motivo: r.motivo })
+      else if (r.anulado) anulados.push(r.dato)
+      else traducidas.push(r.dato)
+    }
+    // Anulados en la hoja: solo se mandan los que ya estaban copiados y siguen vivos acá, para anularlos.
+    // Los que nunca se copiaron se siguen salteando.
+    if (anulados.length) {
+      const { data: vivos, error: errVivos } = await db.from('pagos').select('hoja_id').in('hoja_id', anulados.map((a) => String(a.hoja_id))).eq('gestion', 'HOJA').neq('estado', 'ANULADO')
+      if (errVivos) throw new ErrorHttp(422, errVivos.message)
+      const aAnular = new Set((vivos ?? []).map((v) => String((v as { hoja_id: unknown }).hoja_id)))
+      for (const a of anulados) {
+        if (aAnular.has(String(a.hoja_id))) traducidas.push(a)
+        else omitidasLocal.push({ fila: a.sheets_fila_origen, motivo: 'Pago anulado' })
+      }
     }
   } else {
     throw new ErrorHttp(400, 'tipo tiene que ser facturas, pagos o catalogos')

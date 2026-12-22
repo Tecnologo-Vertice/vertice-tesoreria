@@ -1494,5 +1494,28 @@ check('un registro sin organización hecho por el servidor para Otra queda a nom
   await db2.close()
 }
 
+// --- Pago que se anula en la hoja después de copiado: tiene que quedar anulado acá (el puente lo manda con estado ANULADO).
+{
+  const idAnul = 'PAGO-1792698099001-0'
+  const filaAnul = (x = {}) => filaP({ _fila: 900, ID_PAGO: idAnul, FACTURA_ASOCIADA: '', TIPO_PAGO: 'SIN_FC_ESPERA', EMPRESA: 'BERATUNG S.A.', IMPORTE: 1234, FORMA_CARGA: 'SALIDA_FONDOS', ...x })
+  let ea = await espPag([filaAnul()])
+  const vivo = await val(`select id, estado::text e from pagos where hoja_id = $1`, [idAnul])
+  check('pago de la hoja copiado y vivo', ea.nuevas === 1 && vivo?.e === 'CARGADO', JSON.stringify(ea))
+  // 0055: de los pagos de la hoja, solo espera factura el que la hoja marca SIN_FC_ESPERA.
+  check('0055: el SIN_FC_ESPERA de la hoja espera factura', (await val(`select count(*)::int n from pagos_sin_factura where pago_id = $1`, [vivo.id])).n === 1)
+  const anticipos = async () => Number((await val(`select coalesce(sum(importe), 0)::numeric s from anticipos_sin_factura where empresa_id = 'beratung'`)).s)
+  const anticiposAntes = await anticipos()
+  await espPag([filaP({ _fila: 901, ID_PAGO: 'PAGO-1792698099002-0', FACTURA_ASOCIADA: '', TIPO_PAGO: 'SIN_FACTURA', EMPRESA: 'BERATUNG S.A.', IMPORTE: 4321, FORMA_CARGA: 'SALIDA_FONDOS' })])
+  const sinFc = await val(`select id, proveedor_id from pagos where hoja_id = 'PAGO-1792698099002-0'`)
+  check('0055: un SIN_FACTURA de la hoja (con proveedor) no espera factura ni descuenta del Flujo', !!sinFc?.proveedor_id
+    && (await val(`select count(*)::int n from pagos_sin_factura where pago_id = $1`, [sinFc.id])).n === 0
+    && (await anticipos()) === anticiposAntes)
+  ea = await espPag([filaAnul({ ESTADO_CONTABLE: 'ANULADO' })])
+  check('anulado en la hoja: queda anulado acá', ea.actualizadas === 1 && (await val(`select estado::text e from pagos where hoja_id = $1`, [idAnul])).e === 'ANULADO', JSON.stringify(ea))
+  check('anulado: sale de la lista de pagos que esperan factura', (await val(`select count(*)::int n from pagos_sin_factura where pago_id = $1`, [vivo.id])).n === 0)
+  ea = await espPag([filaAnul({ ESTADO_CONTABLE: 'ANULADO' })])
+  check('anulado otra vez: sin cambios', ea.sin_cambios === 1 && ea.actualizadas === 0, JSON.stringify(ea))
+}
+
 console.log(`\n${ok} OK · ${mal} MAL`)
 process.exit(mal ? 1 : 0)

@@ -136,7 +136,9 @@ check('Robles ya cargado en Ralpharma: CONTABILIZADO', rp.ok && rp.dato.estado =
 rp = pagoDesdeFila({ ...pagoSinFactura, IMPORTE: '', ESTADO_CONTABLE: 'PENDIENTE', ESTADO_EXTRACCION_IA: 'ERROR_1' }, 2)
 check('pago sin leer todavía: importe 0 (la base lo admite solo para copias)', rp.ok && rp.dato.importe === 0 && rp.dato.estado_extraccion === 'ERROR_1')
 rp = pagoDesdeFila({ ...pagoSinFactura, ESTADO_CONTABLE: 'ANULADO' }, 2)
-check('pago anulado: se omite', !rp.ok)
+check('pago anulado: viene marcado para anular el que ya se había copiado, sin facturas', rp.ok && rp.anulado === true && rp.dato.estado === 'ANULADO' && (rp.dato.facturas as unknown[]).length === 0)
+rp = pagoDesdeFila({ ...pagoSinFactura }, 2)
+check('pago vigente: no viene marcado como anulado', rp.ok && !rp.anulado)
 
 // --- Catálogos con los encabezados reales
 const cat = catalogosDesdeHoja({

@@ -7,7 +7,8 @@ import { createHash } from 'node:crypto'
 import { empresaPorAlias, type EmpresaRef } from './factura.ts'
 
 export type FilaHoja = Record<string, unknown>
-export type Resultado<T> = { ok: true; dato: T } | { ok: false; motivo: string }
+/** anulado: la fila está anulada en la hoja. Se copia solo para anular el pago que ya se había copiado (ver espejo.mts). */
+export type Resultado<T> = { ok: true; dato: T; anulado?: boolean } | { ok: false; motivo: string }
 
 /** Texto comparable: minúsculas, sin tildes ni símbolos (igual que normalizarTexto_ del Apps Script). */
 export function normalizar(t: unknown): string {
@@ -270,7 +271,9 @@ export function pagoDesdeFila(f: FilaHoja, fila: number, empresas: EmpresaRef[])
   const id = texto(f.ID_PAGO)
   if (!id) return { ok: false, motivo: 'Sin ID_PAGO' }
   const estadoContable = normalizar(f.ESTADO_CONTABLE)
-  if (/anulad|rechazad|eliminad/.test(estadoContable)) return { ok: false, motivo: `Pago ${estadoContable}` }
+  // Un pago anulado, rechazado o eliminado en la hoja no se copia como nuevo. Pero si ya se había copiado antes de
+  // anularse, tiene que quedar anulado también acá: si no, sigue contando en el Flujo y en las listas.
+  const anulado = /anulad|rechazad|eliminad/.test(estadoContable)
 
   const ms = String(id).match(/\d{13}/)
   const cargadoEn = ms ? new Date(parseInt(ms[0], 10)).toISOString() : null
@@ -280,7 +283,7 @@ export function pagoDesdeFila(f: FilaHoja, fila: number, empresas: EmpresaRef[])
   const tipoPago = texto(f.TIPO_PAGO) ?? 'SIN_FACTURA'
   const asociada = String(f.FACTURA_ASOCIADA ?? '').trim()
   const sinFactura = tipoPago === 'SIN_FACTURA' || ['', 'sn', 'sd'].includes(normalizar(asociada))
-  const facturas = sinFactura
+  const facturas = sinFactura || anulado
     ? []
     : asociada
         .split(/[,;]/)
@@ -306,9 +309,9 @@ export function pagoDesdeFila(f: FilaHoja, fila: number, empresas: EmpresaRef[])
   // Estado: PENDIENTE → CARGADO; CONTABILIZADA → CONTABILIZADO, salvo empresas sin Xubio todavía no cargadas en Ralpharma.
   const estadoXubio = texto(f.ESTADO_XUBIO_PAGO)
   const ralpharma = texto(f.RALPHARMA_CARGADO)
-  let estado = 'CARGADO'
+  let estado = anulado ? 'ANULADO' : 'CARGADO'
   let xubioId: string | null = texto(f.XUBIO_ID_PAGO)
-  if (estadoContable === 'contabilizada') {
+  if (!anulado && estadoContable === 'contabilizada') {
     if (estadoXubio === 'SIN_ERP_XUBIO' && !ralpharma) estado = 'PENDIENTE_RALPHARMA'
     else {
       estado = 'CONTABILIZADO'
@@ -359,7 +362,7 @@ export function pagoDesdeFila(f: FilaHoja, fila: number, empresas: EmpresaRef[])
   }
   const { sheets_fila_origen: _f, ...contenido } = dato
   dato.hoja_hash = huella(contenido)
-  return { ok: true, dato }
+  return anulado ? { ok: true, dato, anulado: true } : { ok: true, dato }
 }
 
 // ---------------------------------------------------------------- Catálogos

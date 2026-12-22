@@ -56,7 +56,7 @@ export async function espejarPagos(db, filas, { desde, hasta }) {
   const datos = []
   for (const { fila, f } of filas) {
     const r = pagoDesdeFila(f, fila, empresas)
-    if (!r.ok) { ctl.omitidas_traduccion.push({ fila, motivo: r.motivo }); continue }
+    if (!r.ok || r.anulado) { ctl.omitidas_traduccion.push({ fila, motivo: r.ok ? 'Pago anulado' : r.motivo }); continue }
     if (r.dato.fecha < desde || r.dato.fecha > hasta) { ctl.fuera_de_rango++; continue }
     datos.push(r.dato); ctl.traducidas++
   }
