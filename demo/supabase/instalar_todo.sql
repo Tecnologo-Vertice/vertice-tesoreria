@@ -17597,3 +17597,7 @@ create trigger trg_auditar_comprobante_gastos after insert on facturas
 for each row when (new.tipo = 'Extracto Bancario')
 execute function auditar_comprobante_gastos();
 
+-- La búsqueda de "¿ya está anotado?" de auditar_conciliacion y la historia de cada factura y pago
+-- entran por acá; sin este índice recorrerían la tabla entera en cada conciliación.
+create index if not exists auditoria_por_entidad on auditoria (entidad, entidad_id, accion);
+
