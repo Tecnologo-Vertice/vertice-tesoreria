@@ -66,9 +66,14 @@ export default manejar(async (req) => {
     // Anulados en la hoja: solo se mandan los que ya estaban copiados y siguen vivos acá, para anularlos.
     // Los que nunca se copiaron se siguen salteando.
     if (anulados.length) {
-      const { data: vivos, error: errVivos } = await db.from('pagos').select('hoja_id').in('hoja_id', anulados.map((a) => String(a.hoja_id))).eq('gestion', 'HOJA').neq('estado', 'ANULADO')
-      if (errVivos) throw new ErrorHttp(422, errVivos.message)
-      const aAnular = new Set((vivos ?? []).map((v) => String((v as { hoja_id: unknown }).hoja_id)))
+      const aAnular = new Set<string>()
+      const ids = anulados.map((a) => String(a.hoja_id))
+      // De a 100: una lista larga de ids no entra en la dirección del pedido.
+      for (let i = 0; i < ids.length; i += 100) {
+        const { data: vivos, error: errVivos } = await db.from('pagos').select('hoja_id').in('hoja_id', ids.slice(i, i + 100)).in('empresa_id', empresas.map((e) => e.id)).eq('gestion', 'HOJA').neq('estado', 'ANULADO')
+        if (errVivos) throw new ErrorHttp(422, errVivos.message)
+        for (const v of vivos ?? []) aAnular.add(String((v as { hoja_id: unknown }).hoja_id))
+      }
       for (const a of anulados) {
         if (aAnular.has(String(a.hoja_id))) traducidas.push(a)
         else omitidasLocal.push({ fila: a.sheets_fila_origen, motivo: 'Pago anulado' })
