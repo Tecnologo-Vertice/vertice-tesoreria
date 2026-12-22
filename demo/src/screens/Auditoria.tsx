@@ -61,7 +61,7 @@ const ESTADO_FACTURA: Record<string, string> = {
  * Sirve para responder "¿quién aprobó esto?", "¿de dónde salió este pago?" sin ir a preguntar.
  */
 export function Auditoria() {
-  const { auditoria, facturas, pagos, proveedor, empresa } = useStore()
+  const { auditoria: todos, facturas, pagos, proveedor, empresa, empresaActiva } = useStore()
   const [texto, setTexto] = useState('')
   const [usuario, setUsuario] = useState('TODOS')
   const [accion, setAccion] = useState('TODAS')
@@ -70,6 +70,20 @@ export function Auditoria() {
 
   const porFactura = useMemo(() => new Map(facturas.map((f) => [f.id, f])), [facturas])
   const porPago = useMemo(() => new Map(pagos.map((p) => [p.id, p])), [pagos])
+
+  /**
+   * Con una empresa elegida arriba quedan sus facturas y pagos (el store ya los trae filtrados),
+   * lo que la base marca de esa empresa y lo general, que no es de ninguna.
+   */
+  const auditoria = useMemo(() => {
+    if (!empresaActiva) return todos
+    return todos.filter((a) => {
+      if (a.empresaId) return a.empresaId === empresaActiva
+      if (a.entidad === 'FACTURA') return porFactura.has(a.entidadId)
+      if (a.entidad === 'PAGO') return porPago.has(a.entidadId)
+      return true
+    })
+  }, [todos, empresaActiva, porFactura, porPago])
 
   const usuarios = useMemo(() => Array.from(new Set(auditoria.map((a) => a.usuario))).sort(), [auditoria])
   const acciones = useMemo(() => Array.from(new Set(auditoria.map((a) => a.accion))).sort((x, y) => nombreAccion(x).localeCompare(nombreAccion(y))), [auditoria])
@@ -132,7 +146,7 @@ export function Auditoria() {
         <Desplegable compacto value={usuario} onChange={setUsuario} opciones={[{ value: 'TODOS', label: 'Todas las personas' }, ...usuarios.map((u) => ({ value: u, label: u }))]} />
         <Desplegable compacto value={accion} onChange={setAccion} opciones={[{ value: 'TODAS', label: 'Todas las acciones' }, ...acciones.map((k) => ({ value: k, label: nombreAccion(k) }))]} />
         <Tabs compacto value={periodo} onChange={setPeriodo} tabs={PERIODOS.map((p) => ({ id: p.id, label: p.label }))} />
-        <span className="text-xs text-seco whitespace-nowrap">{lista.length} movimiento(s)</span>
+        <span className="text-xs text-seco whitespace-nowrap">{lista.length} movimiento(s){empresaActiva ? ` · ${empresa(empresaActiva).corto}` : ''}</span>
       </div>
 
       {lista.length === 0 ? (

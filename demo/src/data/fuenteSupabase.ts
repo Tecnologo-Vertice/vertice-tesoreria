@@ -219,6 +219,7 @@ export class FuenteSupabase implements Fuente {
           entidad: String(r.entidad) as Auditoria['entidad'],
           entidadId: String(r.entidad_id ?? ''),
           detalle: s(r.detalle) ?? '',
+          empresaId: s(r.empresa_id) ?? undefined,
         }),
         [['id', 'desc']],
         2000,

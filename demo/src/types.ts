@@ -242,6 +242,8 @@ export interface Auditoria {
   entidad: 'FACTURA' | 'PAGO' | 'SISTEMA' | 'CHEQUE' | 'MOVIMIENTO' | 'CUENTA' | 'PROYECCION' | 'FLUJO'
   entidadId: string
   detalle: string
+  /** Empresa del movimiento, cuando la base la conoce. Los generales (sistema) no tienen. */
+  empresaId?: string
 }
 
 export type Rol = 'TESORERIA' | 'ADMINISTRACION' | 'APROBADOR' | 'DIRECCION' | 'CONTROLLER' | 'ADMIN'
