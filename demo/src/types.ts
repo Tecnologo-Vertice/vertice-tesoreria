@@ -207,7 +207,7 @@ export interface Pago {
   anuladoPor?: string
   anuladoEn?: string
   motivoAnulacion?: string
-  /** SIN_FACTURA o FACTURA. Un pago sin facturas vinculadas que espera su factura se arma con esto (ver esperaFactura). */
+  /** FACTURA, SIN_FACTURA (nunca va a tener factura) o SIN_FC_ESPERA (espera su factura; ver esperaFactura). */
   tipoPago?: string
   facturaAsociada?: string
   /** Otros pagos que parecen el mismo (mismo importe, empresa y destino a ±3 días). Es un aviso, no bloquea. */

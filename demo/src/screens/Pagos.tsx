@@ -360,12 +360,12 @@ export function Pagos({ tab }: { tab: TabPagos }) {
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-seco max-w-3xl">
-              Pagos a un proveedor que todavía no tiene factura. Cuando llega la factura se vinculan solos al aprobarla (si hay uno solo) o desde acá: la factura baja por lo pagado.
+              Pagos que Tesorería cargó sabiendo que la factura va a llegar. Cuando llega la factura se vinculan solos al aprobarla (si hay uno solo) o desde acá: la factura baja por lo pagado.
             </p>
             <SelectorEmpresa value={empresaLista} onChange={setEmpresaLista} ids={sinFactura.map((p) => p.empresaId)} />
           </div>
           {sinFactura.length === 0 && <Empty texto="No hay pagos esperando factura." />}
-          {sinFactura.length > 0 && sinFacturaVista.length === 0 && <Empty texto="No hay pagos sin factura de esta empresa." />}
+          {sinFactura.length > 0 && sinFacturaVista.length === 0 && <Empty texto="No hay pagos esperando factura de esta empresa." />}
           {sinFacturaVista.map((p) => {
             const prov = proveedor(p.proveedorId)
             const dias = Math.max(0, Math.floor((Date.now() - new Date(p.cargadoEn).getTime()) / 86400000))

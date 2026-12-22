@@ -5,13 +5,18 @@ import type { Pago } from '../types'
  * Un pago que espera su factura (ESPERA_FC del Apps Script): no anulado, con importe, sin factura vinculada y marcado
  * sin factura (o cargado como orden de pago). Es la misma condición de la vista pagos_sin_factura.
  */
+// SIN_FC_ESPERA es la marca del Apps Script para el pago cargado con "+ Pago sin FC": Tesorería sabe que la factura
+// va a llegar. SIN_FACTURA a secas es un pago que nunca va a tener factura (entre cuentas propias, salidas de fondos,
+// impuestos): no espera nada y no va en esta lista.
+const TIPOS_ESPERA = new Set(['SIN_FC_ESPERA'])
+
 export function esperaFactura(p: Pago): boolean {
   return (
     p.estado !== 'ANULADO' &&
     p.importe > 0 &&
     p.facturaIds.length === 0 &&
     !(p.facturaAsociada ?? '').trim() &&
-    ((p.tipoPago ?? '').toUpperCase() === 'SIN_FACTURA' || p.formaCargaXubio === 'ORDEN_PAGO')
+    (TIPOS_ESPERA.has((p.tipoPago ?? '').toUpperCase()) || p.formaCargaXubio === 'ORDEN_PAGO')
   )
 }
 

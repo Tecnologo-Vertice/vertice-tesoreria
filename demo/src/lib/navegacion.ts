@@ -32,7 +32,7 @@ export const SECCIONES: SeccionDef[] = [
       { id: 'para-pagar', label: '2. Para pagar' },
       { id: 'pagadas', label: '3. Pagadas' },
       { id: 'notas-credito', label: '4. Notas de crédito' },
-      { id: 'sin-factura', label: '5. Pagos sin factura' },
+      { id: 'sin-factura', label: '5. Pagos esperando FC' },
       { id: 'falta-comprobante', label: 'Falta comprobante' },
       { id: 'vencimientos', label: 'Vencimientos' },
     ],

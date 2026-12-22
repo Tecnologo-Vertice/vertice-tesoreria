@@ -421,7 +421,7 @@ export class FuenteDemo implements Fuente {
       throw new Error('El pago supera lo pendiente de las facturas vinculadas. Cargá el excedente como un pago aparte.')
     const nuevo: Pago = {
       ...d,
-      tipoPago: d.facturaIds.length === 0 && d.proveedorId ? 'SIN_FACTURA' : undefined,
+      tipoPago: d.facturaIds.length === 0 && d.proveedorId ? 'SIN_FC_ESPERA' : undefined,
       id: `pg${Date.now().toString().slice(-6)}`,
       estado: EMPRESAS.find((x) => x.id === d.empresaId)?.erp === 'RALPHARMA' ? 'PENDIENTE_RALPHARMA' : 'CARGADO',
       cargadoPor: u.nombre,

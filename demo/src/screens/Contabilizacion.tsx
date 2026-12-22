@@ -136,6 +136,8 @@ function TarjetaPago({ p, empresaNombre, erp, nueva }: { p: Pago; empresaNombre:
   const [origen, setOrigen] = useState(p.cuentaOrigen || sugeridaOrigen?.cuenta || '')
   const [forma, setForma] = useState<FormaCargaXubio>(p.formaCargaXubio)
   const [enviando, setEnviando] = useState(false)
+  // Arranca plegada, como las facturas de Aprobación: solo la cabecera es clickeable.
+  const [abierta, setAbierta] = useState(false)
   const facts = facturas.filter((f) => p.facturaIds.includes(f.id))
   const prov = proveedor(p.proveedorId)
   const hecho = p.estado === 'CONTABILIZADO' || p.estado === 'CONCILIADO'
@@ -165,7 +167,12 @@ function TarjetaPago({ p, empresaNombre, erp, nueva }: { p: Pago; empresaNombre:
   return (
     <Card className="p-0 overflow-hidden">
       {/* Encabezado: quién, cuánto y en qué estado */}
-      <div className="px-6 py-5 flex flex-col md:flex-row md:items-start justify-between gap-4">
+      <button
+        type="button"
+        onClick={() => setAbierta((a) => !a)}
+        aria-expanded={abierta}
+        className="w-full text-left px-6 py-5 flex flex-col md:flex-row md:items-start justify-between gap-4 hover:bg-suave/60 transition-colors"
+      >
         <div className="min-w-0 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             {nueva && <Badge tone="azul">Nuevo</Badge>}
@@ -176,6 +183,11 @@ function TarjetaPago({ p, empresaNombre, erp, nueva }: { p: Pago; empresaNombre:
             {hecho && <Badge tone="verde">{p.xubioId === 'RALPHARMA' ? 'Cargado en Ralpharma' : `Xubio ${p.xubioId}`}</Badge>}
             {p.estado === 'REVISADO' && <Badge tone="verde">Revisado en seco</Badge>}
             {p.mailProveedorEnviado && <Badge tone="azul">Mail al proveedor</Badge>}
+            {/* Avisos importantes: con la tarjeta plegada igual se tienen que ver (abierta, se explican abajo). */}
+            {!abierta && trabado && <Badge tone="naranja">Envío a Xubio sin confirmar</Badge>}
+            {!abierta && p.posibleDuplicado && <Badge tone="naranja">Posible duplicado</Badge>}
+            {!abierta && sinLeer && <Badge tone="naranja">IA sin leer</Badge>}
+            {!abierta && p.avisoImporte && <Badge tone="naranja">Revisar importe</Badge>}
           </div>
           <p className="text-lg font-bold text-crema leading-tight">{prov?.nombre ?? p.proveedorDestino ?? p.descripcion}</p>
           <p className="text-sm text-seco">
@@ -184,13 +196,14 @@ function TarjetaPago({ p, empresaNombre, erp, nueva }: { p: Pago; empresaNombre:
           </p>
         </div>
         <div className="md:text-right shrink-0">
-          <p className="cifra text-[2.2rem] leading-none text-crema">{money(p.importe)}</p>
+          <p className="cifra text-2xl text-crema">{money(p.importe)}</p>
           <p className="text-[0.6875rem] text-seco mt-1.5">Cargado por {p.cargadoPor} · {fechaHora(p.cargadoEn)}</p>
         </div>
-      </div>
+      </button>
 
-      {/* Cuerpo: detalle a la izquierda, decisión a la derecha */}
-      <div className="border-t border-borde p-6 grid lg:grid-cols-2 gap-6">
+      {/* Cuerpo: detalle a la izquierda, decisión a la derecha (solo con la tarjeta abierta) */}
+      {abierta && (
+      <div className="border-t border-borde p-6 grid lg:grid-cols-2 gap-6 fade-up">
         <div className="space-y-3 min-w-0">
           <TablaDatos
             titulo="Detalle del pago"
@@ -398,6 +411,7 @@ function TarjetaPago({ p, empresaNombre, erp, nueva }: { p: Pago; empresaNombre:
           )}
         </div>
       </div>
+      )}
     </Card>
   )
 }
