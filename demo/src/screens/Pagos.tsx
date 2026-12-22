@@ -232,6 +232,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                 </div>
                 <div className="text-right">
                   <p className="cifra text-xl">{money(esNc ? (f.saldoNc ?? f.total) : pendiente(f))}</p>
+                  {!esNc && f.pagadoPct > 0 && <p className="text-[0.625rem] text-seco">saldo · de {money(f.total)}</p>}
                   <p className="text-[0.625rem] text-seco">vence {fecha(f.vencimiento)}</p>
                 </div>
               </div>
