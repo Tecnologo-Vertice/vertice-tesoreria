@@ -134,10 +134,12 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
 
   const recargar = useCallback(async () => {
     try {
+      // Con la base real las dos lecturas no dependen una de otra y salen a la vez; la demo arma la Tesorería con las facturas.
+      const aparte = fuente.tesoreriaAparte ? fuente.cargarTesoreria([]) : null
       const d = await fuente.cargar()
       // Tesorería se lee aparte (si la base todavía no tiene 0023 a 0027, el resto sigue andando), pero todo se
       // muestra junto: si no, la copia de la hoja aparecía al día mientras Cheques, Bancos y Flujo seguían viejos.
-      const t = await fuente.cargarTesoreria(d.facturas)
+      const t = aparte ? await aparte : await fuente.cargarTesoreria(d.facturas)
       setFacturas(d.facturas)
       setPagos(d.pagos)
       setAuditoria(d.auditoria)

@@ -355,6 +355,8 @@ export interface Fuente {
 
   // Tesorería (0023 a 0027). Toda escritura pasa por las funciones de la base.
   cargarTesoreria(facturas: Factura[]): Promise<DatosTesoreria>
+  /** La Tesorería se lee sola, sin las facturas de cargar(): las dos lecturas pueden salir a la vez. */
+  readonly tesoreriaAparte?: boolean
   /** Sube el archivo del banco a POST /api/bancos/extracto (el lector por banco lo arma el servidor). */
   subirExtracto(archivo: File, cuentaId: string, u: Usuario, opciones?: OpcionesExtracto): Promise<ResultadoExtracto>
   /** Deshace un extracto importado en la cuenta equivocada (solo si nada de lo que trajo está conciliado ni en un asiento). */

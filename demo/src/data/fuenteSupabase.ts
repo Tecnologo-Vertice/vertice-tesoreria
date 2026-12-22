@@ -544,6 +544,8 @@ export class FuenteSupabase implements Fuente {
     throw new Error(`${fn}: ${error.message}`)
   }
 
+  readonly tesoreriaAparte = true
+
   async cargarTesoreria(): Promise<DatosTesoreria> {
     const hoy = iso(new Date())
     const desde = iso(addDays(new Date(), -45))
@@ -759,6 +761,18 @@ export class FuenteSupabase implements Fuente {
         robotDebitoDetalle: s(r.robot_debito_detalle),
         pagos: chequesPagos.filter((x) => x.cheque === String(r.id)).map((x) => ({ pagoId: x.pago, importe: x.importe })),
       }))
+      // Lecturas sueltas que no dependen una de otra: salen todas a la vez (en fila sumaban cerca de un segundo).
+      const [pendientesXubio, chequesSugeridos, avisosFci, saldosArrastrados, saldoActual, fotos, gastosMes, gastosControl, alertasFlujo] = await Promise.all([
+        this.pendientesXubio(),
+        this.chequesSugeridos(),
+        this.avisosFci(),
+        this.saldosArrastrados(),
+        this.saldoActual(desde),
+        this.fotosFlujo(),
+        this.gastosMes(),
+        this.gastosControl(),
+        this.alertasFlujo(),
+      ])
       return {
         disponible: true,
         hoy,
@@ -771,19 +785,19 @@ export class FuenteSupabase implements Fuente {
         documentos: [...asientos, ...comprobantes],
         extractos,
         cheques,
-        pendientesXubio: await this.pendientesXubio(),
-        chequesSugeridos: await this.chequesSugeridos(),
-        avisosFci: await this.avisosFci(),
-        saldosArrastrados: await this.saldosArrastrados(),
+        pendientesXubio,
+        chequesSugeridos,
+        avisosFci,
+        saldosArrastrados,
         filas,
         lineas,
         control,
-        saldoActual: await this.saldoActual(desde),
+        saldoActual,
         proyecciones,
-        fotos: await this.fotosFlujo(),
-        gastosMes: await this.gastosMes(),
-        gastosControl: await this.gastosControl(),
-        alertasFlujo: await this.alertasFlujo(),
+        fotos,
+        gastosMes,
+        gastosControl,
+        alertasFlujo,
         cuentasContables: [...new Set(filas.map((f) => f.cuentaContable).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b)),
       }
     } catch (e) {
