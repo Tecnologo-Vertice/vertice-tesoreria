@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Auditoria, ComprobanteEjemplo, Documento, Empresa, EstadoEspejo, Factura, LecturaComprobante, Pago, Proveedor, Usuario } from './types'
 import type { AlcanceProyeccion, Bucket, CambioLinea, Catalogos, DatosAprobacion, DatosContabilizacion, DatosEdicion, DatosLiberacion, DatosTesoreria, DatosYaPagada, Fuente, NuevaProyeccion, NuevoCheque, NuevoPago, OpcionesExtracto, ProyeccionParaPago, ResultadoCorridaBancos, ResultadoExtracto } from './data/fuente'
 import type { CategoriaMovimiento, OrigenSaldo, RefLinea, TipoPagoFactura } from './types'
@@ -58,6 +58,8 @@ interface Store {
   descartarDocumento: (id: string, motivo: string) => Promise<void>
   reiniciar: () => Promise<void>
   recargar: () => Promise<void>
+  /** Hay una recarga completa en camino por detrás (después de una acción): lo que no es factura ni pago se pone al día al terminar. */
+  refrescando: boolean
   /** Bancos, cheques y Flujo (0023 a 0027). Null mientras carga. */
   tesoreria: DatosTesoreria | null
   subirExtracto: (archivo: File, cuentaId: string, opciones?: OpcionesExtracto) => Promise<ResultadoExtracto | null>
@@ -132,7 +134,17 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
   }, [])
   const cerrarToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), [])
 
+  // Lo último que se mostró, para mezclarle la recarga corta sin esperar a que React vuelva a dibujar.
+  const datos = useRef<{ facturas: Factura[]; pagos: Pago[]; auditoria: Auditoria[] }>({ facturas: [], pagos: [], auditoria: [] })
+  // Turnos: si se pide otra recarga mientras una está en camino, la vieja no pisa a la nueva.
+  const turnoCompleta = useRef(0)
+  const completasAplicadas = useRef(0)
+  const turnoCorta = useRef(0)
+  const completasEnCamino = useRef(0)
+  const [refrescando, setRefrescando] = useState(false)
+
   const recargar = useCallback(async () => {
+    const mio = ++turnoCompleta.current
     try {
       // Con la base real las dos lecturas no dependen una de otra y salen a la vez; la demo arma la Tesorería con las facturas.
       const aparte = fuente.tesoreriaAparte ? fuente.cargarTesoreria([]) : null
@@ -140,6 +152,9 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
       // Tesorería se lee aparte (si la base todavía no tiene 0023 a 0027, el resto sigue andando), pero todo se
       // muestra junto: si no, la copia de la hoja aparecía al día mientras Cheques, Bancos y Flujo seguían viejos.
       const t = aparte ? await aparte : await fuente.cargarTesoreria(d.facturas)
+      if (mio !== turnoCompleta.current) return // ya salió otra más nueva: esa es la que se muestra
+      completasAplicadas.current++
+      datos.current = { facturas: d.facturas, pagos: d.pagos, auditoria: d.auditoria }
       setFacturas(d.facturas)
       setPagos(d.pagos)
       setAuditoria(d.auditoria)
@@ -150,7 +165,7 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
     } catch (e) {
       toast(`No se pudieron cargar los datos: ${e instanceof Error ? e.message : e}`, 'error')
     } finally {
-      setCargando(false)
+      if (mio === turnoCompleta.current) setCargando(false)
     }
   }, [fuente, toast])
 
@@ -158,12 +173,43 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
     void recargar()
   }, [recargar])
 
+  /**
+   * Después de una acción. Con la base real no se espera a bajar toda la historia: la recarga completa sale por detrás y
+   * mientras tanto se trae solo lo abierto (facturas y pagos que siguen en juego, y la auditoría nueva). Si la corta
+   * falla, o la fuente no la tiene (demo), se espera la completa como siempre.
+   * Solo en las pantallas de facturas, pagos y Movimientos: Bancos, Cheques y Flujo muestran datos de Tesorería, que la
+   * corta no trae, así que ahí se espera la completa para no dejar a la vista una fila vieja con el botón habilitado.
+   */
+  const recargarTrasAccion = useCallback(async () => {
+    const enFacturasOPagos = /^#(facturas(?!\/vencimientos)|pagos|auditoria)/.test(location.hash)
+    if (!fuente.cargarVivo || !enFacturasOPagos) return recargar()
+    completasEnCamino.current++
+    setRefrescando(true)
+    const completa = recargar().finally(() => {
+      if (--completasEnCamino.current === 0) setRefrescando(false)
+    })
+    const mio = ++turnoCorta.current
+    const aplicadas = completasAplicadas.current
+    try {
+      const v = await fuente.cargarVivo(datos.current)
+      // Si mientras tanto llegó la completa o salió otra corta más nueva, esta ya no hace falta.
+      if (mio !== turnoCorta.current || aplicadas !== completasAplicadas.current) return
+      datos.current = { facturas: v.facturas, pagos: v.pagos, auditoria: v.auditoria }
+      setFacturas(v.facturas)
+      setPagos(v.pagos)
+      setAuditoria(v.auditoria)
+      setDocumentos(v.documentos)
+    } catch {
+      await completa
+    }
+  }, [fuente, recargar])
+
   /** Ejecuta una acción de la fuente, recarga y muestra el resultado. */
   const accion = useCallback(
     async <T,>(fn: () => Promise<T>, okMsg?: string | ((r: T) => string)): Promise<T | null> => {
       try {
         const r = await fn()
-        await recargar()
+        await recargarTrasAccion()
         if (okMsg) toast(typeof okMsg === 'function' ? okMsg(r) : okMsg)
         return r
       } catch (e) {
@@ -171,7 +217,7 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
         return null
       }
     },
-    [recargar, toast],
+    [recargarTrasAccion, toast],
   )
 
   const value = useMemo<Store>(() => {
@@ -364,6 +410,7 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
         toast('Demo reiniciada', 'info')
       },
       recargar,
+      refrescando,
       tesoreria,
       borrarExtracto: async (id) => (await accion(() => fuente.borrarExtracto(id, usuario).then(() => true), 'Extracto deshecho: se borraron sus movimientos y saldos')) === true,
       subirExtracto: (a, c, o) =>
@@ -427,7 +474,7 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
       proveedor: (id) => catalogos.proveedores.find((p) => p.id === id),
       empresa: empresaDe,
     }
-  }, [empresaElegida, setEmpresaActiva, fuente, cargando, facturas, pagos, auditoria, documentos, catalogos, espejo, tesoreria, usuario, toasts, toast, cerrarToast, accion, recargar])
+  }, [empresaElegida, setEmpresaActiva, fuente, cargando, facturas, pagos, auditoria, documentos, catalogos, espejo, tesoreria, refrescando, usuario, toasts, toast, cerrarToast, accion, recargar])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

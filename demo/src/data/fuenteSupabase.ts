@@ -32,6 +32,7 @@ import type {
   Unidad,
 } from '../types'
 import { addDays, iso } from '../lib/format'
+import { FACTURA_ABIERTA, PAGO_CERRADO, facturaAbierta, idsQueSalieron, mezclar, ordenarFacturas, ordenarPagos, pagoAbierto, sumarAuditoria } from '../lib/recargaCorta'
 import { lineasParaBase, type LineaPlanilla } from '../lib/gastosMes'
 import type { Bucket, Datos, DatosAprobacion, ResultadoAprobacion, ResultadoVinculo, DatosContabilizacion, DatosEdicion, DatosLiberacion, DatosYaPagada, Fuente, ResultadoLiberacion, ResultadoYaPagada, ResultadoEdicion, NuevoPago, ProyeccionParaPago, ResultadoSubida, ResultadoXubio, ResultadoXubioFactura } from './fuente'
 import { archivoABase64, llamarFuncion, tipoDeArchivo } from '../lib/supabase'
@@ -43,6 +44,33 @@ const n = (v: unknown) => (v == null ? 0 : Number(v))
 const nu = (v: unknown) => (v == null ? undefined : Number(v))
 const d10 = (v: unknown) => (v == null ? undefined : String(v).slice(0, 10))
 type Consulta = ReturnType<ReturnType<SupabaseClient['from']>['select']>
+
+const mapAuditoria = (r: Row): Auditoria => ({
+  id: String(r.id),
+  fecha: String(r.fecha),
+  usuario: String(r.usuario),
+  rol: String(r.rol ?? 'ADMIN') as Auditoria['rol'],
+  accion: String(r.accion),
+  entidad: String(r.entidad) as Auditoria['entidad'],
+  entidadId: String(r.entidad_id ?? ''),
+  detalle: s(r.detalle) ?? '',
+  empresaId: s(r.empresa_id) ?? undefined,
+})
+
+const mapDocumento = (r: Row): Documento => ({
+  id: String(r.id),
+  origen: String(r.origen) as Documento['origen'],
+  nombre: String(r.nombre_archivo),
+  estado: String(r.estado) as Documento['estado'],
+  error: s(r.error),
+  remitente: s(r.remitente),
+  asunto: s(r.asunto),
+  cargadoPor: s(r.cargado_por),
+  recibidoEn: String(r.recibido_en),
+  intentos: n(r.intentos),
+  storagePath: String(r.storage_path),
+  facturaId: s(r.factura_id),
+})
 
 function mapFactura(r: Row): Factura {
   return {
@@ -210,37 +238,14 @@ export class FuenteSupabase implements Fuente {
       // Los 2.000 eventos más recientes.
       this.lista<Auditoria>(
         'auditoria',
-        (r) => ({
-          id: String(r.id),
-          fecha: String(r.fecha),
-          usuario: String(r.usuario),
-          rol: String(r.rol ?? 'ADMIN') as Auditoria['rol'],
-          accion: String(r.accion),
-          entidad: String(r.entidad) as Auditoria['entidad'],
-          entidadId: String(r.entidad_id ?? ''),
-          detalle: s(r.detalle) ?? '',
-          empresaId: s(r.empresa_id) ?? undefined,
-        }),
+        mapAuditoria,
         [['id', 'desc']],
         2000,
       ),
       // Los 500 documentos más recientes: la bandeja de Entrada muestra los que no terminaron en factura.
       this.lista<Documento>(
         'documentos',
-        (r) => ({
-          id: String(r.id),
-          origen: String(r.origen) as Documento['origen'],
-          nombre: String(r.nombre_archivo),
-          estado: String(r.estado) as Documento['estado'],
-          error: s(r.error),
-          remitente: s(r.remitente),
-          asunto: s(r.asunto),
-          cargadoPor: s(r.cargado_por),
-          recibidoEn: String(r.recibido_en),
-          intentos: n(r.intentos),
-          storagePath: String(r.storage_path),
-          facturaId: s(r.factura_id),
-        }),
+        mapDocumento,
         [['recibido_en', 'desc'], ['id', 'asc']],
         500,
       ),
@@ -285,6 +290,56 @@ export class FuenteSupabase implements Fuente {
     for (const v of vinculos) facturasDePago.set(v.pago, [...(facturasDePago.get(v.pago) ?? []), v.factura])
     const pagos = pagosRaw.map((r) => mapPago(r, facturasDePago.get(String(r.id)) ?? []))
     return { facturas, pagos, documentos, auditoria: auditoria.sort((a, b) => a.fecha.localeCompare(b.fecha)), catalogos: { empresas, proveedores, cuentasOrigen, planCuentas: [...new Set(comunes)].sort(), planPorEmpresa, productos: productos.map((p) => p.nombre), codigosProducto: Object.fromEntries(productos.map((p) => [p.nombre, p.codigo])), plazoEnvioXubioSeg }, espejo }
+  }
+
+  /**
+   * Recarga corta tras una acción: trae solo las facturas y los pagos que siguen abiertos, los que se cerraron desde la
+   * última vez (por id), los vínculos y la auditoría nueva, y lo mezcla sobre lo que ya había. La historia cerrada no se
+   * vuelve a bajar: la recarga completa, que sigue por detrás, es la que manda.
+   */
+  async cargarVivo(previo: Pick<Datos, 'facturas' | 'pagos' | 'auditoria'>): Promise<Pick<Datos, 'facturas' | 'pagos' | 'auditoria' | 'documentos'>> {
+    const ultimoEvento = previo.auditoria.reduce((m, a) => Math.max(m, Number(a.id) || 0), 0)
+    const [abiertas, pagosAbiertos, vinculos, eventos, documentos, ncs, duplicados, controles] = await Promise.all([
+      this.consulta<Factura>('facturas', mapFactura, (q) => q.in('estado', FACTURA_ABIERTA), [['id', 'asc']]),
+      this.consulta<Row>('pagos', (r) => r, (q) => q.not('estado', 'in', `(${PAGO_CERRADO.join(',')})`), [['cargado_en', 'desc'], ['id', 'asc']]),
+      this.lista<{ pago: string; factura: string }>('pagos_facturas', (r) => ({ pago: String(r.pago_id), factura: String(r.factura_id) }), [['pago_id', 'asc'], ['factura_id', 'asc']]),
+      this.consulta<Auditoria>('auditoria', mapAuditoria, (q) => q.gt('id', ultimoEvento), [['id', 'asc']], 2000),
+      this.lista<Documento>('documentos', mapDocumento, [['recibido_en', 'desc'], ['id', 'asc']], 500),
+      this.lista<{ factura: string; nc: string; importe: number }>('notas_credito_aplicadas', (r) => ({ factura: String(r.factura_id), nc: String(r.nc_id), importe: n(r.importe) })).catch(() => [] as { factura: string; nc: string; importe: number }[]),
+      this.posiblesDuplicados().catch(() => new Map<string, string>()),
+      this.controlesCuit().catch(() => new Map<string, NonNullable<Factura['controlCuit']>>()),
+    ])
+    // Lo que estaba abierto y ya no vino: se cerró (o se borró). Se pide por id; si son demasiados, mejor la recarga completa.
+    const facturasQueSalieron = idsQueSalieron(previo.facturas, facturaAbierta, abiertas)
+    const pagosQueSalieron = idsQueSalieron(previo.pagos, pagoAbierto, pagosAbiertos.map((r) => ({ id: String(r.id) })))
+    if (facturasQueSalieron.length > 100 || pagosQueSalieron.length > 100) throw new Error('Demasiados cambios para la recarga corta')
+    const [cerradas, pagosCerrados] = await Promise.all([
+      facturasQueSalieron.length ? this.consulta<Factura>('facturas', mapFactura, (q) => q.in('id', facturasQueSalieron), [['id', 'asc']]) : [],
+      pagosQueSalieron.length ? this.consulta<Row>('pagos', (r) => r, (q) => q.in('id', pagosQueSalieron), [['id', 'asc']]) : [],
+    ])
+    for (const f of [...abiertas, ...cerradas]) {
+      const a = ncs.filter((x) => x.factura === f.id)
+      if (a.length) f.ncAplicadas = a.map((x) => ({ ncId: x.nc, importe: x.importe }))
+      const dup = duplicados.get(f.id)
+      if (dup) f.posibleDuplicado = dup
+      const ctl = controles.get(f.id)
+      if (ctl) f.controlCuit = ctl
+    }
+    const facturasDePago = new Map<string, string[]>()
+    for (const v of vinculos) facturasDePago.set(v.pago, [...(facturasDePago.get(v.pago) ?? []), v.factura])
+    const aPago = (r: Row) => mapPago(r, facturasDePago.get(String(r.id)) ?? [])
+    // Los vínculos se leyeron enteros: también se ponen al día en los pagos cerrados que no se volvieron a bajar.
+    const igual = (x: string[], y: string[]) => x.length === y.length && x.every((v, i) => v === y[i])
+    const pagos = mezclar(previo.pagos, pagoAbierto, pagosAbiertos.map(aPago), pagosCerrados.map(aPago)).map((p) => {
+      const ids = facturasDePago.get(p.id) ?? []
+      return igual(p.facturaIds, ids) ? p : { ...p, facturaIds: ids }
+    })
+    return {
+      facturas: ordenarFacturas(mezclar(previo.facturas, facturaAbierta, abiertas, cerradas)),
+      pagos: ordenarPagos(pagos),
+      auditoria: sumarAuditoria(previo.auditoria, eventos),
+      documentos,
+    }
   }
 
   private async rpc<T = unknown>(fn: string, args: Record<string, unknown>): Promise<T> {

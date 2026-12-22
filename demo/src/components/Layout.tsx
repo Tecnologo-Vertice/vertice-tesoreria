@@ -137,7 +137,7 @@ function useContadores() {
 }
 
 export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Seccion, pestana?: string) => void; children: ReactNode }) {
-  const { modo, cargando, usuario, espejo, toasts, cerrarToast, recargar } = useStore()
+  const { modo, cargando, usuario, espejo, toasts, cerrarToast, recargar, refrescando } = useStore()
   const [actualizando, setActualizando] = useState(false)
   const { secciones: contSecciones, pestanas: contPestanas } = useContadores()
   // Barra lateral contraída (solo escritorio). Se recuerda; si no hay almacenamiento, la página anda igual.
@@ -256,9 +256,9 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
               <Btn
                 variant="secundario"
                 onClick={() => { setActualizando(true); void recargar().finally(() => setActualizando(false)) }}
-                cargando={actualizando}
+                cargando={actualizando || refrescando}
               >
-                {actualizando ? 'Actualizando…' : 'Actualizar'}
+                {actualizando || refrescando ? 'Actualizando…' : 'Actualizar'}
               </Btn>
             )}
             <SelectorEmpresa />
