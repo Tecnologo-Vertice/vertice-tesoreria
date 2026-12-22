@@ -8,6 +8,7 @@ import { FormFactura } from '../components/FormFactura'
 import { addDays, fecha, fechaHora, fmtCuit, iso, money, nroComprobante } from '../lib/format'
 import { puede } from '../lib/permisos'
 import { posibleDuplicadoLocal } from '../lib/duplicados'
+import { esperaFactura } from '../lib/pagos'
 import type { Documento, Factura, MetodoPago } from '../types'
 
 const METODOS: { id: MetodoPago; label: string }[] = [
@@ -197,12 +198,17 @@ function TarjetaDocumento({ d }: { d: Documento }) {
 }
 
 function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | 'ERRORES' | 'HISTORIAL'; nueva?: boolean }) {
-  const { modo: modoApp, facturas, proveedor, empresa, catalogos, usuario, aprobarFactura, aprobarYaPagada, rechazarFactura, abrirArchivo } = useStore()
+  const { modo: modoApp, facturas, pagos, proveedor, empresa, catalogos, usuario, aprobarFactura, aprobarYaPagada, rechazarFactura, abrirArchivo } = useStore()
   const opcionesCuenta = cuentasFactura(catalogos, f.empresaId)
   const p = proveedor(f.proveedorId) ?? { nombre: f.proveedorId, cuit: '', cuentaHabitual: undefined }
   const e = empresa(f.empresaId)
   // Posible duplicado (0042): lo arma la base; en la demo, con la misma regla en el navegador. Solo aviso: no bloquea.
   const duplicado = f.posibleDuplicado ?? (modoApp === 'demo' ? posibleDuplicadoLocal(f, facturas, (id) => proveedor(id)?.cuit) : undefined)
+  // Pagos que Tesorería cargó sin factura a este proveedor en esta empresa: la misma búsqueda que hace la base al aprobar
+  // (aprobar_factura_y_vincular). Se avisa antes, para que quien aprueba sepa que la factura ya tiene un pago esperándola.
+  const esNC = /^nota de cr/i.test(f.tipo)
+  const pagosEsperando = modo === 'HISTORIAL' || esNC ? [] : pagos.filter((x) => esperaFactura(x) && x.empresaId === f.empresaId && x.proveedorId === f.proveedorId)
+  const esperandoDeLaHoja = pagosEsperando.some((x) => x.gestion === 'HOJA')
   const puedeAprobar = puede(usuario.rol, 'APROBAR')
   const [abierta, setAbierta] = useState(false)
   const [cuenta, setCuenta] = useState(f.cuentaContable ?? p.cuentaHabitual ?? '')
@@ -258,6 +264,11 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
             <Badge>{f.origen}</Badge>
             <Badge>{CATEGORIAS[f.categoriaVertice] ?? f.categoriaVertice}</Badge>
             {f.tipo === 'Factura M' && <Badge tone="naranja">Factura M: revisar retención</Badge>}
+            {pagosEsperando.length > 0 && (
+              <Badge tone="azul" title="Tesorería ya cargó un pago sin factura a este proveedor">
+                {pagosEsperando.length === 1 ? 'Ya tiene un pago cargado' : `Ya tiene ${pagosEsperando.length} pagos cargados`}
+              </Badge>
+            )}
             {duplicado && modo !== 'HISTORIAL' && (
               <Badge tone="naranja" title={`Se parece a: ${duplicado}`}>
                 Posible duplicado
@@ -323,6 +334,17 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
                 ],
               ]}
             />
+            {pagosEsperando.length > 0 && (
+              <Aviso tipo="info">
+                <strong>{pagosEsperando.length === 1 ? 'Hay un pago sin factura de este proveedor' : `Hay ${pagosEsperando.length} pagos sin factura de este proveedor`}:</strong>{' '}
+                {pagosEsperando.map((x) => `${money(x.importe)} del ${fecha(x.fecha)}, cargado por ${x.cargadoPor}`).join('; ')}.{' '}
+                {esperandoDeLaHoja
+                  ? 'Viene del Apps Script: se vincula a la factura ahí.'
+                  : pagosEsperando.length === 1
+                    ? 'Al aprobar se vincula solo a esta factura.'
+                    : 'Después de aprobar, elegí cuál corresponde desde la factura en «2. Para pagar».'}
+              </Aviso>
+            )}
             {duplicado && modo !== 'HISTORIAL' && (
               <Aviso tipo="advertencia">
                 <strong>Posible duplicado</strong> de: {duplicado}. Revisala antes de aprobar; si es la misma factura, rechazala con el motivo «duplicada».

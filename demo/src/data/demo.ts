@@ -314,7 +314,10 @@ function buildPagos(facturas: Factura[]): Pago[] {
     },
     {
       id: 'pg903',
-      empresaId: 'ysd',
+      // Mismo proveedor y empresa que una factura pendiente de aprobación: muestra el aviso «ya tiene un pago cargado».
+      empresaId: 'robles',
+      proveedorId: 'p02',
+      tipoPago: 'SIN_FACTURA',
       fecha: iso(addDays(t, -1)),
       importe: 150_000,
       medio: 'TRANSFERENCIA',
