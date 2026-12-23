@@ -121,7 +121,7 @@ export async function exigirTokenIntegracion(req: Request, tarea: Tarea): Promis
 }
 
 /** La organización que da el servicio (es_proveedor). Es la de INGESTA_TOKEN. */
-async function organizacionProveedora(): Promise<string> {
+export async function organizacionProveedora(): Promise<string> {
   const { data, error } = await supabaseAdmin().from('organizaciones').select('id, estado, es_proveedor')
   if (error) throw new ErrorHttp(500, error.message)
   const lista = data ?? []

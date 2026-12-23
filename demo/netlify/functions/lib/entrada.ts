@@ -71,6 +71,47 @@ export async function registrarDocumento(db: SupabaseClient, d: Record<string, u
   return fila
 }
 
+export interface AdjuntoEntrante {
+  origen?: 'GMAIL' | 'DRIVE'
+  gmailMessageId?: string
+  nombre?: string
+  mimeType?: string
+  data?: string
+  remitente?: string
+  asunto?: string
+}
+
+/**
+ * Guarda un adjunto que llega de afuera (cartero del Apps Script o cartero de Google) y lo encola; no lo lee.
+ * Idempotente por mail (o archivo de Drive) + nombre. `organizacion` es la dueña del buzón.
+ */
+export async function ingresarAdjunto(db: SupabaseClient, organizacion: string, b: AdjuntoEntrante, cargadoPor: string): Promise<{ id: string; nuevo: boolean; estado: string }> {
+  validarArchivo(b.nombre, b.mimeType, b.data)
+  const origen = b.origen === 'DRIVE' ? 'DRIVE' : 'GMAIL'
+  if (origen === 'GMAIL' && !b.gmailMessageId) throw new ErrorHttp(400, 'Falta gmailMessageId')
+
+  // Si este adjunto ya llegó, no se vuelve a guardar el archivo.
+  if (b.gmailMessageId) {
+    const { data: previo } = await db.from('documentos').select('id, estado').eq('organizacion_id', organizacion).eq('gmail_message_id', b.gmailMessageId).eq('nombre_archivo', b.nombre!).maybeSingle()
+    if (previo) return { id: previo.id as string, nuevo: false, estado: previo.estado as string }
+  }
+
+  const path = await guardarArchivo(db, b.nombre!, b.mimeType!, b.data!, { organizacion })
+  const r = await registrarDocumento(db, {
+    origen,
+    organizacion_id: organizacion,
+    gmail_message_id: b.gmailMessageId ?? '',
+    nombre_archivo: b.nombre,
+    mime_type: b.mimeType,
+    storage_path: path,
+    tamano: Math.round((b.data!.length * 3) / 4),
+    remitente: b.remitente ?? '',
+    asunto: b.asunto ?? '',
+    cargado_por: cargadoPor,
+  })
+  return { id: r.id, nuevo: r.nuevo, estado: 'PENDIENTE' }
+}
+
 /**
  * Empresas activas de una organización, con sus alias. Es lo único que recibe la IA (en el pedido van sus
  * nombres y CUIT) y lo único contra lo que se busca la empresa receptora: un documento de una organización
