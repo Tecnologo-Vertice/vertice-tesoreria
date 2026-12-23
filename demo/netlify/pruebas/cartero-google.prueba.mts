@@ -3,7 +3,7 @@
 // Uso: npm run test:cartero   (node --import ./netlify/pruebas/resolver.mjs netlify/pruebas/cartero-google.prueba.mts)
 import {
   base64UrlABase64, buscarEtiquetaId, claveDocumento, consultaGmail, correrCarteroDrive, correrCarteroGmail, decodificarBase64Url, extraerAdjuntos,
-  leerConfigCartero, MAX_INTENTOS, normalizar, obtenerTokenAcceso, pendientes, recorrerDrive, type Almacen, type Fetch, type MensajeGmail,
+  COLABORADORES_DESDE, esColaboradorViejo, leerConfigCartero, MAX_INTENTOS, normalizar, obtenerTokenAcceso, pendientes, recorrerDrive, type Almacen, type Fetch, type MensajeGmail,
 } from '../functions/lib/cartero-google.ts'
 
 let ok = 0
@@ -41,14 +41,14 @@ const soloLectura = (m: Mock) => m.llamadas.every((l) => l.metodo === 'GET' || l
 function almacenFalso(inicial: { vistos?: string[]; documentos?: { id: string; nombre: string }[] } = {}) {
   const vistos = new Set(inicial.vistos ?? [])
   const documentos = [...(inicial.documentos ?? [])]
-  const marcas: { origen: string; clave: string; estado: string }[] = []
+  const marcas: { origen: string; clave: string; estado: string; motivo: string }[] = []
   const ingresados: { nombre: string; gmailMessageId: string; origen: string; asunto: string; remitente: string; data: string }[] = []
   let fallarEn: string | null = null
   const a: Almacen = {
     vistos: async (_o, claves) => new Set(claves.filter((c) => vistos.has(c))),
     documentos: async (ids) => documentos.filter((d) => ids.includes(d.id)),
-    marcar: async (origen, clave, estado) => {
-      marcas.push({ origen, clave, estado })
+    marcar: async (origen, clave, estado, motivo) => {
+      marcas.push({ origen, clave, estado, motivo })
     },
     ingresar: async (x) => {
       if (fallarEn && x.nombre === fallarEn) throw new Error('se cayó Storage')
@@ -200,77 +200,122 @@ const orden = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6']
 
 // ---------------------------------------------------------------- Drive
 const CARPETA = 'application/vnd.google-apps.folder'
-const arbol: Record<string, { id: string; name: string; mimeType: string; size?: string }[]> = {
-  RAIZ: [
-    { id: 'F1', name: 'facturas profesionales internacion domiciliaria ', mimeType: CARPETA },
-    { id: 'F2', name: 'FACTURAS PRESTADORES MEDICOS', mimeType: CARPETA },
-    { id: 'F3', name: 'Gastos mensuales 2026', mimeType: CARPETA },
-    { id: 'F9', name: 'OTRA COSA', mimeType: CARPETA },
-    { id: 'X0', name: 'suelto.pdf', mimeType: 'application/pdf', size: '10' },
-  ],
-  F1: [{ id: 'D1', name: 'prof1.pdf', mimeType: 'application/pdf', size: '100' }, { id: 'S1', name: 'sub', mimeType: CARPETA }, { id: 'D2', name: 'notas.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: '10' }],
-  S1: [{ id: 'D3', name: 'prof2.jpg', mimeType: 'image/jpeg', size: '100' }, { id: 'S2', name: 'FACTURA COLABORADORES', mimeType: CARPETA }],
-  S2: [{ id: 'D4', name: 'colab_en_todo.pdf', mimeType: 'application/pdf', size: '10' }],
-  F2: [{ id: 'D5', name: 'medico.png', mimeType: 'image/png', size: '100' }],
-  F3: [{ id: 'D6', name: 'gasto.pdf', mimeType: 'application/pdf', size: '100' }, { id: 'S3', name: ' Facturas colaboradores ', mimeType: CARPETA }, { id: 'S4', name: 'ENERO', mimeType: CARPETA }, { id: 'D7', name: 'enorme.pdf', mimeType: 'application/pdf', size: String(9 * 1024 * 1024) }],
-  S3: [{ id: 'D8', name: 'colab.pdf', mimeType: 'application/pdf', size: '10' }],
-  S4: [{ id: 'D9', name: 'luz.webp', mimeType: 'image/webp', size: '100' }],
+type Item = { id: string; name: string; mimeType: string; size?: string; createdTime?: string }
+const pdf = (id: string, name: string, createdTime = '2026-12-01T12:00:00Z', size = '100'): Item => ({ id, name, mimeType: 'application/pdf', size, createdTime })
+const carp = (id: string, name: string): Item => ({ id, name, mimeType: CARPETA })
+const arbol: Record<string, Item[]> = {
+  // Raíz a: BERATUNG
+  RAIZ: [carp('F1', 'facturas profesionales internacion domiciliaria '), carp('F2', 'FACTURAS PRESTADORES MEDICOS'), carp('F3', 'Gastos mensuales 2026'), carp('F9', 'OTRA COSA'), pdf('X0', 'suelto.pdf')],
+  F1: [pdf('D1', 'prof1.pdf'), carp('S1', 'sub'), { id: 'D2', name: 'notas.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: '10' }],
+  S1: [{ id: 'D3', name: 'prof2.jpg', mimeType: 'image/jpeg', size: '100', createdTime: '2026-12-01T12:00:00Z' }, carp('S2', 'FACTURA COLABORADORES')],
+  S2: [pdf('D4', 'colab_nuevo_en_prof.pdf', '2026-12-01T12:00:00Z')],
+  F2: [{ id: 'D5', name: 'medico.png', mimeType: 'image/png', size: '100', createdTime: '2026-09-01T12:00:00Z' }],
+  F3: [pdf('D6', 'gasto.pdf'), carp('S3', ' Facturas colaboradores '), carp('S4', 'ENERO'), pdf('D7', 'enorme.pdf', '2026-12-01T12:00:00Z', String(9 * 1024 * 1024))],
+  S3: [pdf('D8', 'colab_viejo.pdf', '2026-10-15T12:00:00Z'), pdf('D10', 'colab_nuevo.pdf', '2026-11-05T12:00:00Z')],
+  S4: [{ id: 'D9', name: 'luz.webp', mimeType: 'image/webp', size: '100', createdTime: '2026-12-01T12:00:00Z' }],
+  // Raíz b: BERATUNG ID ER (unidad compartida)
+  RAIZ2: [carp('G1', ' Proveedores X'), carp('G2', 'Otra'), pdf('Y0', 'suelto_raiz_b.pdf')],
+  G1: [pdf('E1', 'e1.pdf'), carp('G3', 'sub'), pdf('D6', 'gasto.pdf')],
+  G3: [pdf('E2', 'e2.pdf')],
+  G2: [pdf('E3', 'e3.pdf'), carp('G4', 'Colaboradores 2026')],
+  G4: [pdf('E4', 'e4_viejo.pdf', '2026-09-01T12:00:00Z'), pdf('E5', 'e5_nuevo.pdf', '2026-11-20T12:00:00Z')],
 }
+const idsA = 'D1,D10,D3,D4,D5,D6,D7,D8,D9'
+const idsB = 'D6,E1,E2,E3,E4,E5'
 function driveFalso() {
+  const descargables = Object.values(arbol).flat().filter((x) => x.mimeType !== CARPETA).map((x) => x.id)
   return googleFalso({
     '/token': () => ({ access_token: 'tok' }),
     '/drive/v3/files': (u) => {
       const padre = /'([^']+)' in parents/.exec(u.searchParams.get('q') ?? '')?.[1] ?? ''
-      const bien = u.searchParams.get('supportsAllDrives') === 'true' && u.searchParams.get('includeItemsFromAllDrives') === 'true'
+      const bien = u.searchParams.get('supportsAllDrives') === 'true' && u.searchParams.get('includeItemsFromAllDrives') === 'true' && (u.searchParams.get('fields') ?? '').includes('createdTime')
       if (!bien || !arbol[padre]) return new Response('{}', { status: 404 })
       return { files: arbol[padre] }
     },
-    ...Object.fromEntries(['D1', 'D3', 'D4', 'D5', 'D6', 'D9'].map((id) => [`/drive/v3/files/${id}`, (u: URL) => (u.searchParams.get('alt') === 'media' && u.searchParams.get('supportsAllDrives') === 'true' ? new Response(Buffer.from('%PDF-1.4 falso'), { status: 200 }) : new Response('{}', { status: 400 }))])),
+    ...Object.fromEntries(descargables.map((id) => [`/drive/v3/files/${id}`, (u: URL) => (u.searchParams.get('alt') === 'media' && u.searchParams.get('supportsAllDrives') === 'true' ? new Response(Buffer.from('%PDF-1.4 falso'), { status: 200 }) : new Response('{}', { status: 400 }))])),
   })
+}
+const ordenado = (xs: { id: string }[]) => xs.map((a) => a.id).sort().join(',')
+
+check('colaboradores: carpeta con "colaboradores" en cualquier caso y antes del corte → se saltea', esColaboradorViejo('Facturas Colaboradores', '2026-10-31T20:00:00Z') && esColaboradorViejo(' FACTURA COLABORADORES', '2026-11-01T02:59:59Z'))
+check('colaboradores: desde el 01/11/2026 00:00 de Argentina (03:00 UTC) ya se procesa', !esColaboradorViejo('Colaboradores', COLABORADORES_DESDE) && !esColaboradorViejo('Colaboradores', '2026-12-01T00:00:00Z'))
+check('colaboradores: carpeta sin la palabra, o sin fecha de creación, no se saltea', !esColaboradorViejo('Gastos', '2026-01-01T00:00:00Z') && !esColaboradorViejo('Colaboradores', undefined))
+check('colaboradores: el corte es el 01/11/2026 00:00 de Argentina', COLABORADORES_DESDE === '2026-11-01T03:00:00Z')
+{
+  const g = driveFalso()
+  const rec = await recorrerDrive(g.fetch, 'tok', { id: 'RAIZ', tipo: 'BERATUNG' })
+  check('Drive raíz a: las 3 carpetas por nombre (sin mayúsculas ni bordes), recursivo, sin otros tipos ni carpetas ajenas ni sueltos', ordenado(rec.archivos) === idsA && rec.noEncontradas.length === 0, ordenado(rec.archivos))
+  check('Drive raíz a: ya no hay carpetas excluidas (se leen las de colaboradores)', rec.archivos.some((a) => a.id === 'D4') && rec.archivos.some((a) => a.id === 'D8') && rec.archivos.some((a) => a.id === 'D10'))
+  check('Drive raíz a: guarda la carpeta de la regla como origen', rec.archivos.find((a) => a.id === 'D9')?.carpeta === 'GASTOS MENSUALES 2026' && rec.archivos.find((a) => a.id === 'D1')?.carpeta === 'FACTURAS PROFESIONALES INTERNACION DOMICILIARIA')
+  check('Drive colaboradores: viejo (D8) marcado; nuevo en la misma carpeta (D10) y el de la otra carpeta de colaboradores (D4) no', rec.archivos.filter((a) => a.colaboradorViejo).map((a) => a.id).join() === 'D8')
+  check('Drive pide createdTime', g.llamadas.every((l) => !l.url.includes('/drive/v3/files?') || decodeURIComponent(l.url).includes('createdTime')))
 }
 {
   const g = driveFalso()
-  const rec = await recorrerDrive(g.fetch, 'tok', 'RAIZ')
-  const ids = rec.archivos.map((a) => a.id).sort().join(',')
-  check('Drive: junta PDF/imágenes de las 3 carpetas, recursivo (D4 entra: la exclusión es solo de Gastos), sin otros tipos ni carpetas ajenas', ids === 'D1,D3,D4,D5,D6,D7,D9', ids)
-  check('Drive: nombres de carpeta sin distinguir mayúsculas ni espacios', rec.noEncontradas.length === 0)
-  check('Drive: excluye FACTURA(S) COLABORADORES en Gastos (con espacios y minúsculas)', !ids.includes('D8'))
-  check('Drive: la exclusión no aplica a las otras dos carpetas (D4 entra por la primera)', rec.archivos.some((a) => a.id === 'D4'))
-  check('Drive: guarda la carpeta de la regla como "asunto"', rec.archivos.find((a) => a.id === 'D9')?.carpeta === 'GASTOS MENSUALES 2026' && rec.archivos.find((a) => a.id === 'D1')?.carpeta === 'FACTURAS PROFESIONALES INTERNACION DOMICILIARIA')
-  check('Drive: no incluye archivos sueltos en la raíz', !ids.includes('X0'))
+  const rec = await recorrerDrive(g.fetch, 'tok', { id: 'RAIZ2', tipo: 'TODO' })
+  check('Drive raíz b: todo lo de cada subcarpeta directa, recursivo; el archivo suelto en la raíz no se lee', ordenado(rec.archivos) === idsB && !rec.archivos.some((a) => a.id === 'Y0'), ordenado(rec.archivos))
+  check('Drive raíz b: origen "BERATUNG ID ER / <subcarpeta directa>" también en lo recursivo', rec.archivos.find((a) => a.id === 'E1')?.carpeta === 'BERATUNG ID ER / Proveedores X' && rec.archivos.find((a) => a.id === 'E2')?.carpeta === 'BERATUNG ID ER / Proveedores X' && rec.archivos.find((a) => a.id === 'E3')?.carpeta === 'BERATUNG ID ER / Otra')
+  check('Drive raíz b: la regla de colaboradores también vale (E4 viejo sí, E5 nuevo no)', rec.archivos.filter((a) => a.colaboradorViejo).map((a) => a.id).join() === 'E4')
 }
 {
-  const sinGastos = googleFalso({ '/drive/v3/files': (u) => ({ files: (u.searchParams.get('q') ?? '').includes("'RAIZ'") ? [{ id: 'F2', name: 'FACTURAS PRESTADORES MEDICOS', mimeType: CARPETA }] : [] }) })
-  const rec = await recorrerDrive(sinGastos.fetch, 'tok', 'RAIZ')
+  const sinGastos = googleFalso({ '/drive/v3/files': (u) => ({ files: (u.searchParams.get('q') ?? '').includes("'RAIZ'") ? [carp('F2', 'FACTURAS PRESTADORES MEDICOS')] : [] }) })
+  const rec = await recorrerDrive(sinGastos.fetch, 'tok', { id: 'RAIZ', tipo: 'BERATUNG' })
   check('Drive: avisa las carpetas que no encontró', rec.noEncontradas.length === 2 && rec.noEncontradas.includes('GASTOS MENSUALES 2026'))
 }
 {
-  // Pasada real: ya vistos D1 (documentos) y D3 (vistos); D7 pesa de más; máximo 2.
+  // Ninguna raíz: no hace nada, no llama a Google.
+  const g = driveFalso()
+  const r = await correrCarteroDrive({ fetch: g.fetch, credenciales: cred, almacen: almacenFalso().a, ensayo: false, presupuestoMs: 10_000 })
+  check('Drive sin ninguna raíz: OMITIDO y sin llamadas a Google', r.estado === 'OMITIDO' && g.llamadas.length === 0, r.resumen)
+}
+{
+  // Solo raíz a, pasada real: ya vistos D1 (documentos) y D3 (vistos); D7 pesa de más; D8 colaborador viejo; máximo 3.
   const g = driveFalso()
   const al = almacenFalso({ vistos: ['D3'], documentos: [{ id: 'D1', nombre: 'prof1.pdf' }] })
-  const r = await correrCarteroDrive({ fetch: g.fetch, credenciales: cred, almacen: al.a, ensayo: false, presupuestoMs: 10_000, carpetaId: 'RAIZ', maximo: 2 })
-  check('Drive: pasada OK', r.estado === 'OK', r.resumen)
+  const r = await correrCarteroDrive({ fetch: g.fetch, credenciales: cred, almacen: al.a, ensayo: false, presupuestoMs: 10_000, carpetaId: 'RAIZ', maximo: 50 })
+  check('Drive solo raíz a: pasada OK', r.estado === 'OK', r.resumen)
   const ing = al.ingresados.map((x) => x.gmailMessageId)
-  check('Drive: manda solo archivos nuevos (no D1 ni D3), con el id del archivo como id de origen y origen DRIVE', ing.length === 2 && !ing.includes('D1') && !ing.includes('D3') && al.ingresados.every((x) => x.origen === 'DRIVE' && x.remitente === 'Drive'), ing.join(','))
-  check('Drive: respeta el máximo por corrida', al.ingresados.length <= 2)
-  check('Drive: lo enviado queda LISTO', al.marcas.filter((m) => m.estado === 'LISTO').length >= 2)
+  check('Drive solo raíz a: manda solo nuevos (no D1, D3, D8), origen DRIVE y con el id del archivo', [...ing].sort().join() === 'D10,D4,D5,D6,D9' && al.ingresados.every((x) => x.origen === 'DRIVE' && x.remitente === 'Drive'), ing.join(','))
+  check('Drive solo raíz a: no toca la raíz b', !g.llamadas.some((l) => decodeURIComponent(l.url).includes("'RAIZ2'")))
+  check('Drive: colaborador anterior al 01/11/2026 → LISTO con el motivo y sin bajarlo', al.marcas.some((m) => m.clave === 'D8' && m.estado === 'LISTO' && m.motivo === 'Colaboradores anterior al 01/11/2026') && !g.llamadas.some((l) => l.url.includes('/files/D8?')) && r.datos.saltadosColaboradores === 1)
   check('Drive: solo lectura', soloLectura(g))
   check('Drive: el contenido llega en base64', al.ingresados[0].data === Buffer.from('%PDF-1.4 falso').toString('base64'))
 }
 {
-  // Segunda pasada con todo lo anterior hecho: D7 (más de 4 MB) se anota y no se baja.
+  // Solo raíz b.
   const g = driveFalso()
-  const al = almacenFalso({ vistos: ['D1', 'D3', 'D4', 'D5', 'D6', 'D9'] })
+  const al = almacenFalso()
+  const r = await correrCarteroDrive({ fetch: g.fetch, credenciales: cred, almacen: al.a, ensayo: false, presupuestoMs: 10_000, carpetaTodoId: 'RAIZ2' })
+  const ing = al.ingresados.map((x) => x.gmailMessageId).sort().join()
+  check('Drive solo raíz b: procesa lo suyo (sin Y0 ni el colaborador viejo E4) con el origen "BERATUNG ID ER / …"', r.estado === 'OK' && ing === 'D6,E1,E2,E3,E5' && al.ingresados.find((x) => x.gmailMessageId === 'E1')?.asunto === 'BERATUNG ID ER / Proveedores X' && al.marcas.some((m) => m.clave === 'E4' && m.estado === 'LISTO'), `${ing} · ${r.resumen}`)
+  check('Drive solo raíz b: no toca la raíz a', !g.llamadas.some((l) => decodeURIComponent(l.url).includes("'RAIZ'")))
+}
+{
+  // Las dos raíces: D6 aparece por las dos y se procesa una sola vez.
+  const g = driveFalso()
+  const al = almacenFalso({ vistos: ['D3'] })
+  const r = await correrCarteroDrive({ fetch: g.fetch, credenciales: cred, almacen: al.a, ensayo: false, presupuestoMs: 10_000, carpetaId: 'RAIZ', carpetaTodoId: 'RAIZ2', maximo: 50 })
+  const ing = al.ingresados.map((x) => x.gmailMessageId)
+  check('Drive las dos raíces: D6 (duplicado entre raíces) se manda una sola vez', ing.filter((x) => x === 'D6').length === 1 && r.estado === 'OK', r.resumen)
+  check('Drive las dos raíces: junta lo de las dos (10 enviados; quedan afuera D3 visto, D7 de más de 4 MB y los 2 colaboradores viejos)', ing.length === 10 && al.marcas.some((m) => m.clave === 'D7') && r.datos.archivosEnCarpetas === 14, `${ing.length} · ${JSON.stringify(r.datos).slice(0, 200)}`)
+  check('Drive las dos raíces: salta los dos colaboradores viejos (D8 y E4)', r.datos.saltadosColaboradores === 2 && !ing.includes('D8') && !ing.includes('E4'))
+}
+{
+  // Segunda pasada: D7 (más de 4 MB) se anota y no se baja.
+  const g = driveFalso()
+  const al = almacenFalso({ vistos: ['D1', 'D3', 'D4', 'D5', 'D6', 'D8', 'D9', 'D10'] })
   const r = await correrCarteroDrive({ fetch: g.fetch, credenciales: cred, almacen: al.a, ensayo: false, presupuestoMs: 10_000, carpetaId: 'RAIZ' })
   check('Drive: archivo de más de 4 MB se anota LISTO sin bajarlo', al.marcas.some((m) => m.clave === 'D7' && m.estado === 'LISTO') && !g.llamadas.some((l) => l.url.includes('/files/D7?')) && al.ingresados.length === 0 && r.datos.masDe4MB === 1, r.resumen)
 }
 {
+  // Ensayo con las dos raíces.
   const g = driveFalso()
   const al = almacenFalso({ documentos: [{ id: 'D1', nombre: 'prof1.pdf' }] })
-  const r = await correrCarteroDrive({ fetch: g.fetch, credenciales: cred, almacen: al.a, ensayo: true, presupuestoMs: 10_000, carpetaId: 'RAIZ' })
-  const arch = (r.datos.archivos as { archivo: string }[]).map((x) => x.archivo)
-  check('Drive ensayo: PRUEBA_OK, lista nombres, no guarda ni marca ni descarga', r.estado === 'PRUEBA_OK' && al.ingresados.length === 0 && al.marcas.length === 0 && !g.llamadas.some((l) => l.url.includes('alt=media')) && arch.includes('prof2.jpg') && !arch.includes('prof1.pdf'), r.resumen)
-  check('Drive ensayo: cuenta cuántos hay y cuántos ya están', r.datos.archivosEnCarpetas === 7 && r.datos.yaEstaban === 1 && r.datos.nuevos === 6, JSON.stringify(r.datos).slice(0, 200))
+  const r = await correrCarteroDrive({ fetch: g.fetch, credenciales: cred, almacen: al.a, ensayo: true, presupuestoMs: 10_000, carpetaId: 'RAIZ', carpetaTodoId: 'RAIZ2', maximo: 50 })
+  const arch = r.datos.archivos as { archivo: string; carpeta: string }[]
+  check('Drive ensayo: PRUEBA_OK, no guarda, no marca, no descarga', r.estado === 'PRUEBA_OK' && al.ingresados.length === 0 && al.marcas.length === 0 && !g.llamadas.some((l) => l.url.includes('alt=media')), r.resumen)
+  check('Drive ensayo: lista nombre y carpeta de origen, sin lo ya cargado ni los colaboradores viejos', arch.some((x) => x.archivo === 'e1.pdf' && x.carpeta === 'BERATUNG ID ER / Proveedores X') && arch.some((x) => x.archivo === 'luz.webp' && x.carpeta === 'GASTOS MENSUALES 2026') && !arch.some((x) => x.archivo === 'prof1.pdf' || x.archivo === 'colab_viejo.pdf' || x.archivo === 'e4_viejo.pdf'))
+  check('Drive ensayo: cuenta los archivos, los ya cargados y los salteados por colaboradores', r.datos.archivosEnCarpetas === 14 && r.datos.yaEstaban === 1 && r.datos.saltadosColaboradores === 2 && r.resumen.includes('2 se saltean por la regla de colaboradores'), JSON.stringify(r.datos).slice(0, 220))
 }
 {
   const g = driveFalso()
@@ -278,6 +323,10 @@ function driveFalso() {
   al.fallar('prof1.pdf')
   const r = await correrCarteroDrive({ fetch: g.fetch, credenciales: cred, almacen: al.a, ensayo: false, presupuestoMs: 10_000, carpetaId: 'RAIZ', maximo: 25 })
   check('Drive: si falla un archivo queda FALLO y los demás siguen', al.marcas.some((m) => m.clave === 'D1' && m.estado === 'FALLO') && al.ingresados.length > 0 && r.estado === 'ERROR', JSON.stringify(al.marcas))
+}
+{
+  const c = leerConfigCartero({ CARTERO_DRIVE_CARPETA_ID: ' a ', CARTERO_DRIVE_CARPETA_TODO_ID: ' b ' })
+  check('config: las dos raíces de Drive son opcionales e independientes', c.carpetaDrive === 'a' && c.carpetaDriveTodo === 'b' && leerConfigCartero({}).carpetaDriveTodo === '')
 }
 check('reintentos: el tope de intentos es 5', MAX_INTENTOS === 5)
 check('claveDocumento separa id y nombre', claveDocumento('a', 'b') !== claveDocumento('ab', ''))

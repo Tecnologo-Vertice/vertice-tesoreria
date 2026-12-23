@@ -178,22 +178,45 @@ export interface ArchivoDrive {
   nombre: string
   mimeType: string
   tamano: number
-  /** Carpeta de la regla de la que salió (se guarda como "asunto" del documento). */
+  /** Carpeta de origen (se guarda como "asunto" del documento). */
   carpeta: string
+  /** Fecha de creación en Drive (createdTime, ISO). */
+  creado?: string
+  /** Si es de una carpeta de colaboradores creado antes de COLABORADORES_DESDE: no se procesa. */
+  colaboradorViejo: boolean
 }
 
-/** Reglas de las carpetas de gas/CarteroDrive.gs, dentro de BERATUNG. */
-export const REGLAS_DRIVE: { nombre: string; excluidas: string[] }[] = [
-  { nombre: 'FACTURAS PROFESIONALES INTERNACION DOMICILIARIA', excluidas: [] },
-  { nombre: 'FACTURAS PRESTADORES MEDICOS', excluidas: [] },
-  { nombre: 'GASTOS MENSUALES 2026', excluidas: ['FACTURA COLABORADORES', 'FACTURAS COLABORADORES'] },
-]
+/**
+ * Regla de colaboradores (producción, 17/12/2026): un archivo cuya carpeta contenedora inmediata tiene "COLABORADORES"
+ * en el nombre y que se creó en Drive antes de esta fecha no se procesa. Es el 01/11/2026 00:00 de Argentina (UTC-3).
+ */
+export const COLABORADORES_DESDE = '2026-11-01T03:00:00Z'
+export const MOTIVO_COLABORADORES = 'Colaboradores anterior al 01/11/2026'
+
+/** ¿Hay que saltear el archivo por la regla de colaboradores? Sin fecha de creación no se saltea. */
+export function esColaboradorViejo(nombreCarpeta: string, creado: string | undefined): boolean {
+  if (!normalizar(nombreCarpeta).includes('COLABORADORES') || !creado) return false
+  const t = Date.parse(creado)
+  return Number.isFinite(t) && t < Date.parse(COLABORADORES_DESDE)
+}
+
+/** Subcarpetas de BERATUNG que se leen (todo lo que hay adentro, recursivo, sin carpetas excluidas). */
+export const REGLAS_DRIVE = ['FACTURAS PROFESIONALES INTERNACION DOMICILIARIA', 'FACTURAS PRESTADORES MEDICOS', 'GASTOS MENSUALES 2026']
+/** Prefijo de la carpeta de origen de lo que sale de la raíz "BERATUNG ID ER". */
+export const ORIGEN_TODO = 'BERATUNG ID ER'
+
+/** Una raíz: 'BERATUNG' (tres subcarpetas por nombre) o 'TODO' (cada subcarpeta directa, entera; lo suelto en la raíz no se lee). */
+export interface RaizDrive {
+  id: string
+  tipo: 'BERATUNG' | 'TODO'
+}
 
 interface ItemDrive {
   id: string
   name: string
   mimeType: string
   size?: string
+  createdTime?: string
 }
 
 /** Todo lo que cuelga directamente de una carpeta (con paginado). Soporta unidades compartidas. */
@@ -203,7 +226,7 @@ export async function listarHijosDrive(f: Fetch, token: string, carpetaId: strin
   do {
     const p = new URLSearchParams({
       q: `'${carpetaId.replace(/['\\]/g, '')}' in parents and trashed = false`,
-      fields: 'nextPageToken,files(id,name,mimeType,size)',
+      fields: 'nextPageToken,files(id,name,mimeType,size,createdTime)',
       pageSize: '1000',
       supportsAllDrives: 'true',
       includeItemsFromAllDrives: 'true',
@@ -224,20 +247,24 @@ export interface RecorridoDrive {
 }
 
 /**
- * Junta los archivos candidatos de las carpetas de las reglas, recursivo, sin bajarlos. Las subcarpetas de la raíz
- * se buscan por nombre sin distinguir mayúsculas ni espacios de los bordes; las excluidas, igual, en cualquier nivel.
+ * Junta los archivos candidatos de una raíz, recursivo, sin bajarlos. En BERATUNG las tres subcarpetas se buscan por
+ * nombre sin distinguir mayúsculas ni espacios de los bordes. En TODO se lee cada subcarpeta directa de la raíz.
  */
-export async function recorrerDrive(f: Fetch, token: string, raizId: string, opciones: { limiteMs?: number; ahora?: () => number; concurrencia?: number } = {}): Promise<RecorridoDrive> {
+export async function recorrerDrive(f: Fetch, token: string, raiz: RaizDrive, opciones: { limiteMs?: number; ahora?: () => number; concurrencia?: number } = {}): Promise<RecorridoDrive> {
   const ahora = opciones.ahora ?? Date.now
   const tope = opciones.limiteMs ? ahora() + opciones.limiteMs : Infinity
-  const hijosRaiz = await listarHijosDrive(f, token, raizId)
+  const hijosRaiz = await listarHijosDrive(f, token, raiz.id)
   const archivos: ArchivoDrive[] = []
   const noEncontradas: string[] = []
-  const cola: { id: string; carpeta: string; excluidas: string[] }[] = []
-  for (const regla of REGLAS_DRIVE) {
-    const c = hijosRaiz.find((h) => h.mimeType === CARPETA_DRIVE && normalizar(h.name) === normalizar(regla.nombre))
-    if (c) cola.push({ id: c.id, carpeta: regla.nombre.trim(), excluidas: regla.excluidas.map(normalizar) })
-    else noEncontradas.push(regla.nombre.trim())
+  const cola: { id: string; carpeta: string; nombre: string }[] = []
+  if (raiz.tipo === 'TODO') {
+    for (const c of hijosRaiz) if (c.mimeType === CARPETA_DRIVE) cola.push({ id: c.id, carpeta: `${ORIGEN_TODO} / ${c.name.trim()}`, nombre: c.name })
+  } else {
+    for (const regla of REGLAS_DRIVE) {
+      const c = hijosRaiz.find((h) => h.mimeType === CARPETA_DRIVE && normalizar(h.name) === normalizar(regla))
+      if (c) cola.push({ id: c.id, carpeta: regla.trim(), nombre: c.name })
+      else noEncontradas.push(regla.trim())
+    }
   }
   let incompleto = false
   const trabajador = async () => {
@@ -250,10 +277,9 @@ export async function recorrerDrive(f: Fetch, token: string, raizId: string, opc
       if (!t) return
       const hijos = await listarHijosDrive(f, token, t.id)
       for (const h of hijos) {
-        if (h.mimeType === CARPETA_DRIVE) {
-          if (!t.excluidas.includes(normalizar(h.name))) cola.push({ id: h.id, carpeta: t.carpeta, excluidas: t.excluidas })
-        } else if (MIME_CARTERO.includes(h.mimeType)) {
-          archivos.push({ id: h.id, nombre: h.name, mimeType: h.mimeType, tamano: Number(h.size ?? 0), carpeta: t.carpeta })
+        if (h.mimeType === CARPETA_DRIVE) cola.push({ id: h.id, carpeta: t.carpeta, nombre: h.name })
+        else if (MIME_CARTERO.includes(h.mimeType)) {
+          archivos.push({ id: h.id, nombre: h.name, mimeType: h.mimeType, tamano: Number(h.size ?? 0), carpeta: t.carpeta, creado: h.createdTime, colaboradorViejo: esColaboradorViejo(t.nombre, h.createdTime) })
         }
       }
     }
@@ -414,25 +440,46 @@ export async function correrCarteroGmail(o: OpcionesCartero & { etiqueta: string
   }
 }
 
-/** Cartero de Drive: hasta `maximo` archivos (25) de las carpetas de Beratung que todavía no entraron. */
-export async function correrCarteroDrive(o: OpcionesCartero & { carpetaId: string }): Promise<ResultadoCartero> {
+/**
+ * Cartero de Drive: hasta `maximo` archivos (25) nuevos de las raíces configuradas (BERATUNG y/o BERATUNG ID ER).
+ * Si falta una raíz se lee la otra; si faltan las dos no hace nada (OMITIDO). El tiempo de recorrido se reparte entre las raíces.
+ */
+export async function correrCarteroDrive(o: OpcionesCartero & { carpetaId?: string; carpetaTodoId?: string }): Promise<ResultadoCartero> {
   const ahora = o.ahora ?? Date.now
   const fin = ahora() + o.presupuestoMs
   const maximo = o.maximo ?? 25
   const datos: Record<string, unknown> = { ensayo: o.ensayo }
+  const raices: RaizDrive[] = []
+  if (o.carpetaId) raices.push({ id: o.carpetaId, tipo: 'BERATUNG' })
+  if (o.carpetaTodoId) raices.push({ id: o.carpetaTodoId, tipo: 'TODO' })
+  if (!raices.length) return { estado: 'OMITIDO', resumen: 'Cartero Drive: faltan CARTERO_DRIVE_CARPETA_ID y CARTERO_DRIVE_CARPETA_TODO_ID, no hace nada', datos }
   try {
     const token = await obtenerTokenAcceso(o.fetch, o.credenciales)
-    // El recorrido usa hasta la mitad del tiempo; el resto es para bajar y guardar.
-    const rec = await recorrerDrive(o.fetch, token, o.carpetaId, { limiteMs: Math.floor(o.presupuestoMs / 2), ahora })
-    const ids = rec.archivos.map((a) => a.id)
+    // El recorrido usa hasta la mitad del tiempo (repartida entre las raíces); el resto es para bajar y guardar.
+    const porRaiz = Math.floor(o.presupuestoMs / 2 / raices.length)
+    const archivos: ArchivoDrive[] = []
+    const vistosIds = new Set<string>()
+    const noEncontradas: string[] = []
+    let incompleto = false
+    for (const raiz of raices) {
+      const rec = await recorrerDrive(o.fetch, token, raiz, { limiteMs: porRaiz, ahora })
+      // Un archivo que aparece por las dos raíces se procesa una sola vez.
+      for (const a of rec.archivos) if (!vistosIds.has(a.id)) { vistosIds.add(a.id); archivos.push(a) }
+      noEncontradas.push(...rec.noEncontradas)
+      incompleto = incompleto || rec.incompleto
+    }
+    const ids = archivos.map((a) => a.id)
     const hechos = new Set<string>()
     for (let i = 0; i < ids.length; i += 200) {
       const tramo = ids.slice(i, i + 200)
       for (const v of await o.almacen.vistos('DRIVE', tramo)) hechos.add(v)
       for (const id of idsDe(await o.almacen.documentos(tramo))) hechos.add(id)
     }
-    const nuevos = rec.archivos.filter((a) => !hechos.has(a.id))
-    const porProcesar = nuevos.slice(0, maximo)
+    const nuevos = archivos.filter((a) => !hechos.has(a.id))
+    // Colaboradores anteriores al corte: se anotan LISTO sin bajarlos (no cuentan para el máximo de la corrida).
+    const viejos = nuevos.filter((a) => a.colaboradorViejo)
+    const aProcesar = nuevos.filter((a) => !a.colaboradorViejo)
+    const porProcesar = aProcesar.slice(0, maximo)
     let enviados = 0
     let yaEstaban = 0
     let fallas = 0
@@ -440,6 +487,7 @@ export async function correrCarteroDrive(o: OpcionesCartero & { carpetaId: strin
     let sinTiempo = 0
     const nombres: { archivo: string; carpeta: string; nuevo: boolean }[] = []
 
+    if (!o.ensayo) for (const a of viejos) await o.almacen.marcar('DRIVE', a.id, 'LISTO', MOTIVO_COLABORADORES)
     for (const a of porProcesar) {
       nombres.push({ archivo: a.nombre, carpeta: a.carpeta, nuevo: true })
       if (o.ensayo) continue
@@ -465,21 +513,23 @@ export async function correrCarteroDrive(o: OpcionesCartero & { carpetaId: strin
       }
     }
     Object.assign(datos, {
-      archivosEnCarpetas: rec.archivos.length,
+      raices: raices.map((r) => r.tipo),
+      archivosEnCarpetas: archivos.length,
       nuevos: nuevos.length,
-      yaEstaban: rec.archivos.length - nuevos.length,
+      yaEstaban: archivos.length - nuevos.length,
+      saltadosColaboradores: viejos.length,
       enviados,
       fallas,
       masDe4MB: grandes,
       sinTiempo,
-      carpetasNoEncontradas: rec.noEncontradas,
-      recorridoIncompleto: rec.incompleto,
+      carpetasNoEncontradas: noEncontradas,
+      recorridoIncompleto: incompleto,
       archivos: nombres,
     })
-    const aviso = (rec.noEncontradas.length ? ` · no se encontró: ${rec.noEncontradas.join(', ')}` : '') + (rec.incompleto ? ' · recorrido incompleto (sigue en la próxima)' : '')
+    const aviso = (noEncontradas.length ? ` · no se encontró: ${noEncontradas.join(', ')}` : '') + (incompleto ? ' · recorrido incompleto (sigue en la próxima)' : '')
     const resumen = o.ensayo
-      ? `Cartero Drive (ENSAYO, no guarda nada): ${rec.archivos.length} archivos en las carpetas · ${nuevos.length} nuevos · ${rec.archivos.length - nuevos.length} ya estaban${aviso}`
-      : `Cartero Drive: ${enviados} enviados · ${yaEstaban} ya estaban · ${fallas} fallaron (se reintentan) · ${grandes} de más de 4 MB · ${nuevos.length - porProcesar.length + sinTiempo} para la próxima${aviso}`
+      ? `Cartero Drive (ENSAYO, no guarda nada): ${archivos.length} archivos en las carpetas · ${nuevos.length} nuevos (${viejos.length} se saltean por la regla de colaboradores) · ${archivos.length - nuevos.length} ya estaban${aviso}`
+      : `Cartero Drive: ${enviados} enviados · ${yaEstaban} ya estaban · ${fallas} fallaron (se reintentan) · ${grandes} de más de 4 MB · ${viejos.length} de colaboradores viejos salteados · ${aProcesar.length - porProcesar.length + sinTiempo} para la próxima${aviso}`
     return { estado: o.ensayo ? 'PRUEBA_OK' : fallas ? 'ERROR' : 'OK', resumen, datos }
   } catch (e) {
     return { estado: 'ERROR', resumen: `Cartero Drive: ${textoDe(e)}`, datos }
@@ -495,6 +545,7 @@ export interface ConfigCartero {
   etiqueta: string
   dias?: number
   carpetaDrive: string
+  carpetaDriveTodo: string
 }
 
 export function leerConfigCartero(env: Record<string, string | undefined>): ConfigCartero {
@@ -507,6 +558,7 @@ export function leerConfigCartero(env: Record<string, string | undefined>): Conf
     etiqueta: (env.CARTERO_GMAIL_ETIQUETA ?? '').trim() || 'PROVEEDORES',
     dias: dias > 0 ? dias : undefined,
     carpetaDrive: (env.CARTERO_DRIVE_CARPETA_ID ?? '').trim(),
+    carpetaDriveTodo: (env.CARTERO_DRIVE_CARPETA_TODO_ID ?? '').trim(),
   }
 }
 

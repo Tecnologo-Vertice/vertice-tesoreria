@@ -43,12 +43,12 @@ export async function pasadaCartero(db: SupabaseClient, que: 'GMAIL' | 'DRIVE', 
   const cfg = leerConfigCartero(process.env)
   if (!cfg.activo) return null
   if (!cfg.credenciales) return { estado: 'ERROR', resumen: `Cartero ${que}: faltan GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET o GOOGLE_REFRESH_TOKEN`, datos: {} }
-  if (que === 'DRIVE' && !cfg.carpetaDrive) return { estado: 'OMITIDO', resumen: 'Cartero Drive: falta CARTERO_DRIVE_CARPETA_ID, no hace nada', datos: {} }
+  if (que === 'DRIVE' && !cfg.carpetaDrive && !cfg.carpetaDriveTodo) return { estado: 'OMITIDO', resumen: 'Cartero Drive: faltan CARTERO_DRIVE_CARPETA_ID y CARTERO_DRIVE_CARPETA_TODO_ID, no hace nada', datos: {} }
   const organizacion = await organizacionProveedora()
   const credenciales = cfg.credenciales
   const r = await conBloqueo(db, `CARTERO_${que}:${organizacion}`, async () => {
     const base = { fetch: (u: string, i?: RequestInit) => fetch(u, i), credenciales, almacen: almacenDeBase(db, organizacion), ensayo: cfg.ensayo, presupuestoMs }
-    const res = que === 'GMAIL' ? await correrCarteroGmail({ ...base, etiqueta: cfg.etiqueta, dias: cfg.dias }) : await correrCarteroDrive({ ...base, carpetaId: cfg.carpetaDrive })
+    const res = que === 'GMAIL' ? await correrCarteroGmail({ ...base, etiqueta: cfg.etiqueta, dias: cfg.dias }) : await correrCarteroDrive({ ...base, carpetaId: cfg.carpetaDrive, carpetaTodoId: cfg.carpetaDriveTodo })
     // Una pasada sin novedades no ensucia el registro: solo se anota si hizo algo, falló o fue ensayo.
     const hizoAlgo = res.estado !== 'OK' || Number(res.datos.enviados ?? 0) > 0 || Number(res.datos.fallas ?? 0) > 0 || Number(res.datos.masDe4MB ?? 0) > 0
     if (hizoAlgo) {
