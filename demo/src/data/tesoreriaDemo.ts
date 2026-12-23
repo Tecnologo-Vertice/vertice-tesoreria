@@ -400,6 +400,9 @@ export function tesoreriaInicial(hoyIso: string): EstadoTesoreria {
     p({ id: 'pr8', empresaId: 'beratung', unidadId: 'u-dax', filaId: fila('u-dax', 310), concepto: 'Sueldos Dax Salud', importe: -2_100_000, fechaInicio: mes0, recurrencia: 'MENSUAL', diaMes: 1, hasta: enMeses(12), origen: 'SUELDOS' }),
     p({ id: 'pr9', empresaId: 'india', unidadId: 'u-ind', filaId: fila('u-ind', 310), concepto: 'Sueldos India', importe: -3_600_000, fechaInicio: mes0, recurrencia: 'MENSUAL', diaMes: 1, hasta: enMeses(12), origen: 'SUELDOS' }),
     p({ id: 'pr10', empresaId: 'india', unidadId: 'u-ind', filaId: fila('u-ind', 110), concepto: 'Cobranza India', importe: 2_500_000, fechaInicio: viernes, recurrencia: 'QUINCENAL', hasta: enMeses(3), origen: 'COBRANZA' }),
+    // Una pausada y una dada de baja, para que el tablero Proyecciones se vea completo.
+    { ...p({ id: 'pr11', empresaId: 'india', unidadId: 'u-ind', filaId: fila('u-ind', 340), concepto: 'Alquiler del depósito (a confirmar)', importe: -420_000, fechaInicio: mes0, recurrencia: 'MENSUAL', diaMes: 5, hasta: enMeses(12), origen: 'GASTO_FIJO' }), estado: 'PAUSADA', nota: 'Esperando el contrato nuevo' },
+    { ...p({ id: 'pr12', empresaId: 'beratung', unidadId: 'u-dax', filaId: fila('u-dax', 340), concepto: 'Servicio de limpieza (cancelado)', importe: -95_000, fechaInicio: mes0, recurrencia: 'MENSUAL', diaMes: 12, hasta: enMeses(6), origen: 'GASTO_FIJO' }), estado: 'CANCELADA', nota: 'Se cambió de proveedor' },
   ]
   // Un ajuste ya hecho, para que se vea cómo queda marcado: la cobranza de India se corrió dos días.
   const oc = ocurrenciasProyeccion(proyecciones[9], hoyIso, iso(addDays(parseIso(hoyIso), 60)), fer)[0]
@@ -875,6 +878,7 @@ export function vistaTesoreria(e: EstadoTesoreria, facturas: Factura[], hoyIso: 
       desde: iso(addDays(parseIso(hoyIso), -45)),
     }),
     proyecciones: e.proyecciones,
+    proyeccionesBaja: [],
     fotos: e.fotos ?? [],
     gastosMes: e.gastosMes ?? [],
     gastosControl: e.gastosControl ?? [],

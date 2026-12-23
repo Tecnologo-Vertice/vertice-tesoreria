@@ -3,6 +3,9 @@ import { useStore } from '../store'
 import type { AlertaFlujo, LineaFlujo } from '../types'
 import { Badge, Btn, Card, Desplegable, Kpi, claseBtn } from '../components/ui'
 import { AvisoTesoreria } from '../components/Tesoreria'
+import { faltaAprobar, pedirBusqueda, type FaltaAprobar } from '../lib/faltaAprobar'
+import { nroComprobante } from '../lib/format'
+import { puede } from '../lib/permisos'
 import { alDiaHabil, armarGrilla, diaCorto, diaHabilAnterior, diaHabilDesde, diasHabiles, num, saldoAl, sumarHabiles } from '../lib/tesoreria'
 
 /**
@@ -64,7 +67,7 @@ interface Bloque {
 }
 
 export function FlujoDiario() {
-  const { tesoreria, empresa, recargar } = useStore()
+  const { tesoreria, empresa, recargar, facturas, proveedor, usuario } = useStore()
   const [unidadSel, setUnidadSel] = useState(leerUnidad)
   const [vista, setVista] = useState<'dia' | 'semana'>('dia')
   const [abiertos, setAbiertos] = useState<Set<string>>(new Set())
@@ -98,6 +101,9 @@ export function FlujoDiario() {
   const hoyHabil = diaHabilDesde(hoy, fer)
   const unidad = unidades.find((u) => u.id === unidadId)
   const nombreUnidad = (u: (typeof unidades)[number]) => (unidades.filter((x) => x.nombre === u.nombre).length > 1 ? `${empresa(u.empresaId).corto} · ${u.nombre}` : u.nombre)
+
+  // Facturas sin aprobar y ya vencidas de la empresa de la unidad: no están en el Flujo, se avisan aparte en la tarjeta de hoy.
+  const sinAprobar = faltaAprobar(facturas, hoy, unidad ? [unidad.empresaId] : [])
 
   const alertasUnidad = t.alertasFlujo.filter((a) => a.unidadId === unidadId)
   const internas = new Set(t.filas.filter((f) => f.unidadId === unidadId && f.tipo === 'INTERNO').map((f) => f.id))
@@ -311,6 +317,9 @@ export function FlujoDiario() {
                   </button>
                 )}
               </div>
+              {b.esHoy && sinAprobar.items.length > 0 && (
+                <FaltaAprobarBloque datos={sinAprobar} puedeAprobar={puede(usuario.rol, 'APROBAR')} nombreProveedor={(id) => proveedor(id)?.nombre ?? '—'} />
+              )}
               <p className="mt-3 pt-2 border-t border-borde/60 text-xs text-seco flex flex-wrap items-center gap-1.5">
                 Caja al cierre <span className="tabular text-crema">{pesos(b.cajaCierre)}</span>
                 {b.cajaCierre >= 0 ? <Badge tone="verde">Alcanza</Badge> : <Badge tone="rojo">No alcanza</Badge>}
@@ -335,6 +344,49 @@ export function FlujoDiario() {
           egresos={Object.fromEntries(periodo.map((d) => [d, -lineasU.filter((l) => l.fecha === d && l.importe < 0).reduce((a, l) => a + l.importe, 0)]))}
         />
       </Card>
+    </div>
+  )
+}
+
+/** Facturas por aprobar que ya vencieron: Tesorería no las puede pagar hasta que Administración las apruebe. */
+function FaltaAprobarBloque({ datos, puedeAprobar, nombreProveedor }: { datos: { items: FaltaAprobar[]; total: number }; puedeAprobar: boolean; nombreProveedor: (id: string) => string }) {
+  const { items, total } = datos
+  const irABandeja = (f?: FaltaAprobar['factura']) => {
+    if (f) pedirBusqueda('aprobacion', nroComprobante(f.puntoVenta, f.numero))
+    location.hash = '#facturas/pendientes'
+  }
+  return (
+    <div className="mt-3 rounded-control border border-dorado/40 bg-dorado/10 p-3" data-testid="falta-aprobar">
+      <p className="text-[0.625rem] uppercase tracking-[0.16em] font-bold text-acento">Falta aprobar</p>
+      <p className="mt-1 text-[0.8125rem] font-semibold">
+        {items.length} factura{items.length === 1 ? '' : 's'} · <span className="tabular">{pesos(total)}</span>
+      </p>
+      <p className="text-[0.6875rem] text-seco">No están sumadas en "a pagar" porque todavía no se aprobaron.{!puedeAprobar && ' Las aprueba Administración.'}</p>
+      <ul className="mt-2 space-y-2">
+        {items.slice(0, 5).map(({ factura: f, diasVencida }) => (
+          <li key={f.id} className="text-[0.8125rem]">
+            <div className="flex justify-between gap-2">
+              <span className="font-semibold leading-snug break-words min-w-0">{nombreProveedor(f.proveedorId)}</span>
+              <span className="tabular whitespace-nowrap">{pesos(f.total)}</span>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[0.6875rem] text-seco">
+                {nroComprobante(f.puntoVenta, f.numero)} · {diasVencida === 0 ? 'vence hoy' : `vencida hace ${diasVencida} d`}
+              </p>
+              {puedeAprobar && (
+                <Btn variant="secundario" chico onClick={() => irABandeja(f)} title="Abre la bandeja de pendientes con esta factura buscada">
+                  Aprobar
+                </Btn>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {items.length > 5 && (
+        <button type="button" className={claseBtn('discreto', true)} onClick={() => irABandeja()}>
+          Ver {items.length - 5} más
+        </button>
+      )}
     </div>
   )
 }

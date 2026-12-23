@@ -8,6 +8,7 @@ import { Contabilizacion, type TabContabilizacion } from './screens/Contabilizac
 import { TodosPagos } from './screens/TodosPagos'
 import { Flujo } from './screens/Flujo'
 import { FlujoDiario } from './screens/FlujoDiario'
+import { Proyecciones } from './screens/Proyecciones'
 import { GastosMes } from './screens/GastosMes'
 import { Bancos, type TabBancos } from './screens/Bancos'
 import { armarHash, leerRuta, pestanaPorDefecto, pestanasVisibles, type Ruta, type Seccion } from './lib/navegacion'
@@ -49,7 +50,7 @@ function Pantalla({ ruta }: { ruta: Ruta }) {
   }
   if (seccion === 'cheques') return pestana === 'robot' ? <Robot /> : <Cheques />
   if (seccion === 'bancos') return <Bancos tab={TAB_BANCOS[pestana] ?? 'MOVIMIENTOS'} />
-  if (seccion === 'flujo') return pestana === 'detalle' ? <Flujo /> : pestana === 'gastos-mes' ? <GastosMes /> : <FlujoDiario />
+  if (seccion === 'flujo') return pestana === 'detalle' ? <Flujo /> : pestana === 'gastos-mes' ? <GastosMes /> : pestana === 'proyecciones' ? <Proyecciones /> : <FlujoDiario />
   return <Auditoria />
 }
 

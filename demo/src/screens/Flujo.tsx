@@ -797,7 +797,7 @@ const ORIGENES: Record<Proyeccion['origen'], string> = {
   PLANILLA_GASTOS: 'Planilla de gastos',
 }
 
-function ModalProyeccion({ unidadId, onClose }: { unidadId: string; onClose: () => void }) {
+export function ModalProyeccion({ unidadId, onClose }: { unidadId: string; onClose: () => void }) {
   const { tesoreria, crearProyeccion } = useStore()
   const t = tesoreria!
   const unidad = t.unidades.find((u) => u.id === unidadId)!

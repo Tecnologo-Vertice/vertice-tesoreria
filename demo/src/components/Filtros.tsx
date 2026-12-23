@@ -51,6 +51,9 @@ const norm = (s: string) =>
 function leerGuardado(clave: string, orden: Orden): Estado {
   const base = { ...VACIO, orden }
   try {
+    // Otra pantalla pidió abrir la bandeja buscando algo (ver pedirBusqueda): sin filtros viejos que escondan el resultado.
+    const pedida = sessionStorage.getItem(`buscar:${clave}`)
+    if (pedida) return { ...base, q: pedida }
     const raw = localStorage.getItem(`filtros:${clave}`)
     return raw ? { ...base, ...(JSON.parse(raw) as Partial<Estado>) } : base
   } catch {
@@ -102,6 +105,15 @@ export function useFiltro<T>(items: T[], cfg: ConfigFiltro<T>) {
       /* nada */
     }
   }, [cfg.clave, activo])
+
+  // La búsqueda pedida se usa una sola vez: se borra ya montada (el inicializador puede correr dos veces).
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem(`buscar:${cfg.clave}`)
+    } catch {
+      /* nada */
+    }
+  }, [cfg.clave])
 
   useEffect(() => {
     try {

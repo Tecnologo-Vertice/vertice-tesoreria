@@ -87,6 +87,7 @@ interface Store {
   /** Carga la planilla GASTOS de una unidad: devuelve cuántos renglones cruzaron con factura, quedaron pendientes o se saltearon (0043). */
   cargarGastosMes: (unidadId: string, anio: number, mes: number, archivo: string, lineas: LineaPlanilla[]) => Promise<{ lineas: number; conFactura: number; pendientes: number; salteadas: number } | null>
   cancelarProyeccion: (id: string, motivo: string) => Promise<boolean>
+  cambiarEstadoProyeccion: (id: string, estado: 'ACTIVA' | 'PAUSADA') => Promise<boolean>
   definirPagoFactura: (id: string, tipoPago: TipoPagoFactura, anticipoPct: number | null, unidadId: string | null) => Promise<boolean>
   toasts: Toast[]
   toast: (texto: string, tipo?: Toast['tipo']) => void
@@ -467,6 +468,7 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
       cargarGastosMes: (unidadId, anio, mes, archivo, lineas) =>
         accion(() => fuente.cargarGastosMes(unidadId, anio, mes, archivo, lineas, usuario), (r) => `Planilla cargada: ${r.lineas} renglones · ${r.conFactura} con factura · ${r.pendientes} pendientes de factura · ${r.salteadas} salteados (vencidos o sin fecha)`),
       cancelarProyeccion: async (id, m) => (await accion(() => fuente.cancelarProyeccion(id, m, usuario).then(() => true), 'Proyección cancelada')) === true,
+      cambiarEstadoProyeccion: async (id, estado) => (await accion(() => fuente.cambiarEstadoProyeccion(id, estado, usuario).then(() => true), estado === 'PAUSADA' ? 'Proyección pausada' : 'Proyección activada')) === true,
       definirPagoFactura: async (id, t, pct, u) => (await accion(() => fuente.definirPagoFactura(id, t, pct, u, usuario).then(() => true), 'Forma de pago guardada: el Flujo la proyecta en tramos')) === true,
       toasts,
       toast,

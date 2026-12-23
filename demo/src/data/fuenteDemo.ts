@@ -1127,6 +1127,18 @@ export class FuenteDemo implements Fuente {
     this.commit()
   }
 
+  async cambiarEstadoProyeccion(id: string, estado: 'ACTIVA' | 'PAUSADA', u: Usuario) {
+    this.exigirRol(u, ['ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
+    if (estado !== 'ACTIVA' && estado !== 'PAUSADA') throw new Error('El estado tiene que ser ACTIVA o PAUSADA')
+    const p = this.t.proyecciones.find((x) => x.id === id)
+    if (!p) throw new Error('Proyección inexistente')
+    if (p.estado === 'CANCELADA') throw new Error('La proyección está dada de baja: no se puede pausar ni activar')
+    if (p.estado === estado) return
+    this.t.proyecciones = this.t.proyecciones.map((x): Proyeccion => (x.id === id ? { ...x, estado } : x))
+    this.log(u, { accion: estado === 'PAUSADA' ? 'PROYECCION_PAUSADA' : 'PROYECCION_ACTIVADA', entidad: 'PROYECCION', entidadId: id, detalle: `${p.estado} → ${estado}` })
+    this.commit()
+  }
+
   async definirPagoFactura(id: string, tipoPago: TipoPagoFactura, anticipoPct: number | null, unidadId: string | null, u: Usuario) {
     this.exigirRol(u, ['TESORERIA', 'ADMINISTRACION', 'ADMIN'])
     const f = this.e.facturas.find((x) => x.id === id)

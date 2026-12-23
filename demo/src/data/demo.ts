@@ -142,7 +142,7 @@ interface Spec {
 const SPECS: Spec[] = [
   // Pendientes de aprobación (Flujo 1 → Aprobador)
   { empresa: 'beratung', prov: 'p01', diasVto: 12, estado: 'PENDIENTE_APROBACION', origen: 'GMAIL' },
-  { empresa: 'beratung', prov: 'p03', diasVto: 20, estado: 'PENDIENTE_APROBACION', origen: 'DRIVE', tipo: 'Factura C' },
+  { empresa: 'beratung', prov: 'p03', diasVto: -3, estado: 'PENDIENTE_APROBACION', origen: 'DRIVE', tipo: 'Factura C' },
   { empresa: 'india', prov: 'p10', diasVto: 9, estado: 'PENDIENTE_APROBACION', origen: 'GMAIL' },
   { empresa: 'controlb', prov: 'p06', diasVto: 5, estado: 'PENDIENTE_APROBACION', origen: 'GMAIL' },
   { empresa: 'ysd', prov: 'p14', diasVto: 30, estado: 'PENDIENTE_APROBACION', origen: 'GMAIL' },

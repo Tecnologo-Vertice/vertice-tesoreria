@@ -77,6 +77,7 @@ export const SECCIONES: SeccionDef[] = [
       { id: 'consulta', label: 'Consulta diaria' },
       { id: 'detalle', label: 'Detalle del Flujo' },
       { id: 'gastos-mes', label: 'Gastos del mes' },
+      { id: 'proyecciones', label: 'Proyecciones' },
     ],
   },
 ]

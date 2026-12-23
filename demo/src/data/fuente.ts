@@ -180,6 +180,8 @@ export interface DatosTesoreria {
   /** Saldo actual por unidad y día (0042). Vacío si la base no tiene 0042. */
   saldoActual: SaldoActual[]
   proyecciones: Proyeccion[]
+  /** Las proyecciones dadas de baja (CANCELADA), solo para el tablero Proyecciones. `proyecciones` no las trae. */
+  proyeccionesBaja: Proyeccion[]
   /** Fotos mensuales de la proyección (0038). Vacío si la base no tiene 0038. */
   fotos: FotoFlujo[]
   /** Planilla GASTOS del mes cargada, con el control ±1 % contra las facturas (0050). Vacío si la base no tiene 0050. */
@@ -390,6 +392,8 @@ export interface Fuente {
   /** Saca la foto del mes de las unidades que ve la persona. Dice qué pasó en cada una. */
   sacarFotoFlujo(forzar: boolean, u: Usuario): Promise<{ unidad: string; resultado: string }[]>
   cancelarProyeccion(id: string, motivo: string, u: Usuario): Promise<void>
+  /** Pausa (ACTIVA → PAUSADA) o vuelve a activar (PAUSADA → ACTIVA) una proyección (0057). Una dada de baja no se toca. */
+  cambiarEstadoProyeccion(id: string, estado: 'ACTIVA' | 'PAUSADA', u: Usuario): Promise<void>
   /** Carga la planilla GASTOS de una unidad (reemplaza la carga anterior de esa unidad). Dice cuántos renglones cruzaron, quedaron pendientes o se saltearon (0043). */
   cargarGastosMes(unidadId: string, anio: number, mes: number, archivo: string, lineas: LineaPlanilla[], u: Usuario): Promise<{ lineas: number; conFactura: number; pendientes: number; salteadas: number }>
   definirPagoFactura(id: string, tipoPago: TipoPagoFactura, anticipoPct: number | null, unidadId: string | null, u: Usuario): Promise<void>

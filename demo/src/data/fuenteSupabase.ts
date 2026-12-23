@@ -45,6 +45,25 @@ const nu = (v: unknown) => (v == null ? undefined : Number(v))
 const d10 = (v: unknown) => (v == null ? undefined : String(v).slice(0, 10))
 type Consulta = ReturnType<ReturnType<SupabaseClient['from']>['select']>
 
+const mapProyeccion = (r: Row): Proyeccion => ({
+  id: String(r.id),
+  empresaId: String(r.empresa_id),
+  unidadId: String(r.unidad_id),
+  filaId: String(r.fila_id),
+  concepto: String(r.concepto),
+  importe: n(r.importe),
+  fechaInicio: String(r.fecha_inicio),
+  recurrencia: String(r.recurrencia) as Proyeccion['recurrencia'],
+  diaMes: nu(r.dia_mes),
+  hasta: s(r.hasta),
+  cuotas: nu(r.cuotas),
+  ajustePctMensual: n(r.ajuste_pct_mensual),
+  estado: String(r.estado) as Proyeccion['estado'],
+  origen: String(r.origen) as Proyeccion['origen'],
+  nota: s(r.nota),
+  creadoPor: String(r.creado_por),
+})
+
 const mapAuditoria = (r: Row): Auditoria => ({
   id: String(r.id),
   fecha: String(r.fecha),
@@ -607,7 +626,7 @@ export class FuenteSupabase implements Fuente {
     const hasta = iso(addDays(new Date(), 200))
     const todo = (q: Consulta) => q
     try {
-      const [unidades, cuentas, feriados, movimientos, saldos, conciliacion, asientos, comprobantes, extractos, chequesRaw, chequesPagos, acreedores, filas, lineas, control, proyecciones] = await Promise.all([
+      const [unidades, cuentas, feriados, movimientos, saldos, conciliacion, asientos, comprobantes, extractos, chequesRaw, chequesPagos, acreedores, filas, lineas, control, proyecciones, proyeccionesBaja] = await Promise.all([
         this.consulta<Unidad>('unidades', (r) => ({ id: String(r.id), empresaId: String(r.empresa_id), nombre: String(r.nombre), porDefecto: Boolean(r.por_defecto), orden: n(r.orden) }), (q) => q.eq('activa', true), [['orden', 'asc'], ['id', 'asc']]),
         this.consulta<CuentaBancaria>(
           'cuentas_origen',
@@ -762,29 +781,9 @@ export class FuenteSupabase implements Fuente {
           (q) => q.gte('fecha', desde),
           [['unidad_id', 'asc'], ['fecha', 'asc']],
         ),
-        this.consulta<Proyeccion>(
-          'proyecciones',
-          (r) => ({
-            id: String(r.id),
-            empresaId: String(r.empresa_id),
-            unidadId: String(r.unidad_id),
-            filaId: String(r.fila_id),
-            concepto: String(r.concepto),
-            importe: n(r.importe),
-            fechaInicio: String(r.fecha_inicio),
-            recurrencia: String(r.recurrencia) as Proyeccion['recurrencia'],
-            diaMes: nu(r.dia_mes),
-            hasta: s(r.hasta),
-            cuotas: nu(r.cuotas),
-            ajustePctMensual: n(r.ajuste_pct_mensual),
-            estado: String(r.estado) as Proyeccion['estado'],
-            origen: String(r.origen) as Proyeccion['origen'],
-            nota: s(r.nota),
-            creadoPor: String(r.creado_por),
-          }),
-          (q) => q.neq('estado', 'CANCELADA'),
-          [['fecha_inicio', 'asc'], ['id', 'asc']],
-        ),
+        this.consulta<Proyeccion>('proyecciones', mapProyeccion, (q) => q.neq('estado', 'CANCELADA'), [['fecha_inicio', 'asc'], ['id', 'asc']]),
+        // Las dadas de baja solo se leen para el tablero Proyecciones (el Flujo no las usa).
+        this.consulta<Proyeccion>('proyecciones', mapProyeccion, (q) => q.eq('estado', 'CANCELADA'), [['fecha_inicio', 'asc'], ['id', 'asc']]),
       ])
       const nombreAcreedor = new Map(acreedores.map((a) => [a.id, a.nombre]))
       const cheques: Cheque[] = chequesRaw.map((r) => ({
@@ -849,6 +848,7 @@ export class FuenteSupabase implements Fuente {
         control,
         saldoActual,
         proyecciones,
+        proyeccionesBaja,
         fotos,
         gastosMes,
         gastosControl,
@@ -878,6 +878,7 @@ export class FuenteSupabase implements Fuente {
         control: [],
         saldoActual: [],
         proyecciones: [],
+        proyeccionesBaja: [],
         fotos: [],
         gastosMes: [],
         gastosControl: [],
@@ -1211,6 +1212,10 @@ export class FuenteSupabase implements Fuente {
 
   async cancelarProyeccion(id: string, motivo: string) {
     await this.rpc('cancelar_proyeccion', { p_id: id, p_motivo: motivo })
+  }
+
+  async cambiarEstadoProyeccion(id: string, estado: 'ACTIVA' | 'PAUSADA') {
+    await this.rpc('cambiar_estado_proyeccion', { p_id: id, p_estado: estado })
   }
 
   async definirPagoFactura(id: string, tipoPago: TipoPagoFactura, anticipoPct: number | null, unidadId: string | null) {
