@@ -41,7 +41,7 @@
     "test:proyecciones": "node --import ./netlify/pruebas/resolver.mjs netlify/pruebas/proyecciones.prueba.mts"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.120.0",
+    "@supabase/supabase-js": "^2.120.1",
     "@tailwindcss/vite": "^4.3.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -51,11 +51,11 @@
     "@electric-sql/pglite": "^0.6.3",
     "@netlify/functions": "^6.1.2",
     "@types/node": "^24.13.3",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.2.7",
     "@vitejs/plugin-react": "^6.3.1",
-    "oxlint": "^1.97.0",
+    "oxlint": "^1.98.0",
     "typescript": "~6.0.2",
-    "vite": "^8.4.2"
+    "vite": "^8.4.4"
   }
 }
