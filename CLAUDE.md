@@ -33,7 +33,7 @@ Al cerrar una tanda, actualizar `ESTADO_ACTUAL.md`.
 | Documentación | `docs/` (índice en `docs/README.md`; lo de octubre en `docs/historico/`) | git |
 | Controles de GitHub (CI, CodeQL, Dependabot, señal de vida de Supabase) y agentes revisores | `.github/`, `.claude/agents/` | git |
 | Plan, paridad, revisiones, bitácoras | `agentes/` (fuera de git) | Google Drive |
-| Copias del Apps Script (solo lectura, tienen claves) | `vertice_desarrollo_*_2026-11-26*/` (fuera de git) | Google Drive |
+| Copias del Apps Script (solo lectura, tienen claves) | `vertice_desarrollo_*_2026-12-23/` (fuera de git) | Google Drive |
 | Herramientas de la base real (ensayo, aplicar, respaldo, carga, reloj adelantado) | `../herramientas_base/` (ver su README) | Google Drive |
 | Respaldos de la base | `../respaldos_base/` | Google Drive |
 | Lo archivado (copias viejas del Apps Script, parches ya aplicados, material inicial) | `../_archivo_2026-12/` (ver su LEEME) | Google Drive |
@@ -67,7 +67,7 @@ Al cerrar una tanda, actualizar `ESTADO_ACTUAL.md`.
 - **Funciones que escriben:** SECURITY DEFINER con `set search_path = public`, `exigir_rol` y `exigir_empresa`, y auditoría. Las tablas nuevas llevan RLS con `empresas_visibles()`. Las vistas, `security_invoker`.
 - **Fechas:** siempre `hoy_ar()`, nunca `current_date` (es UTC; después de las 21 da el día siguiente). Días hábiles con `es_dia_habil` y `dia_habil_desde`, que tienen en cuenta los feriados.
 - **Migraciones:** `demo/supabase/migrations/00XX_nombre.sql`, que se puedan correr dos veces. Al redefinir una función, partir de su última definición vigente. Después, `npm run sql:unir` regenera `supabase/instalar_todo.sql`.
-- **Flujo:** cuando una regla del Flujo difiere de VBI+, primero leer el motor (`proyeccionesAlMotor_` y vecinas en `vertice_desarrollo_motor_flujo_2026-11-26/ConectorFlujoV2.js`). Si VBI+ hace lo mismo, no se "arregla" solo en la app: se pregunta a Santi, porque en la semana en paralelo los dos tienen que dar igual.
+- **Flujo:** cuando una regla del Flujo difiere de VBI+, primero leer el motor (`proyeccionesAlMotor_` y vecinas en `vertice_desarrollo_motor_flujo_2026-12-23/ConectorFlujoV2.js`). Si VBI+ hace lo mismo, no se "arregla" solo en la app: se pregunta a Santi, porque en la semana en paralelo los dos tienen que dar igual.
 - **Pagos reales:** hoy todos son `gestion='HOJA'` (espejo de lo que carga VBI+). No romper `espejar_pagos`.
 - **Crons de Netlify:** en UTC (Argentina es UTC-3) y con `tomar_bloqueo`.
 - **Fin de línea:** LF.

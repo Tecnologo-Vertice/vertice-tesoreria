@@ -12,7 +12,7 @@ Seguir en orden. Si se delega en un constructor (Sonnet), pasarle esta lista com
 ## 1. Preparar
 - Trabajar en la copia local fuera de Drive (`C:\Users\admic\vertice-local` o `-b`): `git checkout --detach main`, rama `tanda-00XX`, `npm ci` en `demo/` si hace falta.
 - Número: la siguiente a la última de `demo/supabase/migrations/`. Nombre `00XX_que_hace.sql`.
-- Si hay una regla del Flujo distinta de VBI+, leer antes el motor (`proyeccionesAlMotor_` y vecinas en `vertice_desarrollo_motor_flujo_2026-11-26/ConectorFlujoV2.js`). Si VBI+ hace lo mismo, no se "arregla" solo en la app: va a `agentes/00-orquestador/PREGUNTAS_SANTI.md`.
+- Si hay una regla del Flujo distinta de VBI+, leer antes el motor (`proyeccionesAlMotor_` y vecinas en `vertice_desarrollo_motor_flujo_2026-12-23/ConectorFlujoV2.js`). Si VBI+ hace lo mismo, no se "arregla" solo en la app: va a `agentes/00-orquestador/PREGUNTAS_SANTI.md`.
 
 ## 2. Escribir (reglas de CLAUDE.md)
 - Que se pueda correr dos veces (`create or replace`, `if not exists`, `do $$ ... $$` con chequeos).

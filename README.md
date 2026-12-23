@@ -13,7 +13,7 @@ Publicada en https://verticetesoreria.netlify.app (con login de Google). Netlify
 | [.github/](.github/) | CI (tipos, lint, pruebas, build), CodeQL, Dependabot y la señal de vida diaria de Supabase. |
 | [CLAUDE.md](CLAUDE.md) | Reglas del proyecto (base real, permisos, fechas, pruebas, git). |
 
-Fuera de git, en la misma carpeta de Drive: `agentes/` (estado, decisiones, paridad), las copias de solo lectura de VBI+ (`vertice_desarrollo_*_2026-11-26*/`, tienen claves), y al lado `../herramientas_base/` (respaldar, ensayar y aplicar migraciones) y `../respaldos_base/`.
+Fuera de git, en la misma carpeta de Drive: `agentes/` (estado, decisiones, paridad), las copias de solo lectura de VBI+ (`vertice_desarrollo_*_2026-12-23/`, tienen claves), y al lado `../herramientas_base/` (respaldar, ensayar y aplicar migraciones) y `../respaldos_base/`.
 
 ## Correr la demo
 
