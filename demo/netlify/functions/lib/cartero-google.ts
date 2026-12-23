@@ -6,6 +6,8 @@
 
 export const MIME_CARTERO = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png', 'image/webp']
 export const MAX_BYTES_ARCHIVO = 4 * 1024 * 1024
+/** El tamaño real de lo bajado (en base64): Google a veces no informa el tamaño y el tope de arriba no lo frena. */
+export const pasaElTope = (base64: string): boolean => Math.floor((base64.length * 3) / 4) > MAX_BYTES_ARCHIVO
 export const MAX_INTENTOS = 5
 const CARPETA_DRIVE = 'application/vnd.google-apps.folder'
 
@@ -416,6 +418,11 @@ export async function correrCarteroGmail(o: OpcionesCartero & { etiqueta: string
           if (o.ensayo) continue
           try {
             const data = await bajarAdjuntoGmail(o.fetch, token, id, a)
+            if (pasaElTope(data)) {
+              grandes++
+              hayGrande = true
+              continue
+            }
             const r = await o.almacen.ingresar({ origen: 'GMAIL', gmailMessageId: id, nombre: a.nombre, mimeType: a.mimeType, data, remitente, asunto })
             if (r.nuevo) enviados++
             else yaEstaban++
@@ -507,6 +514,11 @@ export async function correrCarteroDrive(o: OpcionesCartero & { carpetaId?: stri
       }
       try {
         const data = await bajarArchivoDrive(o.fetch, token, a.id)
+        if (pasaElTope(data)) {
+          grandes++
+          await o.almacen.marcar('DRIVE', a.id, 'LISTO', 'Más de 4 MB (carga manual)')
+          continue
+        }
         const r = await o.almacen.ingresar({ origen: 'DRIVE', gmailMessageId: a.id, nombre: a.nombre, mimeType: a.mimeType, data, remitente: 'Drive', asunto: a.carpeta })
         if (r.nuevo) enviados++
         else yaEstaban++

@@ -2,7 +2,7 @@
 // qué falta procesar, ensayo, reintentos y que nunca se escriba en Google. Respuestas de Google simuladas, sin red.
 // Uso: npm run test:cartero   (node --import ./netlify/pruebas/resolver.mjs netlify/pruebas/cartero-google.prueba.mts)
 import {
-  base64UrlABase64, buscarEtiquetaId, claveDocumento, consultaGmail, correrCarteroDrive, correrCarteroGmail, decodificarBase64Url, extraerAdjuntos,
+  base64UrlABase64, buscarEtiquetaId, claveDocumento, consultaGmail, pasaElTope, MAX_BYTES_ARCHIVO, correrCarteroDrive, correrCarteroGmail, decodificarBase64Url, extraerAdjuntos,
   COLABORADORES_DESDE, esColaboradorViejo, leerConfigCartero, MAX_INTENTOS, normalizar, obtenerTokenAcceso, pendientes, recorrerDrive, type Almacen, type Fetch, type MensajeGmail,
 } from '../functions/lib/cartero-google.ts'
 
@@ -60,6 +60,7 @@ function almacenFalso(inicial: { vistos?: string[]; documentos?: { id: string; n
 }
 
 // ---------------------------------------------------------------- Funciones puras
+check('tope real: un archivo bajado de más de 4 MB se frena aunque Google no informe el tamaño', pasaElTope('A'.repeat(Math.ceil(((MAX_BYTES_ARCHIVO + 10) * 4) / 3))) && !pasaElTope('A'.repeat(1000)))
 check('consulta de Gmail: solo adjuntos', consultaGmail() === 'has:attachment')
 check('consulta de Gmail: con días', consultaGmail(30) === 'has:attachment newer_than:30d')
 check('consulta de Gmail: saltea lo que producción ya marcó', consultaGmail(undefined, 'Facturas_Procesadas') === 'has:attachment -label:"Facturas_Procesadas"')
