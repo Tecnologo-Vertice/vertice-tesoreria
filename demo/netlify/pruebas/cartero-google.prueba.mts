@@ -62,6 +62,8 @@ function almacenFalso(inicial: { vistos?: string[]; documentos?: { id: string; n
 // ---------------------------------------------------------------- Funciones puras
 check('consulta de Gmail: solo adjuntos', consultaGmail() === 'has:attachment')
 check('consulta de Gmail: con días', consultaGmail(30) === 'has:attachment newer_than:30d')
+check('consulta de Gmail: saltea lo que producción ya marcó', consultaGmail(undefined, 'Facturas_Procesadas') === 'has:attachment -label:"Facturas_Procesadas"')
+check('configuración: por defecto excluye Facturas_Procesadas; NINGUNA lo apaga', leerConfigCartero({}).excluirEtiqueta === 'Facturas_Procesadas' && leerConfigCartero({ CARTERO_GMAIL_EXCLUIR_ETIQUETA: 'ninguna' }).excluirEtiqueta === '')
 check('normalizar ignora mayúsculas y bordes', normalizar('  Facturas Prestadores Medicos ') === 'FACTURAS PRESTADORES MEDICOS')
 check('base64url → base64 con relleno', base64UrlABase64(b64url(PDF)) === PDF)
 check('decodificar base64url', Buffer.from(decodificarBase64Url(b64url(Buffer.from([0xfb, 0xff, 0xfe, 0x01]).toString('base64')))).equals(Buffer.from([0xfb, 0xff, 0xfe, 0x01])))

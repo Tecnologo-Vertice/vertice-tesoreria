@@ -85,9 +85,14 @@ export interface AdjuntoGmail {
   dataInline?: string
 }
 
-/** Consulta de Gmail: la etiqueta va aparte (labelIds), acá solo el filtro de texto. `dias` limita a lo reciente. */
-export function consultaGmail(dias?: number): string {
-  return 'has:attachment' + (dias && dias > 0 ? ` newer_than:${Math.floor(dias)}d` : '')
+/**
+ * Consulta de Gmail: la etiqueta va aparte (labelIds), acá solo el filtro de texto. `dias` limita a lo reciente.
+ * `excluir` saltea los mails que ya tienen esa etiqueta: el Apps Script de producción marca con "Facturas_Procesadas"
+ * lo que ya leyó, así que al prender este cartero no se vuelve a leer el historial.
+ */
+export function consultaGmail(dias?: number, excluir?: string): string {
+  const sin = (excluir ?? '').trim().replace(/["\\]/g, '')
+  return 'has:attachment' + (sin ? ` -label:"${sin}"` : '') + (dias && dias > 0 ? ` newer_than:${Math.floor(dias)}d` : '')
 }
 
 /** base64url (el de Gmail) → base64 común, con relleno. */
@@ -352,7 +357,7 @@ const idsDe = (docs: { id: string }[]) => new Set(docs.map((d) => d.id))
 const textoDe = (e: unknown) => (e instanceof ErrorGoogle ? e.message : e instanceof Error ? e.message.slice(0, 160) : 'error desconocido')
 
 /** Cartero de Gmail: hasta `maximo` mails (20) de la etiqueta que todavía no se procesaron. */
-export async function correrCarteroGmail(o: OpcionesCartero & { etiqueta: string; dias?: number }): Promise<ResultadoCartero> {
+export async function correrCarteroGmail(o: OpcionesCartero & { etiqueta: string; dias?: number; excluirEtiqueta?: string }): Promise<ResultadoCartero> {
   const ahora = o.ahora ?? Date.now
   const fin = ahora() + o.presupuestoMs
   const maximo = o.maximo ?? 20
@@ -363,7 +368,7 @@ export async function correrCarteroGmail(o: OpcionesCartero & { etiqueta: string
     if (!etiquetaId) return { estado: 'ERROR', resumen: `Cartero Gmail: no existe la etiqueta "${o.etiqueta}"`, datos }
 
     // Mails de la etiqueta, los más nuevos primero, salteando los ya terminados, hasta juntar `maximo`.
-    const q = consultaGmail(o.dias)
+    const q = consultaGmail(o.dias, o.excluirEtiqueta)
     const candidatos: string[] = []
     let pagina: string | undefined
     let paginas = 0
@@ -543,6 +548,8 @@ export interface ConfigCartero {
   ensayo: boolean
   credenciales: CredencialesGoogle | null
   etiqueta: string
+  /** Etiqueta de lo ya procesado por el Apps Script: esos mails se saltean. Vacía = no excluir nada. */
+  excluirEtiqueta: string
   dias?: number
   carpetaDrive: string
   carpetaDriveTodo: string
@@ -556,6 +563,8 @@ export function leerConfigCartero(env: Record<string, string | undefined>): Conf
     ensayo: env.CARTERO_GOOGLE_ENSAYO === 'true',
     credenciales: c.clientId && c.clientSecret && c.refreshToken ? c : null,
     etiqueta: (env.CARTERO_GMAIL_ETIQUETA ?? '').trim() || 'PROVEEDORES',
+    // Por defecto, la marca que pone producción. CARTERO_GMAIL_EXCLUIR_ETIQUETA=NINGUNA lee toda la etiqueta.
+    excluirEtiqueta: ((v) => (v.toUpperCase() === 'NINGUNA' ? '' : v || 'Facturas_Procesadas'))((env.CARTERO_GMAIL_EXCLUIR_ETIQUETA ?? '').trim()),
     dias: dias > 0 ? dias : undefined,
     carpetaDrive: (env.CARTERO_DRIVE_CARPETA_ID ?? '').trim(),
     carpetaDriveTodo: (env.CARTERO_DRIVE_CARPETA_TODO_ID ?? '').trim(),
