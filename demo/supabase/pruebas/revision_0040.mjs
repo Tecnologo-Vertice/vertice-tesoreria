@@ -41,7 +41,7 @@ await db.exec(`
 `)
 // La base "real" ya tiene 0001-0039 (con datos); 0040 se aplica después, sobre datos existentes.
 const todas = readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()
-for (const f of todas.filter((x) => !x.startsWith('0040'))) {
+for (const f of todas.filter((x) => !x.startsWith('0040') && x < '0058')) { // 0058 usa columnas de 0040: va después
   if (f.startsWith('0021')) await db.exec(`
     alter default privileges in schema public grant all on tables to anon, authenticated;
     alter default privileges in schema public grant all on sequences to anon, authenticated;

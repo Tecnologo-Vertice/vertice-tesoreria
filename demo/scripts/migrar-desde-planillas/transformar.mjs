@@ -672,7 +672,7 @@ export function transformar(planillas, op) {
   {
     const T = 'movimientos_bancarios'
     ctl.fuente(T, `VBI+ › Extractos_Movimientos (desde ${op.desde})`); ctl.fuente(T, 'Motor › Bancos Movimientos (solo lo que no está en Extractos_Movimientos)')
-    const CATS = new Set(['SIN_CLASIFICAR', 'PAGO', 'COBRO', 'IMPUESTO', 'GASTO_BANCARIO', 'FCI', 'FCI_RENDIMIENTO', 'TRANSFERENCIA_PROPIA', 'CHEQUE_PAGADO', 'INTERESES', 'PRESTAMO', 'INFORMATIVO'])
+    const CATS = new Set(['SIN_CLASIFICAR', 'PAGO', 'COBRO', 'IMPUESTO', 'GASTO_BANCARIO', 'FCI', 'FCI_RENDIMIENTO', 'TRANSFERENCIA_PROPIA', 'CHEQUE_PAGADO', 'INTERESES', 'PRESTAMO', 'INFORMATIVO', 'REMUNERACIONES', 'HONORARIOS'])
     const yaEstan = new Map() // empresa|cuenta|fecha|importe → cantidad
     const em = hoja(V, 'Extractos_Movimientos', 'VBI+')
     // T-206 · Archivo superpuesto: el mismo día de la misma cuenta subido en dos archivos (p. ej. el CSV

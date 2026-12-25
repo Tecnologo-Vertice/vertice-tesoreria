@@ -329,6 +329,8 @@ export type CategoriaMovimiento =
   | 'INTERESES'
   | 'PRESTAMO'
   | 'INFORMATIVO'
+  | 'REMUNERACIONES'
+  | 'HONORARIOS'
 
 export type EstadoMovimiento = 'A_REVISAR' | 'PENDIENTE' | 'CONTABILIZADO' | 'CARGADO_A_MANO' | 'INFORMATIVO' | 'IGNORADO'
 export type DestinoXubio = 'COMPROBANTE' | 'ASIENTO' | 'NINGUNO'

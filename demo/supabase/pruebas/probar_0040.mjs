@@ -47,7 +47,7 @@ await db.exec(`
   alter default privileges in schema public grant execute on functions to service_role;
 `)
 // Todas las migraciones menos la 0040: con ellas se arma el Flujo "de antes" para comparar.
-for (const f of readdirSync(dir).filter((x) => x.endsWith('.sql') && !x.startsWith('0040')).sort()) {
+for (const f of readdirSync(dir).filter((x) => x.endsWith('.sql') && !x.startsWith('0040') && x < '0058').sort()) { // 0058 usa columnas de 0040: va después
   if (f.startsWith('0021')) await db.exec(`
     alter default privileges in schema public grant all on tables to anon, authenticated;
     alter default privileges in schema public grant all on sequences to anon, authenticated;

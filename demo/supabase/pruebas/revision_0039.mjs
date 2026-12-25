@@ -42,7 +42,7 @@ await db.exec(`
 const todas = readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()
 const aplicar = async (f) => db.exec(readFileSync(join(dir, f), 'utf8').replace(/create extension if not exists pgcrypto;/i, ''))
 // Base armada hasta 0038 (sin 0039 ni 0040): así 0039 se prueba sobre datos que ya existían.
-for (const f of todas.filter((x) => !x.startsWith('0039') && !x.startsWith('0040'))) {
+for (const f of todas.filter((x) => !x.startsWith('0039') && !x.startsWith('0040') && x < '0058')) { // 0058 usa columnas de 0040: va después
   if (f.startsWith('0021')) await db.exec(`
     alter default privileges in schema public grant all on tables to anon, authenticated;
     alter default privileges in schema public grant all on sequences to anon, authenticated;

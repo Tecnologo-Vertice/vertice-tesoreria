@@ -120,6 +120,8 @@ export const CATEGORIAS_MOV: Record<CategoriaMovimiento, string> = {
   INTERESES: 'Intereses',
   PRESTAMO: 'Préstamo',
   INFORMATIVO: 'Informativo',
+  REMUNERACIONES: 'Remuneraciones',
+  HONORARIOS: 'Honorarios',
 }
 
 export const CLASES: Record<ClaseCuenta, string> = {
@@ -625,6 +627,8 @@ const TONO_CATEGORIA: Record<CategoriaMovimiento, TonoCategoria> = {
   INTERESES: 'dorado',
   PRESTAMO: 'dorado',
   INFORMATIVO: 'neutro',
+  REMUNERACIONES: 'azul',
+  HONORARIOS: 'azul',
 }
 /** Tono de la etiqueta de un movimiento: "Otro movimiento" y lo sin clasificar van en gris. */
 export function tonoCategoria(m: Pick<MovimientoBancario, 'categoria' | 'estado'>): TonoCategoria {
