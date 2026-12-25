@@ -220,7 +220,7 @@ export interface FacturaLeida {
   iva: number
   exento: number
   percepciones: number
-  percepciones_json: { nombre: string; descripcion: string; importe: number }[]
+  percepciones_json: { nombre: string; descripcion: string; importe: number; provincia?: string }[]
   total: number
   cae: string
   cae_vencimiento: string
@@ -276,7 +276,7 @@ export function interpretarLectura(raw: Record<string, unknown>, empresas: Empre
     ...(percIva > 0 ? [{ nombre: 'Percepción IVA', descripcion: 'Percepción IVA', importe: r2(percIva) }] : []),
     ...iibb
       .filter((p) => num(p.MONTO) > 0)
-      .map((p) => ({ nombre: `Percepción IIBB ${p.PROVINCIA ?? ''}`.trim(), descripcion: `Percepción IIBB ${p.PROVINCIA ?? ''}`.trim(), importe: r2(num(p.MONTO)) })),
+      .map((p) => ({ nombre: `Percepción IIBB ${p.PROVINCIA ?? ''}`.trim(), descripcion: `Percepción IIBB ${p.PROVINCIA ?? ''}`.trim(), importe: r2(num(p.MONTO)), provincia: String(p.PROVINCIA ?? '').trim() })),
   ]
   const percepciones = r2(percepcionesJson.reduce((a, p) => a + p.importe, 0))
 

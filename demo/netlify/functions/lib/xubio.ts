@@ -6,6 +6,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { cifrar, descifrar, hayClave } from './cifrado'
 import { env, ErrorHttp } from './comun'
+import { buscarProveedor, mensajeProveedorAmbiguo } from './xubio-armado'
 
 const API = 'https://xubio.com/API/1.1/'
 const MONEDA_ARS = { ID: -2, nombre: 'Pesos Argentinos', codigo: 'PESOS_ARGENTINOS', id: -2 }
@@ -234,18 +235,23 @@ export function buscarCuenta(lista: RefXubio[], texto: string): RefXubio | null 
 }
 
 /**
- * Proveedor de Xubio: por CUIT; si no, por nombre exacto. El CUIT solo se compara si tiene 11 dígitos:
- * con un CUIT vacío, la comparación coincidía con el primer proveedor de Xubio que no tuviera CUIT
- * (el error del Apps Script del 17/11). Lo mismo con un nombre vacío. Igual que elegirProveedor.
+ * Proveedor de Xubio, con los criterios de buscarProveedor (xubio-armado.ts): CUIT completo → nombre "como está en Xubio" de la empresa →
+ * nombre exacto → mismas palabras. Un CUIT o nombre vacío no coincide con nada (el error del Apps Script del 17/11). Si hay más de un
+ * candidato tira 409 con la lista: no se elige.
  */
-export async function proveedorPorCuit(t: Token, cuit: string, nombre: string): Promise<RefXubio | null> {
-  const lista = await get<{ ID?: number; id?: number; nombre?: string; codigo?: string; CUIT?: string; cuit?: string; identificacionTributaria?: { numero?: string } }[]>(t, 'ProveedorBean')
-  const limpio = String(cuit ?? '').replace(/\D/g, '')
-  const buscado = norm(String(nombre ?? ''))
-  const porCuit = limpio.length === 11 ? (Array.isArray(lista) ? lista : []).find((p) => (p.CUIT ?? p.cuit ?? p.identificacionTributaria?.numero ?? '').replace(/\D/g, '') === limpio) : undefined
-  const porNombre = porCuit ?? (buscado ? (Array.isArray(lista) ? lista : []).find((p) => norm(p.nombre ?? '') === buscado) : undefined)
-  if (!porNombre) return null
-  return { ID: Number(porNombre.ID ?? porNombre.id), id: Number(porNombre.ID ?? porNombre.id), nombre: String(porNombre.nombre ?? nombre), codigo: String(porNombre.codigo ?? '') }
+export async function proveedorPorCuit(t: Token, cuit: string, nombre: string, nombreXubio?: string | null): Promise<RefXubio | null> {
+  const lista = await get<Record<string, unknown>[]>(t, 'ProveedorBean')
+  const r = buscarProveedor(Array.isArray(lista) ? lista : [], cuit, nombre, nombreXubio)
+  if (!r.ref && r.candidatos.length) throw new ErrorHttp(409, mensajeProveedorAmbiguo(nombre, r.candidatos))
+  return r.ref
+}
+
+/** proveedores_empresa.nombre_xubio: el nombre del proveedor como está en el Xubio de esa empresa (null si no se cargó). */
+export async function nombreEnXubio(db: SupabaseClient, proveedorId: string | null | undefined, empresaId: string): Promise<string | null> {
+  if (!proveedorId) return null
+  const { data, error } = await db.from('proveedores_empresa').select('nombre_xubio').eq('proveedor_id', proveedorId).eq('empresa_id', empresaId).maybeSingle()
+  if (error) throw new ErrorHttp(500, `No se pudo leer el nombre del proveedor en Xubio: ${error.message}`)
+  return String(data?.nombre_xubio ?? '').trim() || null
 }
 
 /** tipoCuenta de Xubio por el nombre de la cuenta de origen: 1 caja · 4 cheque diferido / e-cheq · 2 banco.
@@ -267,6 +273,18 @@ export interface DatosPago {
   proveedor?: RefXubio
   /** Cheque propio o e-cheq. Campos verificados en la OP X-0001-00000483 de INDIA ADV. */
   cheque?: { numero: string; vencimiento: string; banco?: RefXubio }
+  /** Tipo de cuenta ya conocido (cuentas_origen.tipo_cuenta, lo aprendido de pagos reales). Si falta, se deduce del nombre. */
+  tipoCuenta?: number | null
+}
+
+/**
+ * X10: tipoCuenta del instrumento al CREAR por API. Xubio devuelve 4 en las OP con e-cheq cargadas a mano, pero al crear solo acepta 1, 2 o 5
+ * ("Tipo de cuenta acepta valores 1, 2 ó 5"): como el Apps Script (XUBIO_TIPO_CUENTA_ECHEQ), un 4 se manda como 5. Un cheque sobre una cuenta
+ * de banco o caja conserva el tipo de la cuenta (el Apps Script no lo fuerza a 4).
+ */
+export function tipoCuentaParaEnvio(d: Pick<DatosPago, 'cuentaOrigen' | 'tipoCuenta'>): number {
+  const t = Number(d.tipoCuenta) > 0 ? Number(d.tipoCuenta) : tipoCuentaPara(d.cuentaOrigen.nombre)
+  return t === 4 ? 5 : t
 }
 
 export function ordenDePago(d: DatosPago) {
@@ -287,7 +305,7 @@ export function ordenDePago(d: DatosPago) {
         cotizacion: 1,
         importe: d.importe,
         descripcion: '',
-        tipoCuenta: d.cheque ? 4 : tipoCuentaPara(d.cuentaOrigen.nombre),
+        tipoCuenta: tipoCuentaParaEnvio(d),
         ...(d.cheque ? { chequePropio: d.cheque.numero, vencimientoCheque: d.cheque.vencimiento, ...(d.cheque.banco ? { banco: d.cheque.banco } : {}) } : {}),
       },
     ],

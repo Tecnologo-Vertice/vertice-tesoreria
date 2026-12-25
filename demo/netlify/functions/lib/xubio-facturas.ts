@@ -5,9 +5,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { env, ErrorHttp } from './comun'
 import * as xubio from './xubio'
-import { elegirProducto, elegirProveedor, esExtractoBancario, facturaCompra, facturaYaExiste, idCreado, numeroDocumento, type Ref } from './xubio-armado'
+import { armarPercepciones, buscarProveedor, elegirProducto, esExtractoBancario, facturaCompra, facturaYaExiste, idCreado, mensajeProveedorAmbiguo, numeroDocumento, type CatalogoIibb, type Ref } from './xubio-armado'
 
-export type ResultadoXubioFactura = { estado: 'SUBIDA' | 'EN_SECO' | 'ERROR' | 'NO_APLICA'; xubioId?: string; detalle: string }
+export type ResultadoXubioFactura = { estado: 'SUBIDA' | 'EN_SECO' | 'ERROR' | 'NO_APLICA'; xubioId?: string; detalle: string; advertencias?: string[] }
 
 const masDias = (iso: string, n: number) => {
   const d = new Date(iso + 'T12:00:00Z')
@@ -20,7 +20,7 @@ export const PRODUCTO_GASTOS_BANCARIOS = 'GASTOS_BANCARIOS'
 
 /** opciones.real: lo decide quien llama (los envíos bancarios usan XUBIO_BANCOS_ENVIO_REAL). Si no, XUBIO_FACTURAS_ENVIO_REAL. */
 export async function subirFacturaAXubio(db: SupabaseClient, facturaId: string, usuario: string, opciones: { real?: boolean } = {}): Promise<ResultadoXubioFactura> {
-  const { data: f, error } = await db.from('facturas').select('*, proveedores(nombre, cuit), empresas(id, nombre, erp)').eq('id', facturaId).single()
+  const { data: f, error } = await db.from('facturas').select('*, proveedores(nombre, cuit), empresas(id, nombre, erp, organizacion_id)').eq('id', facturaId).single()
   if (error || !f) throw new ErrorHttp(404, 'Factura inexistente')
   if (f.empresas.erp !== 'XUBIO') return { estado: 'NO_APLICA', detalle: `${f.empresas.nombre} no usa Xubio: va al sector Ralpharma` }
   if (f.estado_xubio === 'SUBIDA') return { estado: 'SUBIDA', xubioId: f.xubio_id, detalle: 'Ya estaba en Xubio' }
@@ -28,8 +28,8 @@ export async function subirFacturaAXubio(db: SupabaseClient, facturaId: string, 
 
   const real = opciones.real ?? env('XUBIO_FACTURAS_ENVIO_REAL', false) === 'true'
   const fallo = async (motivo: string, liberar = true): Promise<ResultadoXubioFactura> => {
-    await db.rpc('resultado_factura_xubio', { p_id: f.id, p_estado: 'ERROR', p_xubio_id: null, p_error: motivo, p_usuario: usuario, p_liberar: liberar })
-    return { estado: 'ERROR', detalle: motivo }
+    const { error: eR } = await db.rpc('resultado_factura_xubio', { p_id: f.id, p_estado: 'ERROR', p_xubio_id: null, p_error: motivo, p_usuario: usuario, p_liberar: liberar })
+    return { estado: 'ERROR', detalle: eR ? `${motivo} (además no se pudo anotar el error en la factura: ${eR.message})` : motivo }
   }
 
   const creds = await xubio.credencialesDe(db, f.empresas.id)
@@ -48,7 +48,16 @@ export async function subirFacturaAXubio(db: SupabaseClient, facturaId: string, 
     return fallo(`No se pudo consultar Xubio: ${e instanceof Error ? e.message : e}`)
   }
 
-  const proveedor: Ref | null = elegirProveedor(proveedores, f.proveedores.cuit, f.proveedores.nombre)
+  // D18: CUIT → nombre "como está en Xubio" de la empresa → nombre exacto → mismas palabras. Con más de un candidato no se elige.
+  let nombreXubio: string | null
+  try {
+    nombreXubio = await xubio.nombreEnXubio(db, f.proveedor_id, f.empresas.id)
+  } catch (e) {
+    return fallo(e instanceof Error ? e.message : String(e))
+  }
+  const busqueda = buscarProveedor(proveedores, f.proveedores.cuit, f.proveedores.nombre, nombreXubio)
+  if (!busqueda.ref && busqueda.candidatos.length) return fallo(mensajeProveedorAmbiguo(f.proveedores.nombre, busqueda.candidatos))
+  const proveedor: Ref | null = busqueda.ref
   if (!proveedor) return fallo(`El proveedor ${f.proveedores.nombre} (CUIT ${f.proveedores.cuit}) no está dado de alta en el Xubio de ${f.empresas.nombre}`)
   const codigoProducto: string | null = f.codigo_producto ?? (f.cuenta_origen_extracto_id ? PRODUCTO_GASTOS_BANCARIOS : null)
   const producto = elegirProducto(productos, codigoProducto, f.cuenta_contable)
@@ -74,7 +83,18 @@ export async function subirFacturaAXubio(db: SupabaseClient, facturaId: string, 
     if (!cuentaBancaria || !(cuentaBancaria.ID > 0)) return fallo(`No encuentro en el plan de cuentas de Xubio la cuenta bancaria "${cc.nombre}" (${co.nombre}): el comprobante necesita la cuenta del banco`)
   }
 
-  const payload = facturaCompra(f, proveedor, producto, cuentaBancaria)
+  // Percepciones (B9): el código de Xubio sale del catálogo percepciones_iibb de la organización, según la provincia.
+  let catalogoIibb: CatalogoIibb = []
+  if (armarPercepciones(f.percepciones_json).items.some((p) => p.percepcionImpuesto.codigo === 'OTRO')) {
+    const org = f.empresas.organizacion_id
+    if (!org) return fallo('La empresa de la factura no tiene organización: no se puede leer el catálogo de percepciones de IIBB')
+    const { data: cat, error: eCat } = await db.from('percepciones_iibb').select('codigo, jurisdiccion').eq('organizacion_id', org)
+    if (eCat) return fallo(`No se pudo leer el catálogo de percepciones de IIBB: ${eCat.message}`)
+    catalogoIibb = (cat ?? []) as CatalogoIibb
+  }
+  const advertencias = armarPercepciones(f.percepciones_json, catalogoIibb).advertencias
+  const avisos = advertencias.length ? ` · Avisos: ${advertencias.join(' ')}` : ''
+  const payload = facturaCompra(f, proveedor, producto, cuentaBancaria, catalogoIibb)
   const nroDoc = numeroDocumento(f.letra, f.punto_venta, f.numero)
 
   // Duplicado: si ya está en Xubio (subida por el Apps Script o a mano), se toma su id y no se vuelve a crear.
@@ -83,7 +103,8 @@ export async function subirFacturaAXubio(db: SupabaseClient, facturaId: string, 
     const yaEsta = facturaYaExiste(existentes, nroDoc, proveedor.ID)
     if (yaEsta) {
       if (yaEsta === 'EXISTENTE') return fallo(`La factura ${nroDoc} ya está en Xubio pero no se pudo leer su id: cargarlo a mano`)
-      await db.rpc('resultado_factura_xubio', { p_id: f.id, p_estado: 'SUBIDA', p_xubio_id: yaEsta, p_error: null, p_usuario: usuario, p_liberar: true })
+      const { error: eV } = await db.rpc('resultado_factura_xubio', { p_id: f.id, p_estado: 'SUBIDA', p_xubio_id: yaEsta, p_error: null, p_usuario: usuario, p_liberar: true })
+      if (eV) return fallo(`La factura ${nroDoc} ya está en Xubio (id ${yaEsta}) pero no se pudo vincular: ${eV.message}`)
       return { estado: 'SUBIDA', xubioId: yaEsta, detalle: `Ya estaba en Xubio (id ${yaEsta}); se vinculó sin volver a subirla` }
     }
   } catch (e) {
@@ -92,7 +113,7 @@ export async function subirFacturaAXubio(db: SupabaseClient, facturaId: string, 
 
   if (!real) {
     await db.from('xubio_log').insert({ empresa_id: f.empresas.id, entidad: 'FACTURA', entidad_id: f.id, en_seco: true, request: { path: 'comprobanteCompraBean', payload }, usuario })
-    return { estado: 'EN_SECO', detalle: `Xubio la aceptaría: proveedor ${proveedor.nombre}, producto ${producto.nombre}, ${nroDoc}` }
+    return { estado: 'EN_SECO', detalle: `Xubio la aceptaría: proveedor ${proveedor.nombre}, producto ${producto.nombre}, ${nroDoc}${avisos}`, ...(advertencias.length ? { advertencias } : {}) }
   }
 
   const { data: reservada } = await db.rpc('reservar_factura_xubio', { p_id: f.id })
@@ -112,6 +133,8 @@ export async function subirFacturaAXubio(db: SupabaseClient, facturaId: string, 
   if (r.status < 200 || r.status >= 300) return fallo(`Xubio respondió ${r.status}: verificar en Xubio si la creó antes de reintentar`, false)
   const id = idCreado(r.body)
   if (!id) return fallo('Xubio aceptó pero no devolvió el id: buscarla en Xubio y vincularla a mano', false)
-  await db.rpc('resultado_factura_xubio', { p_id: f.id, p_estado: 'SUBIDA', p_xubio_id: id, p_error: null, p_usuario: usuario, p_liberar: true })
-  return { estado: 'SUBIDA', xubioId: id, detalle: `Subida a Xubio con id ${id}` }
+  // Xubio ya la creó: si no se puede guardar el id, la factura queda reservada (no se reenvía) y el mensaje trae el id para vincularla a mano.
+  const { error: eS } = await db.rpc('resultado_factura_xubio', { p_id: f.id, p_estado: 'SUBIDA', p_xubio_id: id, p_error: null, p_usuario: usuario, p_liberar: true })
+  if (eS) return { estado: 'ERROR', detalle: `Xubio la creó (id ${id}) pero no se pudo guardar en la factura: ${eS.message}. Vincularla a mano con ese id; no reenviar.` }
+  return { estado: 'SUBIDA', xubioId: id, detalle: `Subida a Xubio con id ${id}${avisos}`, ...(advertencias.length ? { advertencias } : {}) }
 }

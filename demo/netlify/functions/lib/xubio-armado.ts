@@ -33,6 +33,17 @@ export function numeroDocumento(letra: string | null | undefined, puntoVenta: nu
   return `${l ? l + '-' : ''}${String(puntoVenta).padStart(5, '0')}-${String(numero).padStart(8, '0')}`
 }
 
+/** Una percepción como la guarda la factura (`provincia` solo en las IIBB leídas desde 2026-12-25; antes va dentro del nombre). */
+export interface PercepcionJson {
+  nombre?: string
+  codigo?: string
+  descripcion?: string
+  importe?: number
+  tipo?: string
+  cuenta?: string
+  provincia?: string
+}
+
 export interface FacturaParaXubio {
   id: string
   tipo: string
@@ -50,7 +61,7 @@ export interface FacturaParaXubio {
   total: number
   /** De una factura leída: nombre/código. Del comprobante "Extracto Bancario" (generar_comprobante_gastos):
    *  tipo (PERCEPCION_IVA o PERCEPCION_IIBB) y cuenta (la de Xubio de la regla del extracto). */
-  percepciones_json: { nombre?: string; codigo?: string; descripcion?: string; importe?: number; tipo?: string; cuenta?: string }[]
+  percepciones_json: PercepcionJson[]
   descripcion?: string
 }
 
@@ -62,20 +73,12 @@ export const esExtractoBancario = (tipo: string) => tipoComprobante(tipo) === 8
  * no existe", como pasó con el Apps Script de producción; Code.js construirFacturaCompra_). Es la cuenta del
  * banco en el plan de Xubio. En una factura común se manda vacía, como siempre.
  */
-export function facturaCompra(f: FacturaParaXubio, proveedor: Ref, producto: Ref, cuentaBancaria?: Ref | null) {
+export function facturaCompra(f: FacturaParaXubio, proveedor: Ref, producto: Ref, cuentaBancaria?: Ref | null, catalogoIibb: CatalogoIibb = []) {
   const extracto = esExtractoBancario(f.tipo)
   if (extracto && !(cuentaBancaria && cuentaBancaria.ID > 0)) {
     throw new Error('El comprobante Extracto Bancario necesita la cuenta bancaria de Xubio: no se manda vacía')
   }
-  const percepciones = (f.percepciones_json ?? [])
-    .filter((p) => Number(p.importe) > 0)
-    .map((p) => ({
-      percepcionImpuesto: { ID: 0, nombre: p.nombre || p.cuenta || 'Otro', codigo: p.codigo || p.tipo || 'OTRO', id: 0 },
-      transaccionId: 0,
-      centroDeCosto: VACIO,
-      descripcion: p.descripcion || p.nombre || p.cuenta || 'Percepción',
-      importe: Number(p.importe),
-    }))
+  const percepciones = armarPercepciones(f.percepciones_json, catalogoIibb).items
   const totalPercepciones = percepciones.reduce((a, p) => a + p.importe, 0)
   const importeImpuestos = Math.round((Number(f.iva) + totalPercepciones) * 100) / 100
   const neto = Number(f.neto)
@@ -169,15 +172,177 @@ const norm = (s: string) =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
 
-/** Proveedor de Xubio: por CUIT; si no, por nombre exacto. Nunca por parecido (Code.gs sí lo hacía). */
-export function elegirProveedor(lista: Record<string, unknown>[], cuit: string, nombre: string): Ref | null {
-  const c = cuit.replace(/\D/g, '')
-  const cuitDe = (p: Record<string, unknown>) =>
-    String(p.CUIT ?? p.cuit ?? (p.identificacionTributaria as { numero?: string } | undefined)?.numero ?? '').replace(/\D/g, '')
-  const hit = lista.find((p) => c.length === 11 && cuitDe(p) === c) ?? lista.find((p) => norm(String(p.nombre ?? '')) === norm(nombre))
-  if (!hit) return null
-  const id = Number(hit.proveedorid ?? hit.ID ?? hit.id)
-  return { ID: id, id, nombre: String(hit.nombre ?? nombre), codigo: String(hit.codigo ?? '') }
+// ---------------------------------------------------------------- Percepciones (B9)
+/** Fila de percepciones_iibb: `jurisdiccion` es el nombre del catálogo y `codigo` el código de Xubio (Catalogo_Percepciones_IIBB del Apps Script). */
+export type CatalogoIibb = { codigo: string; jurisdiccion: string }[]
+export interface PercepcionXubio {
+  percepcionImpuesto: { ID: number; nombre: string; codigo: string; id: number }
+  transaccionId: number
+  centroDeCosto: typeof VACIO
+  descripcion: string
+  importe: number
+}
+
+/** normalizarTexto_ del Apps Script: sin tildes, signos ni espacios. */
+const normPlano = (s: unknown) => String(s ?? '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '')
+const SINONIMOS_CABA = ['capital', 'capitalfederal', 'caba', 'ciudadautonomadebuenosaires', 'ciudaddebuenosaires']
+
+/**
+ * Código de Xubio de una percepción de IIBB según la provincia (buscarPercepcionIIBB_ del Apps Script): igual al nombre del catálogo o,
+ * si no, que uno contenga al otro. Diferencia: si la coincidencia parcial da más de una jurisdicción NO se elige ninguna
+ * ("Buenos Aires" también está dentro de "Ciudad de Buenos Aires"); el Apps Script tomaba la primera.
+ */
+export function codigoPercepcionIibb(provincia: string, catalogo: CatalogoIibb): { fila: CatalogoIibb[number] | null; ambiguo: string[] } {
+  let prov = normPlano(provincia)
+  if (SINONIMOS_CABA.includes(prov)) prov = 'caba'
+  if (prov.length < 3) return { fila: null, ambiguo: [] }
+  const validas = catalogo.filter((c) => c.codigo && c.jurisdiccion)
+  const exactas = validas.filter((c) => normPlano(c.jurisdiccion) === prov)
+  if (exactas.length) return { fila: exactas[0], ambiguo: [] }
+  const parciales = validas.filter((c) => {
+    const n = normPlano(c.jurisdiccion)
+    return n.length > 3 && (n.includes(prov) || prov.includes(n))
+  })
+  if (parciales.length === 1) return { fila: parciales[0], ambiguo: [] }
+  return { fila: null, ambiguo: parciales.map((c) => c.jurisdiccion) }
+}
+
+const provinciaDe = (p: PercepcionJson) => String(p.provincia ?? '').trim() || String(p.nombre ?? '').replace(/^percepci[oó]n\s+(iibb|ingresos brutos)\s*/i, '').trim()
+const esPercIva = (p: PercepcionJson) => /^(perc_?iva|percepcion_iva)$/i.test(String(p.codigo ?? '')) || /^percepci[oó]n iva$/i.test(String(p.nombre ?? '').trim())
+const esPercIibb = (p: PercepcionJson) => !!String(p.provincia ?? '').trim() || /iibb|ingresos brutos/i.test(String(p.nombre ?? ''))
+
+/**
+ * Renglones de percepción para Xubio. IVA → código `IVA`; IIBB → el código del catálogo según la provincia; lo que ya trae código
+ * (o el tipo del comprobante del extracto) se respeta. Si no hay código para la provincia queda `OTRO`, como hasta ahora,
+ * pero con una advertencia para mostrar en el resultado.
+ */
+export function armarPercepciones(percepciones: PercepcionJson[] | null | undefined, catalogo: CatalogoIibb = []): { items: PercepcionXubio[]; advertencias: string[] } {
+  const items: PercepcionXubio[] = []
+  const advertencias: string[] = []
+  for (const p of percepciones ?? []) {
+    const importe = Number(p.importe)
+    if (!(importe > 0)) continue
+    let nombre = p.nombre || p.cuenta || 'Otro'
+    let codigo = 'OTRO'
+    if (esPercIva(p)) {
+      nombre = 'IVA'
+      codigo = 'IVA'
+    } else if (p.codigo) {
+      codigo = p.codigo
+    } else if (p.tipo) {
+      codigo = p.tipo
+    } else if (esPercIibb(p)) {
+      const prov = provinciaDe(p)
+      const { fila, ambiguo } = codigoPercepcionIibb(prov, catalogo)
+      if (fila) {
+        nombre = fila.jurisdiccion
+        codigo = fila.codigo
+      } else {
+        advertencias.push(
+          ambiguo.length
+            ? `Percepción IIBB "${prov}": hay más de un código posible en el catálogo (${ambiguo.join(', ')}); va como OTRO, corregir en Xubio.`
+            : `Percepción IIBB "${prov || 'sin provincia'}": no hay código en el catálogo de percepciones; va como OTRO, corregir en Xubio.`,
+        )
+      }
+    } else {
+      advertencias.push(`Percepción "${nombre}": no se sabe de qué tipo es; va como OTRO, corregir en Xubio.`)
+    }
+    items.push({
+      percepcionImpuesto: { ID: 0, nombre, codigo, id: 0 },
+      transaccionId: 0,
+      centroDeCosto: VACIO,
+      descripcion: p.descripcion || p.nombre || p.cuenta || 'Percepción',
+      importe,
+    })
+  }
+  return { items, advertencias }
+}
+
+// ---------------------------------------------------------------- Proveedor en Xubio (D18)
+export interface BusquedaProveedor {
+  ref: Ref | null
+  /** Con qué criterio se eligió. */
+  via?: 'CUIT' | 'NOMBRE_XUBIO' | 'NOMBRE' | 'PALABRAS'
+  /** Si hay más de uno que cumple un criterio no se elige ninguno: acá van ("nombre (id N)") para que alguien confirme. */
+  candidatos: string[]
+}
+const PALABRAS_SUELTAS = new Set(['sa', 'srl', 'sas', 's', 'a', 'r', 'l'])
+const claveDePalabras = (t: unknown) =>
+  norm(String(t ?? ''))
+    .split(' ')
+    .filter((w) => w && !PALABRAS_SUELTAS.has(w))
+    .sort()
+    .join(' ')
+const idProveedor = (p: Record<string, unknown>) => Number(p.proveedorid ?? p.ID ?? p.id)
+const cuitDeProveedor = (p: Record<string, unknown>) =>
+  String(p.CUIT ?? p.cuit ?? (p.identificacionTributaria as { numero?: string } | undefined)?.numero ?? '').replace(/\D/g, '')
+
+/**
+ * Orden: CUIT (11 dígitos) → nombre "como está en Xubio" de esa empresa (proveedores_empresa.nombre_xubio) → nombre exacto →
+ * mismas palabras en otro orden (como obtenerOProveedorId_ del Apps Script; el parecido parcial de su paso 3 NO se usa).
+ * En cada paso, si hay UN solo proveedor se elige; si hay más de uno no se elige ninguno y se devuelven los candidatos.
+ */
+export function buscarProveedor(lista: Record<string, unknown>[], cuit: string, nombre: string, nombreXubio?: string | null): BusquedaProveedor {
+  const c = String(cuit ?? '').replace(/\D/g, '')
+  const pasos: { via: NonNullable<BusquedaProveedor['via']>; hits: () => Record<string, unknown>[] }[] = [
+    { via: 'CUIT', hits: () => (c.length === 11 ? lista.filter((p) => cuitDeProveedor(p) === c) : []) },
+    { via: 'NOMBRE_XUBIO', hits: () => (norm(nombreXubio ?? '') ? lista.filter((p) => norm(String(p.nombre ?? '')) === norm(nombreXubio ?? '')) : []) },
+    { via: 'NOMBRE', hits: () => (norm(nombre ?? '') ? lista.filter((p) => norm(String(p.nombre ?? '')) === norm(nombre)) : []) },
+    {
+      via: 'PALABRAS',
+      hits: () => {
+        const k = claveDePalabras(nombre)
+        return k.split(' ').length >= 2 ? lista.filter((p) => claveDePalabras(p.nombre) === k) : []
+      },
+    },
+  ]
+  for (const { via, hits } of pasos) {
+    const unicos = [...new Map(hits().map((p) => [idProveedor(p), p])).values()]
+    if (unicos.length === 1) {
+      const p = unicos[0]
+      const id = idProveedor(p)
+      return { ref: { ID: id, id, nombre: String(p.nombre ?? nombre), codigo: String(p.codigo ?? '') }, via, candidatos: [] }
+    }
+    if (unicos.length > 1) return { ref: null, candidatos: unicos.map((p) => `${String(p.nombre ?? '')} (id ${idProveedor(p)})`) }
+  }
+  return { ref: null, candidatos: [] }
+}
+
+export const mensajeProveedorAmbiguo = (nombre: string, candidatos: string[]) =>
+  `Hay ${candidatos.length} proveedores en Xubio que podrían ser "${nombre}": ${candidatos.join('; ')}. No se elige ninguno: confirmar cuál es (por ejemplo cargando su nombre como está en Xubio en el proveedor de la empresa).`
+
+/** Proveedor de Xubio (ver buscarProveedor). Con más de un candidato devuelve null; para distinguirlo de "no existe" usar buscarProveedor. */
+export function elegirProveedor(lista: Record<string, unknown>[], cuit: string, nombre: string, nombreXubio?: string | null): Ref | null {
+  return buscarProveedor(lista, cuit, nombre, nombreXubio).ref
+}
+
+// ---------------------------------------------------------------- Controles antes de enviar un pago
+/** X3: números de las facturas que cancela un pago y todavía no tienen id de Xubio (no se subieron). */
+export const facturasSinIdXubio = (facturas: { xubioId: string | null; nro: string }[]): string[] => facturas.filter((f) => !f.xubioId).map((f) => f.nro)
+
+/** X7 (T-146): número de una OP de Xubio con el mismo importe (±1), de cualquier proveedor, o null. La lista viene filtrada a ±2 días. */
+export function opMismoImporte(lista: Record<string, unknown>[], importe: number): string | null {
+  const hit = lista.find((p) => {
+    const instrumentos = Array.isArray(p.transaccionInstrumentoDePago) ? (p.transaccionInstrumentoDePago as { importe?: unknown }[]) : []
+    return Math.abs(instrumentos.reduce((a, i) => a + (Number(i.importe) || 0), 0) - Number(importe)) <= 1
+  })
+  return hit ? String(hit.numeroDocumento || hit.transaccionid || hit.transaccionId || hit.ID || 's/n') : null
+}
+
+/**
+ * X12 (textoObservacionPago_ del Apps Script, sin la columna DESCRIPCION_XUBIO, que la app no tiene): una OP con facturas dice
+ * "Pago FC <números>", después las observaciones y la descripción, y al final "ID <id del pago>"; tope de 250 caracteres.
+ */
+export function textoObservacionPago(a: { forma: string; facturas: { nro: string }[]; observaciones?: string | null; descripcion?: string | null; idPago: string }): string {
+  const partes: string[] = []
+  if (a.forma === 'SALIDA_FONDOS') partes.push('Salida de fondos')
+  if (a.forma === 'ORDEN_PAGO' && a.facturas.length) partes.push('Pago FC ' + a.facturas.map((f) => f.nro).join(', '))
+  const obs = String(a.observaciones ?? '').trim()
+  if (obs) partes.push(obs)
+  const desc = String(a.descripcion ?? '').trim()
+  if (desc && partes.length < 2) partes.push(desc)
+  partes.push('ID ' + a.idPago)
+  return partes.join(' | ').slice(0, 250)
 }
 
 /** Producto de compra: el código recordado para el proveedor; si no, el que se llama como la cuenta contable. */
