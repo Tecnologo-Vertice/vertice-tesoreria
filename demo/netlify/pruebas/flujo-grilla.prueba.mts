@@ -140,5 +140,22 @@ check('[foto] la comparación: lo de hoy menos lo de la foto (-2550 contra -2000
   comp.find((c) => c.dia === '2026-11-27')!.diferencia === -550 && comp.find((c) => c.dia === '2026-11-30')!.diferencia === 0 && comp.find((c) => c.dia === '2026-11-26')!.diferencia === 100000)
 check('[foto] cada fila trae la foto si la hay', !!comp.find((c) => c.dia === '2026-11-27')!.foto && !comp.find((c) => c.dia === '2026-11-26')!.foto)
 
+// ---- (0064) Caja inicial al adelantar semanas: la primera columna futura arranca del último saldo real MÁS el neto de los días de en medio.
+{
+  const cta = { id: 'cx1', empresaId: 'e1', unidadId: U, nombre: 'Banco X', banco: 'X', clase: 'CC', rindeDiario: false, requiereExtracto: true, orden: 1 } as CuentaBancaria
+  const saldos = [{ cuentaId: 'cx1', fecha: '2026-11-26', saldo: 1000000, origen: 'EXTRACTO' as const }]
+  const lin = [linea('f-cobr', '2026-11-27', -1000, { naturaleza: 'REAL' }), linea('f-cobr', '2026-11-30', -200), linea('f-cobr', '2026-12-01', 500), linea('f-cobr', '2026-12-02', 50)]
+  const base = { unidadId: U, dias: ['2026-12-02', '2026-12-03'], filas, lineas: lin, cuentas: [cta], saldos, control: [], feriados: new Set<string>() }
+  const sinHoy = armarGrilla(base)
+  const conHoy = armarGrilla({ ...base, hoy })
+  check('[adelantar] sin "hoy" la grilla se comporta como antes', sinHoy.cajaInicial['2026-12-02'] === 1000000, String(sinHoy.cajaInicial['2026-12-02']))
+  check('[adelantar] con "hoy" la primera columna futura suma el neto de los días de en medio', conHoy.cajaInicial['2026-12-02'] === 999300, String(conHoy.cajaInicial['2026-12-02']))
+  check('[adelantar] la caja sigue encadenada', conHoy.cajaFinal['2026-12-02'] === 999350 && conHoy.cajaInicial['2026-12-03'] === 999350)
+  const pasada = armarGrilla({ ...base, dias: ['2026-11-27', '2026-11-30'], hoy })
+  check('[adelantar] una grilla que no es futura no cambia', pasada.cajaInicial['2026-11-27'] === 1000000 && pasada.cajaInicialReal['2026-11-27'] === true)
+  const sinSaldos = armarGrilla({ ...base, saldos: [], hoy })
+  check('[adelantar] sin ningún saldo real queda como antes', sinSaldos.cajaInicial['2026-12-02'] === 0)
+}
+
 console.log(`\n${ok} OK · ${mal} MAL`)
 process.exit(mal ? 1 : 0)

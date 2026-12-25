@@ -3,8 +3,9 @@
 //   Suscripciones del día;Rescates del día;Fecha valorización del saldo;Perfil del fondo
 // Separador ;, coma decimal, sin separador de miles, fecha aaaammdd. Una fila por fondo y clase.
 // Es una tenencia (igual que Macro): un saldo, sin movimientos. La fecha del saldo es la que dice el archivo
-// ("Fecha valorización del saldo"), no se corre. Suscripciones y rescates del día no se usan: el modelo guarda
-// solo el saldo y el rendimiento sale de la conciliación contra los movimientos de la cuenta.
+// ("Fecha valorización del saldo"), no se corre. Igual que el Apps Script (iebParse_, FCI Alpha): el saldo es el
+// "Saldo valorizado" MÁS los "Rescates del día" (el rescate en tránsito todavía cuenta como saldo del fondo). Las suscripciones
+// del día no se usan. Si el archivo no trae la columna de rescates, el saldo es el valorizado.
 // Varias filas (otro fondo u otra clase): se suman como en Macro, pero solo si son del mismo inversor, la misma
 // moneda y la misma fecha de valorización; si no, el archivo no se importa (no se suma a ciegas).
 
@@ -16,12 +17,15 @@ const COLUMNAS = ['Nro Inversor', 'Fondo', 'Clase', 'Moneda', 'Saldo valorizado'
 /** "Fecha valorización del saldo" aunque la ó venga rota (latin1/UTF-8 mal leído: ?, �, Ã³). */
 const FECHA_VAL = /^FECHA VALORIZACI.*DEL SALDO$/
 
+/** "Rescates del día" aunque la í venga rota. */
+const RESCATES = /^RESCATES DEL D/
+
 /** Encabezado de la tenencia: las columnas fijas y la de la fecha de valorización (posición de esta última). */
-function encabezado(filas: FilaPlanilla[]): { fila: number; col: Record<string, number>; fecha: number } | null {
+function encabezado(filas: FilaPlanilla[]): { fila: number; col: Record<string, number>; fecha: number; rescates: number } | null {
   const e = buscarEncabezado(filas, COLUMNAS)
   if (!e) return null
   const fecha = filas[e.fila].findIndex((x) => FECHA_VAL.test(clave(x)))
-  return fecha < 0 ? null : { ...e, fecha }
+  return fecha < 0 ? null : { ...e, fecha, rescates: filas[e.fila].findIndex((x) => RESCATES.test(clave(x))) }
 }
 
 /** aaaammdd → aaaa-mm-dd (con fecha de calendario válida), o null. */
@@ -45,6 +49,7 @@ export const icbcFciCsv: Lector = {
     const c = enc.col
     const col = (n: string) => c[n]
     let total = 0
+    let rescatesTotal = 0
     const detalle: string[] = []
     const inversores = new Set<string>()
     const monedas = new Set<string>()
@@ -66,8 +71,10 @@ export const icbcFciCsv: Lector = {
       inversores.add(texto(f[col('Nro Inversor')] ?? null))
       monedas.add(texto(f[col('Moneda')] ?? null))
       fechas.add(fecha)
-      total += saldo
-      detalle.push(`${fondo} clase ${clase}: ${saldo.toFixed(2)}`)
+      const rescate = enc.rescates >= 0 ? (numero(f[enc.rescates] ?? null) ?? 0) : 0
+      total += saldo + rescate
+      rescatesTotal += rescate
+      detalle.push(`${fondo} clase ${clase}: ${saldo.toFixed(2)}${rescate ? ` + rescates del día ${rescate.toFixed(2)}` : ''}`)
     }
     if (!detalle.length) throw new ErrorExtracto('El informe de tenencia del ICBC no tiene fondos')
     if (inversores.size > 1) throw new ErrorExtracto(`El archivo mezcla varios números de inversor (${inversores.size}): no se suman. Subí un archivo por inversor`)
@@ -75,6 +82,7 @@ export const icbcFciCsv: Lector = {
     if (fechas.size > 1) throw new ErrorExtracto(`El archivo tiene fondos valorizados a distintas fechas (${[...fechas].sort().join(', ')}): no se suman`)
     const fecha = [...fechas][0]
     const avisos = [`Tenencia al ${fecha} (fecha de valorización del archivo): ${detalle.join('; ')}`]
+    if (rescatesTotal) avisos.push(`El saldo incluye ${redondear2(rescatesTotal).toFixed(2)} de rescates del día todavía en tránsito (como en el Apps Script)`)
     return { cuentas: [{ parte: 'UNICA', movimientos: [], saldos: [{ fecha, saldo: redondear2(total) }] }], avisos }
   },
 }

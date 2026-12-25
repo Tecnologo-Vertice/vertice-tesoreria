@@ -23,6 +23,7 @@ function mundo(rpc: Mundo['rpc'] = {}): Mundo & { llamadas: Llamadas } {
     robot_grupos_op: anotar('robot_grupos_op', () => ({ grupos: [{ empresa: 'INDIA ADV S.A.', cheque: '5001' }], bloqueados: [] })),
     robot_candidatos_debito: anotar('robot_candidatos_debito', () => ({ candidatos: [], bloqueados: [], ralpharmaOmitidos: 0, desde: '2026-10-13' })),
     robot_registrar_resultados: anotar('robot_registrar_resultados', () => ({ registrados: 1, repetidos: 0, sin_cheque: 0, recibidos: 1 })),
+    robot_subidos: anotar('robot_subidos', () => [{ empresa: 'INDIA ADV S.A.', numeroOP: 'X-0001-00000001', cheque: '5001', proveedor: 'Proveedor Ficticio SA', importe: 100, facturas: ['A-00001-00000010'], filas: ['p1'], fechaRobot: '2026-11-27', faltaAplicar: false }]),
     robot_registrar_debitos: anotar('robot_registrar_debitos', () => ({ registrados: 1, repetidos: 0, sin_cheque: 0, recibidos: 1 })),
     robot_pedir_automatica: anotar('robot_pedir_automatica', () => ({ pedida: true, corrida_id: 'c1' })),
     tomar_bloqueo: () => true,
@@ -142,6 +143,18 @@ check('con otro proceso en curso (bloqueo tomado) no pide nada', a[0].pedida ===
 m = mundo({ robot_pedir_automatica: (a) => { if (a.p_org === 'org-a') throw new Error('falla de A'); return { pedida: true } } })
 a = await lib.pedirCorridasAutomaticas(db(), ['org-a', 'org-b'], utc(16), false)
 check('automática: si falla una organización, las demás igual se piden (errores aislados)', a.length === 2 && a[0].pedida === false && /error/.test(String(a[0].motivo)) && a[1].pedida === true)
+
+// subidos (0064): reverificación de las 17 h. Apagado el envío real entrega lista vacía y ni toca la base; encendido, la lista de la base.
+const ms1 = mundo()
+const rs1 = await llamar(pedido('subidos'))
+check('subidos con el envío real apagado: ok, lista vacía y no llama a la base', rs1.status === 200 && rs1.cuerpo.ok === true && Array.isArray(rs1.cuerpo.subidos) && (rs1.cuerpo.subidos as unknown[]).length === 0 && !ms1.llamadas.robot_subidos)
+const ms2 = mundo()
+const rs2 = await llamar(pedido('subidos'), { clave: CLAVE, envioReal: true })
+check('subidos con el envío real encendido: 30 días por defecto y devuelve la lista', rs2.status === 200 && rs2.cuerpo.ok === true && (rs2.cuerpo.subidos as unknown[]).length === 1 && ms2.llamadas.robot_subidos[0].p_dias === 30 && ms2.llamadas.robot_subidos[0].p_org === ORG_PRUEBA)
+await llamar(pedido('subidos', { extra: '&dias=100000' }), { clave: CLAVE, envioReal: true })
+await llamar(pedido('subidos', { extra: '&dias=7' }), { clave: CLAVE, envioReal: true })
+check('subidos: los días se leen y se acotan (nunca más de un año)', ms2.llamadas.robot_subidos[1].p_dias === 365 && ms2.llamadas.robot_subidos[2].p_dias === 7)
+check('subidos con clave mala: 401', (await llamar(pedido('subidos', { token: 'mala' }), { clave: CLAVE, envioReal: true })).status === 401)
 
 check('ningún pedido salió del simulador (nada llegó a Xubio, bancos ni mails)', m.pedidos.every((p) => p.url.startsWith('http://supabase.prueba')))
 cerrar()

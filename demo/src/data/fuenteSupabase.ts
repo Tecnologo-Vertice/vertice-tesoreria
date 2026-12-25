@@ -31,11 +31,11 @@ import type {
   TipoPagoFactura,
   Unidad,
 } from '../types'
-import { addDays, iso } from '../lib/format'
+import { addDays, iso, parseIso } from '../lib/format'
 import { FACTURA_ABIERTA, PAGO_CERRADO, facturaAbierta, idsQueSalieron, mezclar, ordenarFacturas, ordenarPagos, pagoAbierto, sumarAuditoria } from '../lib/recargaCorta'
 import { lineasParaBase, type LineaPlanilla } from '../lib/gastosMes'
-import type { Bucket, Datos, DatosAprobacion, ResultadoAprobacion, ResultadoVinculo, DatosContabilizacion, DatosEdicion, DatosLiberacion, DatosYaPagada, Fuente, ResultadoLiberacion, ResultadoYaPagada, ResultadoEdicion, NuevoPago, ProyeccionParaPago, ResultadoSubida, ResultadoXubio, ResultadoXubioFactura } from './fuente'
-import { archivoABase64, llamarFuncion, tipoDeArchivo } from '../lib/supabase'
+import type { Bucket, Datos, DatosAprobacion, ResultadoAprobacion, ResultadoVinculo, DatosContabilizacion, DatosEdicion, DatosLiberacion, DatosYaPagada, DuplicadoXubio, Fuente, ResultadoLiberacion, ResultadoYaPagada, ResultadoEdicion, NuevoPago, ProyeccionParaPago, ResultadoSubida, ResultadoXubio, ResultadoXubioFactura } from './fuente'
+import { archivoABase64, ErrorFuncion, llamarFuncion, tipoDeArchivo } from '../lib/supabase'
 import { rutaComprobante } from '../lib/rutas'
 
 type Row = Record<string, unknown>
@@ -142,6 +142,9 @@ function mapFactura(r: Row): Factura {
     saldoNc: r.saldo_nc == null ? undefined : n(r.saldo_nc),
     yaPagadaSegunAdmin: s(r.ya_pagada_segun_admin),
     mailEnviado: s(r.mail_enviado),
+    comprobantesPago: Array.isArray(r.comprobantes_pago)
+      ? (r.comprobantes_pago as Record<string, unknown>[]).filter((x) => x && typeof x.url === 'string' && x.url.trim()).map((x) => ({ url: String(x.url).trim(), nombre: s(x.nombre) }))
+      : undefined,
     tipoPago: s(r.tipo_pago) as Factura['tipoPago'],
     anticipoPct: nu(r.anticipo_pct),
     fechaPago: d10(r.fecha_pago),
@@ -182,6 +185,7 @@ function mapPago(r: Row, facturaIds: string[]): Pago {
     bancoOrigen: s(r.banco_origen),
     numeroCuenta: s(r.numero_cuenta),
     proveedorDestino: s(r.proveedor_destino),
+    entreCuentas: r.entre_cuentas === true ? true : undefined,
     tipoCheque: s(r.tipo_cheque),
     proyeccionId: s(r.proyeccion_id),
     proyeccionOcurrencia: s(r.proyeccion_ocurrencia),
@@ -479,7 +483,16 @@ export class FuenteSupabase implements Fuente {
   }
 
   async registrarPago(d: NuevoPago): Promise<Pago> {
-    const id = await this.rpc<string>('registrar_pago', {
+    if (d.entreCuentas) {
+      const idEc = await this.rpc<string>('registrar_pago_entre_cuentas', {
+        p_datos: { empresa_id: d.empresaId, fecha: d.fecha, importe: d.importe, cuenta_origen: d.cuentaOrigen, cuenta_destino: d.cuentaContable ?? '', descripcion: null, observaciones: d.observaciones ?? null, comprobante_path: d.comprobante },
+      })
+      const { data: fila } = await this.db.from('pagos').select('*').eq('id', idEc).single()
+      return mapPago(fila as Row, [])
+    }
+    // Facturas de varios proveedores con un mismo comprobante (0062): un pago por proveedor. Con un solo proveedor es el camino de siempre.
+    const funcion = d.facturaIds.length > 1 ? 'registrar_pago_por_proveedor' : 'registrar_pago'
+    const res = await this.rpc<string | string[]>(funcion, {
       p_datos: {
         empresa_id: d.empresaId,
         proveedor_id: d.proveedorId ?? null,
@@ -502,6 +515,7 @@ export class FuenteSupabase implements Fuente {
         proyeccion_ocurrencia: d.proyeccionOcurrencia ?? null,
       },
     })
+    const id = Array.isArray(res) ? res[0] : res
     const { data } = await this.db.from('pagos').select('*').eq('id', id).single()
     return mapPago(data as Row, d.facturaIds)
   }
@@ -522,8 +536,12 @@ export class FuenteSupabase implements Fuente {
 
   async contabilizarPago(id: string, d: DatosContabilizacion): Promise<ResultadoXubio> {
     try {
-      return await llamarFuncion<ResultadoXubio>('contabilizar', { pagoId: id, cuentaContable: d.cuentaContable, formaCargaXubio: d.formaCargaXubio, cuentaOrigen: d.cuentaOrigen })
+      return await llamarFuncion<ResultadoXubio>('contabilizar', { pagoId: id, cuentaContable: d.cuentaContable, formaCargaXubio: d.formaCargaXubio, cuentaOrigen: d.cuentaOrigen, ...(d.confirmarDuplicado === true ? { confirmarDuplicado: true } : {}) })
     } catch (e) {
+      if (e instanceof ErrorFuncion && (e.status === 409 || e.status === 422)) {
+        const c = (e.cuerpo ?? {}) as { codigo?: string; duplicado?: DuplicadoXubio; facturas?: string[] }
+        if (c.codigo === 'POSIBLE_DUPLICADO' || c.codigo === 'FALTA_ID_XUBIO') return { ok: false, error: e.message, codigo: c.codigo, duplicado: c.duplicado, facturas: c.facturas }
+      }
       return { ok: false, error: e instanceof Error ? e.message : String(e) }
     }
   }
@@ -620,10 +638,19 @@ export class FuenteSupabase implements Fuente {
 
   readonly tesoreriaAparte = true
 
+  /** Hoy en Argentina según la base (hoy_ar). Si la base no responde, la fecha de Buenos Aires calculada acá (no la del navegador). */
+  private async hoyBase(): Promise<string> {
+    const { data, error } = await this.db.rpc('hoy_ar')
+    if (!error && typeof data === 'string' && /^\d{4}-\d{2}-\d{2}/.test(data)) return data.slice(0, 10)
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+  }
+
   async cargarTesoreria(): Promise<DatosTesoreria> {
-    const hoy = iso(new Date())
-    const desde = iso(addDays(new Date(), -45))
-    const hasta = iso(addDays(new Date(), 200))
+    // (0064) Hoy lo dice la base (hoy_ar), no el reloj del navegador: una compu con otra zona horaria o la hora mal puesta movía todo el Flujo.
+    const hoy = await this.hoyBase()
+    const base = parseIso(hoy)
+    const desde = iso(addDays(base, -45))
+    const hasta = iso(addDays(base, 200))
     const todo = (q: Consulta) => q
     try {
       const [unidades, cuentas, feriados, movimientos, saldos, conciliacion, asientos, comprobantes, extractos, chequesRaw, chequesPagos, acreedores, filas, lineas, control, proyecciones, proyeccionesBaja] = await Promise.all([
@@ -1140,6 +1167,10 @@ export class FuenteSupabase implements Fuente {
 
   async anularCheque(id: string, motivo: string) {
     await this.rpc('anular_cheque', { p_id: id, p_motivo: motivo })
+  }
+
+  async cambiarEstadoCheque(id: string, estado: 'DEVOLUCION' | 'VENCIDO' | 'ROLL' | 'EMITIDO', motivo: string) {
+    await this.rpc('cambiar_estado_cheque', { p_id: id, p_estado: estado, p_motivo: motivo || null })
   }
 
   async ajustarLineaFlujo(ref: RefLinea, cambio: CambioLinea, motivo: string) {

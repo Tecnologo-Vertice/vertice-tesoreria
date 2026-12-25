@@ -6,6 +6,7 @@ import { useFiltro } from '../components/Filtros'
 import { fecha, fechaHora, fmtCuit, money, moneyShort, nroComprobante } from '../lib/format'
 import { puede } from '../lib/permisos'
 import { estaContabilizado, faltaNumeroOp } from '../lib/pagos'
+import type { ResultadoXubio } from '../data/fuente'
 import type { FormaCargaXubio, Pago } from '../types'
 
 const FORMAS: { id: FormaCargaXubio; label: string; desc: string }[] = [
@@ -124,7 +125,7 @@ function TarjetaPago({ p, empresaNombre, erp, nueva }: { p: Pago; empresaNombre:
   const [nroOp, setNroOp] = useState('')
   const [guardandoOp, setGuardandoOp] = useState(false)
   const [confirmandoLiberar, setConfirmandoLiberar] = useState(false)
-  const puedeAnular = puede(usuario.rol, 'ANULAR_PAGO') && p.gestion !== 'HOJA' && !trabado && ['CARGADO', 'REVISADO', 'PENDIENTE_RALPHARMA'].includes(p.estado)
+  const puedeAnular = puede(usuario.rol, 'ANULAR_PAGO') && p.gestion !== 'HOJA' && !trabado && ['CARGADO', 'REVISADO', 'PENDIENTE_RALPHARMA', 'CONTABILIZADO'].includes(p.estado)
   const [anulando, setAnulando] = useState(false)
   const [motivoAnular, setMotivoAnular] = useState('')
   const puedeContabilizar = puede(usuario.rol, 'CONTABILIZAR')
@@ -148,9 +149,14 @@ function TarjetaPago({ p, empresaNombre, erp, nueva }: { p: Pago; empresaNombre:
   const loCargaElRobot = !hecho && (p.estado === 'CARGADO' || p.estado === 'REVISADO') && (p.estadoXubioPago ?? '').toUpperCase() === 'CARGAR_A_MANO'
   const falta = p.importe <= 0 ? 'Falta el importe del pago' : !origen ? 'Falta la cuenta de origen' : !cuentaValida ? 'Falta la cuenta contable' : ''
 
-  async function contabilizar() {
+  // Lo que contestó el envío y la pantalla tiene que explicar: posible duplicado (con el botón "Enviar igual"), falta de id de Xubio, avisos.
+  const [respuesta, setRespuesta] = useState<ResultadoXubio | null>(null)
+  const [confirmandoIgual, setConfirmandoIgual] = useState(false)
+  async function contabilizar(confirmarDuplicado = false) {
     setEnviando(true)
-    await contabilizarPago(p.id, { cuentaContable: cuentaValida ?? cuenta, formaCargaXubio: forma, cuentaOrigen: origen })
+    setConfirmandoIgual(false)
+    const r = await contabilizarPago(p.id, { cuentaContable: cuentaValida ?? cuenta, formaCargaXubio: forma, cuentaOrigen: origen, ...(confirmarDuplicado ? { confirmarDuplicado: true } : {}) })
+    setRespuesta(r)
     setEnviando(false)
   }
 
@@ -332,9 +338,52 @@ function TarjetaPago({ p, empresaNombre, erp, nueva }: { p: Pago; empresaNombre:
               <Field label="Forma de carga en Xubio" hint={FORMAS.find((f) => f.id === forma)?.desc}>
                 <Desplegable value={forma} onChange={(v) => setForma(v as FormaCargaXubio)} opciones={FORMAS.map((f) => ({ value: f.id, label: f.label }))} />
               </Field>
+              {respuesta && !respuesta.ok && respuesta.codigo === 'POSIBLE_DUPLICADO' && (
+                <Aviso tipo="advertencia" titulo="Posible duplicado: no se envió nada" testId="aviso-duplicado">
+                  <p>
+                    Xubio ya tiene la orden de pago <b className="text-crema">{respuesta.duplicado?.op ?? ''}</b> por el mismo importe
+                    {respuesta.duplicado ? ` (${money(respuesta.duplicado.importe)})` : ''} en los 2 días alrededor de la fecha del pago. Si es el mismo pago, no lo envíes de nuevo. Si es otro, podés enviarlo igual.
+                  </p>
+                  {!confirmandoIgual ? (
+                    <div className="pt-1">
+                      <Btn variant="secundario" disabled={enviando} onClick={() => setConfirmandoIgual(true)}>
+                        Enviar igual
+                      </Btn>
+                    </div>
+                  ) : (
+                    <div className="pt-1 space-y-2">
+                      <p className="font-bold">¿Seguro? Si ya estaba cargado en Xubio, queda repetido y hay que anularlo a mano allá.</p>
+                      <div className="flex gap-2">
+                        <Btn variant="secundario" onClick={() => setConfirmandoIgual(false)}>
+                          No, volver
+                        </Btn>
+                        <Btn variant="peligro" disabled={enviando} onClick={() => void contabilizar(true)}>
+                          Sí, enviar igual
+                        </Btn>
+                      </div>
+                    </div>
+                  )}
+                </Aviso>
+              )}
+              {respuesta && !respuesta.ok && respuesta.codigo === 'FALTA_ID_XUBIO' && (
+                <Aviso tipo="error" titulo="Falta subir la factura a Xubio" testId="aviso-falta-id">
+                  <p>
+                    No se envió la orden de pago: la factura <b className="text-crema">{respuesta.facturas?.join(', ')}</b> todavía no está en Xubio (o no se pudo leer su id), y la orden saldría a cuenta del proveedor sin saber qué cancela. Subí la factura a Xubio y volvé a contabilizar este pago.
+                  </p>
+                </Aviso>
+              )}
+              {respuesta?.ok && respuesta.avisos && respuesta.avisos.length > 0 && (
+                <Aviso tipo="info" titulo="Para tener en cuenta" testId="avisos-envio">
+                  <ul className="list-disc pl-4">
+                    {respuesta.avisos.map((a, i) => (
+                      <li key={i}>{a}</li>
+                    ))}
+                  </ul>
+                </Aviso>
+              )}
               <div className="flex items-center justify-end gap-3 pt-1">
-                {falta && <p className="text-[0.75rem] text-error">{falta}</p>}
-                <Btn disabled={!!falta || enviando || trabado} onClick={contabilizar} title={trabado ? 'Primero resolvé el envío sin confirmar' : falta}>
+                {falta &&<p className="text-[0.75rem] text-error">{falta}</p>}
+                <Btn disabled={!!falta || enviando || trabado} onClick={() => void contabilizar()} title={trabado ? 'Primero resolvé el envío sin confirmar' : falta}>
                   {enviando ? 'Registrando en Xubio…' : 'Contabilizar en Xubio'}
                 </Btn>
               </div>
@@ -355,7 +404,14 @@ function TarjetaPago({ p, empresaNombre, erp, nueva }: { p: Pago; empresaNombre:
           )}
           {puedeAnular && anulando && (
             <div className="tono-error rounded-control border p-3 space-y-2">
-              <Field label="Motivo de la anulación" hint="Lo aplicado vuelve a sus facturas. Queda en la auditoría con tu nombre.">
+              <Field
+                label="Motivo de la anulación"
+                hint={
+                  p.estado === 'CONTABILIZADO'
+                    ? 'Lo aplicado vuelve a sus facturas. Como ya está contabilizado, queda pendiente de anular también en Xubio (o donde se cargó): el sistema lo anula solo cuando esa función está prendida; si no, hay que hacerlo a mano. Queda en la auditoría con tu nombre.'
+                    : 'Lo aplicado vuelve a sus facturas. Queda en la auditoría con tu nombre.'
+                }
+              >
                 <input id={`anular-${p.id}`} autoFocus value={motivoAnular} onChange={(ev) => setMotivoAnular(ev.target.value)} placeholder="Ej.: comprobante equivocado, pago duplicado…" className={inputCls} />
               </Field>
               <div className="flex justify-end gap-2">

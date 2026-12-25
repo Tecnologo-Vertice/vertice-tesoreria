@@ -59,7 +59,14 @@ check('una sola factura: asunto en singular y aviso de que falta el comprobante'
 check('proveedor sin mail: queda para completar', mails.some((x) => x.proveedor === 'Sin Mail SRL' && x.to === ''))
 const url = new URL(linkGmail(m))
 check('link de Gmail en la cuenta del remitente, con destinatario, asunto y texto', url.hostname === 'mail.google.com' && url.searchParams.get('authuser') === 'tesoreria@verticebi.com' && url.searchParams.get('to') === 'pagos@labsur.com' && url.searchParams.get('body') === m.body)
+check('el link va por /u/<cuenta> como el Apps Script', url.pathname === '/mail/u/tesoreria%40verticebi.com/', url.pathname)
+const editado = new URL(linkGmail({ ...m, subject: 'Asunto editado', body: 'Texto editado' }, 'otro@labsur.com'))
+check('asunto, texto y destinatario editados a mano llegan al link', editado.searchParams.get('su') === 'Asunto editado' && editado.searchParams.get('body') === 'Texto editado' && editado.searchParams.get('to') === 'otro@labsur.com')
 check('pesos con punto de miles y coma decimal', pesosMail(1234567.5) === '$ 1.234.567,50' && pesosMail(-3) === '-$ 3,00')
+const conLinkFactura = armarMails({
+  facturas: [{ ...f1, comprobantesPago: [{ url: 'https://link/f1', nombre: 'a.pdf' }, { url: 'https://link/p1' }] }], todas, pagos, proveedores, empresas, ncAplicadas: {}, links: { p1: 'https://link/p1' },
+})[0]
+check('links de la fila de la factura se suman a los de los pagos, sin repetir', conLinkFactura.body.includes('Comprobantes de pago:\nhttps://link/f1\nhttps://link/p1\n\n') && !conLinkFactura.sinComprobante, conLinkFactura.body)
 const soloNc = armarMails({ facturas: [nc], todas, pagos, proveedores, empresas, ncAplicadas: {}, links: {} })[0]
 check('una NC sola (no aplicada en el mail) va como Nota de Crédito, no como Factura', soloNc.body.includes('• Nota de Crédito N° 00005-00000009 · -$ 300,00') && !soloNc.body.includes('• Factura'))
 

@@ -141,12 +141,15 @@ export interface DatosYaPagada {
 /** Cómo quedó: el pago ya contabilizado, el pago en Contabilización, o la factura en Para pagar. */
 export type ResultadoYaPagada = 'CONTABILIZADO' | 'PARA_CONTABILIZAR' | 'PARA_PAGAR'
 
-export type DatosContabilizacion = { cuentaContable: string; formaCargaXubio: Pago['formaCargaXubio']; cuentaOrigen?: string }
+export type DatosContabilizacion = { cuentaContable: string; formaCargaXubio: Pago['formaCargaXubio']; cuentaOrigen?: string; /** Reintento después del aviso de posible duplicado: sigue igual aunque Xubio ya tenga una OP por el mismo importe. */ confirmarDuplicado?: boolean }
 /** Con qué cuenta y forma queda un pago trabado cuando se confirma que ya estaba en Xubio. */
 export type DatosLiberacion = { cuentaContable?: string; formaCargaXubio?: Pago['formaCargaXubio'] }
 export type ResultadoLiberacion = 'CONTABILIZADO' | 'LIBERADO'
 export type NuevoPago = Omit<Pago, 'id' | 'estado' | 'cargadoPor' | 'cargadoEn'>
-export type ResultadoXubio = { ok: true; id: string; enSeco: boolean; detalle?: string } | { ok: false; error: string }
+export type DuplicadoXubio = { op: string; importe: number; fecha: string; forma: string }
+export type ResultadoXubio =
+  | { ok: true; id: string; enSeco: boolean; detalle?: string; avisos?: string[] }
+  | { ok: false; error: string; codigo?: 'POSIBLE_DUPLICADO' | 'FALTA_ID_XUBIO'; duplicado?: DuplicadoXubio; facturas?: string[] }
 
 // ---------------------------------------------------------------- Tesorería sin planillas
 
@@ -378,6 +381,8 @@ export interface Fuente {
   emitirCheque(c: NuevoCheque, u: Usuario): Promise<string>
   marcarChequeDebitado(id: string, numero: string, fecha: string, u: Usuario): Promise<void>
   anularCheque(id: string, motivo: string, u: Usuario): Promise<void>
+  /** Devolución, Vencido o Roll de un cheque abierto, o volver a abrirlo (EMITIDO). No toca el pago ni la factura (0064). */
+  cambiarEstadoCheque(id: string, estado: 'DEVOLUCION' | 'VENCIDO' | 'ROLL' | 'EMITIDO', motivo: string, u: Usuario): Promise<void>
   /** Xubio no deja anular por API (órdenes de pago, cheques): Administración lo anuló a mano y lo marca (0029). */
   marcarAnulacionXubioManual(tipo: 'PAGO' | 'CHEQUE' | 'ASIENTO', id: string, nota: string, u: Usuario): Promise<void>
   /** Corrida manual de los envíos bancarios a Xubio (POST /api/xubio/bancos). En demo, simulada. */

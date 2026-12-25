@@ -4,14 +4,15 @@ import { Aviso, Badge, BadgeVencimiento, Btn, Desplegable, Empty, Field, inputCl
 import { cuentasImpuestos, cuentasOrigenDe, cuentasPara, enLista, esVep } from '../lib/cuentas'
 import { SelectorEmpresa, useFiltro } from '../components/Filtros'
 import { ModalFormaPago, etiquetaFormaPago } from '../components/Tesoreria'
-import { addDays, diasHasta, fecha, fmtCuit, iso, money, nroComprobante, parseIso, pendiente } from '../lib/format'
+import { addDays, diasHasta, fecha, fmtCuit, hoy, iso, money, nroComprobante, parseIso, pendiente } from '../lib/format'
+import { CATEGORIAS } from '../data/demo'
 import { formaDeCarga, sugerirCuenta, type Sugerencia } from '../lib/ia'
 import { puede } from '../lib/permisos'
 import { cuitConfirmable } from '../lib/controlCuit'
 import { armarMails, linkGmail, type MailProveedor } from '../lib/mails'
 import { esperaFactura, faltaComprobante } from '../lib/pagos'
 import type { ProyeccionParaPago } from '../data/fuente'
-import type { ComprobanteEjemplo, EstadoXubio, Factura, LecturaComprobante, MetodoPago, Pago } from '../types'
+import type { CategoriaVertice, ComprobanteEjemplo, EstadoXubio, Factura, LecturaComprobante, MetodoPago, Pago } from '../types'
 
 const ESTADO_XUBIO: Record<EstadoXubio, { label: string; tone: 'verde' | 'rojo' | 'naranja' | 'neutro' }> = {
   SUBIDA: { label: 'En Xubio', tone: 'verde' },
@@ -84,7 +85,65 @@ export function Pagos({ tab }: { tab: TabPagos }) {
     importe: (f: Factura) => pendiente(f),
     ordenInicial: 'VENCIMIENTO' as const,
   }
-  const filtro = useFiltro(tab === 'PAGADAS' ? pagadas : paraPagar, { clave: 'pagos', ...configFactura, activo: tab === 'PARA_PAGAR' || tab === 'PAGADAS' })
+  // Sub-filtros del Apps Script. Para pagar: categoría y "Vencidas". Pagadas: estado, "cargadas en" y tipo de pago.
+  const [cat, setCat] = useState<'TODAS' | 'VENCIDAS' | CategoriaVertice>('TODAS')
+  const [pagEstado, setPagEstado] = useState<'TODAS' | 'PENDIENTE' | 'CONTABILIZADA' | 'NO_CONTABILIZADA'>('TODAS')
+  const [pagTipo, setPagTipo] = useState<'TODOS' | 'CUENTA_CORRIENTE' | 'ANTICIPADO'>('TODOS')
+  const [pagDias, setPagDias] = useState<'0' | '1' | '7' | '30' | 'custom'>('0')
+  const [pagDesde, setPagDesde] = useState('')
+  const [pagHasta, setPagHasta] = useState('')
+  const [pagRango, setPagRango] = useState<null | { desde: string; hasta: string }>(null)
+  const esVencida = (f: Factura) => !f.yaPagadaSegunAdmin && !esNotaCredito(f) && diasHasta(f.vencimiento) < 0
+  const nVencidas = paraPagar.filter(esVencida).length
+  const paraPagarVista = useMemo(
+    () => (cat === 'TODAS' ? paraPagar : cat === 'VENCIDAS' ? paraPagar.filter(esVencida) : paraPagar.filter((f) => (f.categoriaVertice || 'PROVEEDOR') === cat)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [paraPagar, cat],
+  )
+  const pagadasVista = useMemo(() => {
+    const vivo = (f: Factura) => pagos.find((x) => x.facturaIds.includes(f.id) && x.estado !== 'ANULADO')
+    const estadoReal = (f: Factura) => {
+      const pg = vivo(f)
+      if (!pg) return 'CONTABILIZADA' // tarjeta de crédito: no pasa por Xubio como pago
+      if (pg.estado === 'CONTABILIZADO' || pg.estado === 'CONCILIADO') return 'CONTABILIZADA'
+      return f.estadoXubio === 'ERROR' ? 'NO_CONTABILIZADA' : 'PENDIENTE'
+    }
+    let desde = ''
+    let hasta = ''
+    if (pagRango) {
+      desde = pagRango.desde
+      hasta = pagRango.hasta
+    } else if (pagDias !== '0' && pagDias !== 'custom') {
+      hasta = iso(hoy())
+      desde = iso(addDays(hoy(), -Number(pagDias) + 1))
+    }
+    return pagadas.filter((f) => {
+      if (pagEstado !== 'TODAS' && estadoReal(f) !== pagEstado) return false
+      if (pagTipo !== 'TODOS' && (f.tipoPago ?? 'CUENTA_CORRIENTE') !== pagTipo) return false
+      if (desde && hasta) {
+        const d = (vivo(f)?.fecha ?? f.fechaPago ?? '').slice(0, 10)
+        if (!d || d < desde || d > hasta) return false
+      }
+      return true
+    })
+  }, [pagadas, pagos, pagEstado, pagTipo, pagDias, pagRango])
+  const filtro = useFiltro(tab === 'PAGADAS' ? pagadasVista : paraPagarVista, { clave: 'pagos', ...configFactura, activo: tab === 'PARA_PAGAR' || tab === 'PAGADAS' })
+
+  // Notas de crédito sin aplicar por proveedor (obtenerNCsPendientesPorProveedor, T-124 del Apps Script): se agrupan por CUIT.
+  const ncPendientes = useMemo(() => {
+    const out = new Map<string, { total: number; items: { num: string; empresaId: string }[] }>()
+    for (const n of facturas) {
+      if (!esNotaCredito(n) || n.estado === 'PAGADA' || n.estado === 'RECHAZADA') continue
+      const saldo = n.saldoNc ?? n.total
+      if (saldo < 1) continue
+      const k = (proveedor(n.proveedorId)?.cuit ?? n.proveedorId).replace(/\D/g, '') || n.proveedorId
+      const o = out.get(k) ?? { total: 0, items: [] }
+      o.total += saldo
+      o.items.push({ num: nroComprobante(n.puntoVenta, n.numero), empresaId: n.empresaId })
+      out.set(k, o)
+    }
+    return out
+  }, [facturas, proveedor])
   // Notas de crédito: filtro propio (se llama siempre, en el mismo orden, aunque la pestaña no se vea).
   const filtroNc = useFiltro(notasCredito, { clave: 'notas-credito', ...configFactura, importe: (f: Factura) => f.saldoNc ?? f.total, activo: tab === 'NOTAS_CREDITO' })
 
@@ -122,6 +181,24 @@ export function Pagos({ tab }: { tab: TabPagos }) {
 
       {tab === 'PARA_PAGAR' && (
         <div className="space-y-2">
+          {paraPagar.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-seco mr-1">Categoría:</span>
+              <Chips
+                valor={cat}
+                onChange={(v) => setCat(v as typeof cat)}
+                opciones={[
+                  { value: 'TODAS', label: 'Todas' },
+                  { value: 'VENCIDAS', label: `⏰ Vencidas${nVencidas ? ` (${nVencidas})` : ''}` },
+                  { value: 'PROVEEDOR', label: 'Proveedores' },
+                  { value: 'PRESTADOR_MEDICO', label: 'Prestadores médicos' },
+                  { value: 'FINANCIERA', label: 'Financieras' },
+                  { value: 'IMPUESTOS_SERVICIOS', label: 'Impuesto/Servicios' },
+                  { value: 'INSUMOS_MEDICOS', label: CATEGORIAS.INSUMOS_MEDICOS },
+                ]}
+              />
+            </div>
+          )}
           {paraPagar.length > 0 && filtro.barra}
           {paraPagar.length === 0 && <Empty texto="No hay facturas para pagar." />}
           {paraPagar.length > 0 && filtro.visibles.length === 0 && <Empty texto="Nada coincide con la búsqueda o los filtros." />}
@@ -185,6 +262,19 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                       <p className="text-[0.6875rem] text-seco mt-0.5">Lo tiene que confirmar un Controller.</p>
                     ))}
                   {ctl?.aviso && <p className="text-[0.6875rem] text-aviso mt-0.5">{ctl.aviso}</p>}
+                  {!esNc && !!f.ncAplicadas?.length && (
+                    <Aviso tipo="exito" compacto className="mt-2">
+                      <span>
+                        <b>NC aplicadas:</b>{' '}
+                        {f.ncAplicadas.map((n) => `${nroComprobante(...numeroNc(facturas, n.ncId))} ${money(n.importe)}`).join(' · ')}
+                        {' | '}
+                        <b>Neto a pagar: {money(f.total - f.ncAplicadas.reduce((s, n) => s + n.importe, 0))}</b>
+                      </span>
+                    </Aviso>
+                  )}
+                  {!esNc && ncPendientes.get((p?.cuit ?? f.proveedorId).replace(/\D/g, '') || f.proveedorId) && (
+                    <NcSinAplicar info={ncPendientes.get((p?.cuit ?? f.proveedorId).replace(/\D/g, '') || f.proveedorId)!} empresaNombre={(id) => empresa(id).corto} />
+                  )}
                   {esNc && puedePagar && (
                     <button
                       onClick={(ev) => {
@@ -243,6 +333,59 @@ export function Pagos({ tab }: { tab: TabPagos }) {
 
       {tab === 'PAGADAS' && (
         <div className="space-y-2">
+          {pagadas.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Chips
+                valor={pagEstado}
+                onChange={(v) => setPagEstado(v as typeof pagEstado)}
+                opciones={[
+                  { value: 'TODAS', label: 'Todas' },
+                  { value: 'PENDIENTE', label: '🕓 Pendientes' },
+                  { value: 'CONTABILIZADA', label: '✅ Contabilizadas' },
+                  { value: 'NO_CONTABILIZADA', label: '⚠️ No contabilizadas' },
+                ]}
+              />
+              <span className="text-seco mx-1">|</span>
+              <span className="text-xs text-seco">Cargadas en:</span>
+              <Desplegable
+                compacto
+                value={pagDias}
+                onChange={(v) => {
+                  setPagDias(v as typeof pagDias)
+                  if (v !== 'custom') setPagRango(null)
+                }}
+                title="Cargadas en"
+                opciones={[
+                  { value: '0', label: 'Cualquier fecha' },
+                  { value: '1', label: 'Hoy' },
+                  { value: '7', label: 'Últimos 7 días' },
+                  { value: '30', label: 'Últimos 30 días' },
+                  { value: 'custom', label: 'Período personalizado…' },
+                ]}
+              />
+              {pagDias === 'custom' && (
+                <>
+                  <input type="date" value={pagDesde} onChange={(e) => setPagDesde(e.target.value)} className={`${inputCls} w-auto`} aria-label="Desde" />
+                  <span className="text-xs text-seco">-</span>
+                  <input type="date" value={pagHasta} onChange={(e) => setPagHasta(e.target.value)} className={`${inputCls} w-auto`} aria-label="Hasta" />
+                  <Btn variant="secundario" chico disabled={!pagDesde || !pagHasta} onClick={() => setPagRango({ desde: pagDesde, hasta: pagHasta })}>
+                    Buscar
+                  </Btn>
+                </>
+              )}
+              <span className="text-seco mx-1">|</span>
+              <span className="text-xs text-seco">Tipo de pago:</span>
+              <Chips
+                valor={pagTipo}
+                onChange={(v) => setPagTipo(v as typeof pagTipo)}
+                opciones={[
+                  { value: 'TODOS', label: 'Todos' },
+                  { value: 'CUENTA_CORRIENTE', label: 'Cta. Cte.' },
+                  { value: 'ANTICIPADO', label: 'Anticipado' },
+                ]}
+              />
+            </div>
+          )}
           {pagadas.length > 0 && filtro.barra}
           {puedePagar && pagadas.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -277,6 +420,19 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                     {f.tipo} {nroComprobante(f.puntoVenta, f.numero)} ·{' '}
                     {pg ? `pagada el ${fecha(pg.fecha)} por ${pg.cargadoPor} · ${pg.medio}` : `Tarjeta de crédito · pagada el ${fecha(f.fechaPago)}`}
                   </p>
+                  {puedePagar && (
+                    <div className="flex flex-wrap gap-3 mt-0.5 text-[0.6875rem]">
+                      <button
+                        className={claseBtn('discreto', true)}
+                        onClick={(ev) => {
+                          ev.stopPropagation()
+                          setMailsModal([f.id])
+                        }}
+                      >
+                        ✉️ Preparar en Gmail
+                      </button>
+                    </div>
+                  )}
                   {puedePagar && pg && (
                     <div className="flex flex-wrap gap-3 mt-0.5 text-[0.6875rem]">
                       <button
@@ -493,11 +649,51 @@ export function Pagos({ tab }: { tab: TabPagos }) {
 
 const esNotaCredito = (f: Factura) => f.tipo.startsWith('Nota de Cr')
 
+/** [punto de venta, número] de una NC por su id (para mostrar su N°). */
+function numeroNc(facturas: Factura[], ncId: string): [number, number] {
+  const nc = facturas.find((x) => x.id === ncId)
+  return nc ? [nc.puntoVenta, nc.numero] : [0, 0]
+}
+
+/** Aviso de T-124 del Apps Script: el proveedor tiene notas de crédito sin aplicar (para no pagar de más). */
+function NcSinAplicar({ info, empresaNombre }: { info: { total: number; items: { num: string; empresaId: string }[] }; empresaNombre: (id: string) => string }) {
+  return (
+    <Aviso tipo="advertencia" compacto className="mt-2">
+      <span>
+        <b>
+          Este proveedor tiene {info.items.length} NC sin aplicar por {money(info.total)}
+        </b>{' '}
+        ({info.items.map((x) => `${x.num} · ${empresaNombre(x.empresaId)}`).join('; ')}). Aplicala desde la pestaña Notas de crédito antes de pagar.
+      </span>
+    </Aviso>
+  )
+}
+
+/** Botones redondos de filtro (los sub-filtros de Para pagar y Pagadas del Apps Script). */
+function Chips({ valor, onChange, opciones }: { valor: string; onChange: (v: string) => void; opciones: { value: string; label: string }[] }) {
+  return (
+    <>
+      {opciones.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          onClick={() => onChange(o.value)}
+          className={`px-3 py-1 rounded-full text-xs font-semibold border ${valor === o.value ? 'bg-dorado text-botella border-dorado' : 'border-borde text-crema hover:border-dorado'}`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </>
+  )
+}
+
 /** Mails a proveedores (MailsProveedores.gs): uno por proveedor, se abren en el Gmail de Tesorería. */
 function ModalMails({ facturaIds, onClose }: { facturaIds: string[]; onClose: () => void }) {
   const { facturas, pagos, catalogos, linksComprobantes, guardarEmailProveedor, marcarMailPreparado } = useStore()
   const [mails, setMails] = useState<MailProveedor[] | null>(null)
   const [para, setPara] = useState<Record<string, string>>({})
+  const [asuntos, setAsuntos] = useState<Record<string, string>>({})
+  const [textos, setTextos] = useState<Record<string, string>>({})
   const [abiertos, setAbiertos] = useState<string[]>([])
   useEffect(() => {
     let vivo = true
@@ -511,6 +707,8 @@ function ModalMails({ facturaIds, onClose }: { facturaIds: string[]; onClose: ()
       const m = armarMails({ facturas: elegidas, todas: facturas, pagos, proveedores: catalogos.proveedores, empresas: catalogos.empresas, ncAplicadas, links })
       setMails(m)
       setPara(Object.fromEntries(m.map((x) => [x.clave, x.to])))
+      setAsuntos(Object.fromEntries(m.map((x) => [x.clave, x.subject])))
+      setTextos(Object.fromEntries(m.map((x) => [x.clave, x.body])))
     })
     return () => {
       vivo = false
@@ -525,13 +723,16 @@ function ModalMails({ facturaIds, onClose }: { facturaIds: string[]; onClose: ()
       ) : (
         <div className="space-y-5">
           <p className="text-sm text-seco">
-            {mails.length} mail{mails.length === 1 ? '' : 's'}. Revisá cada uno y tocá "Abrir en Gmail": se abre el borrador en la cuenta del remitente y queda registrado como preparado. El envío lo hacés vos desde Gmail.
+            {mails.length} mail{mails.length === 1 ? '' : 's'}. Revisá los datos y tocá "Abrir en Gmail": se abre tu Gmail con el mail armado y lo enviás vos desde ahí. Los comprobantes van como link en el texto. Si escribís un mail nuevo de proveedor, queda guardado.
           </p>
           {mails.map((m) => {
             const to = para[m.clave] ?? ''
             const cambio = to.trim() !== m.to
             const valido = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to.trim())
             const hecho = abiertos.includes(m.clave)
+            const asunto = asuntos[m.clave] ?? m.subject
+            const texto = textos[m.clave] ?? m.body
+            const editado = { ...m, subject: asunto, body: texto }
             return (
               <div key={m.clave} className={`rounded-tarjeta border p-4 space-y-3 ${hecho ? 'border-dorado/60' : 'border-borde'}`}>
                 <div className="flex flex-wrap items-center gap-2">
@@ -540,6 +741,19 @@ function ModalMails({ facturaIds, onClose }: { facturaIds: string[]; onClose: ()
                   {m.sinComprobante && <Badge tone="naranja">Sin comprobante adjunto</Badge>}
                   {hecho && <Badge tone="verde">Abierto en Gmail</Badge>}
                 </div>
+                <Aviso tipo="info" compacto>
+                  Se tiene que enviar desde <b>{m.from}</b>. Cuando se abra Gmail, mirá arriba a la derecha (o el campo "De") que sea esa cuenta. Si es otra, no lo envíes: abrí esa cuenta en Chrome y volvé a tocar "Abrir en Gmail".
+                </Aviso>
+                {!m.to && (
+                  <Aviso tipo="advertencia" compacto>
+                    Este proveedor no tiene mail cargado. Escribilo y queda guardado para la próxima.
+                  </Aviso>
+                )}
+                {m.sinComprobante && (
+                  <Aviso tipo="advertencia" compacto>
+                    No encontré comprobante de pago cargado: adjuntalo en Gmail o cargalo antes en el sistema.
+                  </Aviso>
+                )}
                 <div className="grid sm:grid-cols-2 gap-3">
                   <Field label="Para" marcado={valido ? undefined : 'falta'} hint={m.to ? undefined : 'No hay mail de este proveedor: escribilo y queda guardado'}>
                     <div className="flex gap-2">
@@ -556,17 +770,21 @@ function ModalMails({ facturaIds, onClose }: { facturaIds: string[]; onClose: ()
                   </Field>
                 </div>
                 <Field label="Asunto">
-                  <p className="text-sm">{m.subject}</p>
+                  <input value={asunto} onChange={(ev) => setAsuntos((a) => ({ ...a, [m.clave]: ev.target.value }))} className={inputCls} />
                 </Field>
-                <pre className="text-[0.8125rem] whitespace-pre-wrap rounded-control bg-suave/50 p-3 max-h-64 overflow-auto font-sans">{m.body}</pre>
+                <Field label="Texto">
+                  <textarea value={texto} rows={8} onChange={(ev) => setTextos((a) => ({ ...a, [m.clave]: ev.target.value }))} className={`${inputCls} font-sans`} />
+                </Field>
                 <div className="flex justify-end">
                   {valido ? (
                     <a
-                      href={linkGmail(m, to.trim())}
+                      href={linkGmail(editado, to.trim())}
                       target="_blank"
                       rel="noreferrer"
                       onClick={() => {
                         setAbiertos((a) => (a.includes(m.clave) ? a : [...a, m.clave]))
+                        // Igual que el Apps Script: si se escribió un mail nuevo, queda guardado para la próxima.
+                        if (cambio && m.proveedorId) void guardarEmailProveedor(m.proveedorId, to.trim())
                         void marcarMailPreparado(m.facturaIds)
                       }}
                       className={claseBtn('primario')}
@@ -893,6 +1111,9 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
   // Proyección del Flujo que cubre este pago (solo pagos sin factura): egresos de la empresa, de hoy a 30 días.
   const [proyecciones, setProyecciones] = useState<ProyeccionParaPago[]>([])
   const [proyElegida, setProyElegida] = useState('')
+  // Transferencia entre cuentas propias (0062): asiento manual banco destino / banco origen, sin proveedor ni factura.
+  const [entreCuentas, setEntreCuentas] = useState(false)
+  const [cuentaDestino, setCuentaDestino] = useState('')
   const inputArchivo = useRef<HTMLInputElement>(null)
   // El comprobante se guarda en la carpeta de la empresa elegida al subirlo. Se recuerda el archivo por si
   // después se cambia la empresa: al confirmar se guarda de nuevo en la carpeta de la empresa del pago.
@@ -1000,8 +1221,10 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
   // Control de CUIT (0053): una factura vinculada que no pasa frena el pago.
   const frenadasCuit = facturasEmpresa.filter((f) => vinculadas.includes(f.id) && f.controlCuit?.bloquea)
   const cuentaFuera = !!cuenta && !enLista(cuentasPara(catalogos, empresaId), cuenta)
-  const falta = !archivo || !importe || !cuentaOrigen || (esCheque && !nroCheque) || cuentaFuera
-  const motivoFalta = !archivo ? 'Falta el comprobante' : !importe ? 'Falta el importe' : !cuentaOrigen ? 'Falta la cuenta de origen' : esCheque && !nroCheque ? 'Falta el número de cheque' : cuentaFuera ? 'La cuenta contable no está en el plan de la empresa' : ''
+  const entreActivo = entreCuentas && vinculadas.length === 0
+  const proveedoresVinculados = new Set(facturasEmpresa.filter((f) => vinculadas.includes(f.id)).map((f) => f.proveedorId))
+  const falta = !archivo || !importe || !cuentaOrigen || (esCheque && !nroCheque) || cuentaFuera || (entreActivo && (!cuentaDestino || cuentaDestino === cuentaOrigen))
+  const motivoFalta = !archivo ? 'Falta el comprobante' : !importe ? 'Falta el importe' : !cuentaOrigen ? 'Falta la cuenta de origen' : esCheque && !nroCheque ? 'Falta el número de cheque' : cuentaFuera ? 'La cuenta contable no está en el plan de la empresa' : entreActivo && !cuentaDestino ? 'Falta la cuenta de destino' : entreActivo && cuentaDestino === cuentaOrigen ? 'El origen y el destino no pueden ser la misma cuenta' : ''
   const marcado = (campo: string, valorIA: unknown) => (lectura && valorIA && !editados.has(campo) ? 'ia' : undefined)
 
   async function confirmar() {
@@ -1020,9 +1243,14 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
         return
       }
     }
+    if (entreActivo && !window.confirm(`Transferencia entre cuentas propias.\n\nSe va a contabilizar como asiento:\nDebe ${cuentaDestino}\nHaber ${cuentaOrigen}\nImporte ${money(importe)}\n\n¿Seguimos?`)) {
+      setGuardando(false)
+      return
+    }
     const r = await registrarPago({
       empresaId,
-      proveedorId: proveedorId || undefined,
+      entreCuentas: entreActivo || undefined,
+      proveedorId: entreActivo ? undefined : proveedorId || undefined,
       fecha: fechaPago,
       importe,
       medio,
@@ -1031,12 +1259,12 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
       numeroCheque: esCheque ? nroCheque : undefined,
       fechaAcreditacion: esCheque ? vtoChequeFinal : undefined,
       facturaIds: vinculadas,
-      descripcion: vinculadas.length ? `Pago a ${p?.nombre ?? 'proveedor'}` : obs || 'Pago sin factura',
+      descripcion: entreActivo ? `Transferencia entre cuentas propias · ${cuentaOrigen} → ${cuentaDestino}` : vinculadas.length ? `Pago a ${p?.nombre ?? 'proveedor'}` : obs || 'Pago sin factura',
       observaciones: obs || undefined,
-      cuentaContable: cuenta || undefined,
+      cuentaContable: entreActivo ? cuentaDestino : cuenta || undefined,
       sugerenciaOrigen: editados.has('cuenta') ? 'MANUAL' : sug?.origen,
       sugerenciaConfianza: editados.has('cuenta') ? 1 : sug?.confianza,
-      formaCargaXubio: formaDeCarga(facturasEmpresa.filter((f) => vinculadas.includes(f.id)), textoPago),
+      formaCargaXubio: entreActivo ? 'ASIENTO_MANUAL' : formaDeCarga(facturasEmpresa.filter((f) => vinculadas.includes(f.id)), textoPago, { esperaFactura: vinculadas.length === 0 && !!proveedorId }),
       comprobante,
       proyeccionId: vinculadas.length === 0 ? proyDelPago?.proyeccionId : undefined,
       proyeccionOcurrencia: vinculadas.length === 0 ? proyDelPago?.ocurrencia : undefined,
@@ -1210,6 +1438,23 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
                 />
               </Field>
             )}
+            {vinculadas.length === 0 && (
+              <div className="col-span-2 rounded-control border border-borde p-3 space-y-2">
+                <label className="flex items-center gap-2 text-xs cursor-pointer">
+                  <input type="checkbox" checked={entreCuentas} onChange={(e) => setEntreCuentas(e.target.checked)} className="accent-dorado" />
+                  Transferencia entre cuentas propias (se contabiliza como asiento manual)
+                </label>
+                {entreCuentas && (
+                  <Field label="Cuenta de destino" hint="La cuenta del banco a la que entra la plata. La de origen es la de arriba.">
+                    <Desplegable
+                      value={cuentaDestino}
+                      onChange={setCuentaDestino}
+                      opciones={[{ value: '', label: 'Elegí la cuenta…' }, ...cuentasEmpresa.filter((c) => c.nombre !== cuentaOrigen).map((c) => ({ value: c.nombre, label: c.nombre }))]}
+                    />
+                  </Field>
+                )}
+              </div>
+            )}
             <Field label="Observación para Guido" hint="¿Qué se pagó? Con esto la IA afina la cuenta.">
               <input value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Ej.: comisión del banco, anticipo, IIBB…" className={inputCls} />
             </Field>
@@ -1232,6 +1477,9 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
               )
             })}
           </div>
+          {proveedoresVinculados.size > 1 && (
+            <Aviso tipo="info" compacto>Son facturas de {proveedoresVinculados.size} proveedores: se cargan {proveedoresVinculados.size} pagos, uno por proveedor, con este mismo comprobante. El importe se reparte en el orden de la lista.</Aviso>
+          )}
           {vinculadas.length > 0 && (
             <p className="text-xs text-seco">
               Vinculado {money(totalVinculado)} · pago {money(importe)} ·{' '}
@@ -1315,7 +1563,7 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
             </div>
           )}
           <p className="text-xs text-seco">
-            Forma de carga en Xubio: <span className="text-crema">{formaDeCarga(facturasEmpresa.filter((f) => vinculadas.includes(f.id)), textoPago).replace('_', ' ')}</span>
+            Forma de carga en Xubio: <span className="text-crema">{formaDeCarga(facturasEmpresa.filter((f) => vinculadas.includes(f.id)), textoPago, { esperaFactura: vinculadas.length === 0 && !!proveedorId }).replace('_', ' ')}</span>
             {esCheque && (
               <>
                 {' '}

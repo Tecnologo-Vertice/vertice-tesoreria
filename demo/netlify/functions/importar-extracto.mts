@@ -169,6 +169,7 @@ const MIME: Record<string, string> = {
   XLSX: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   XLS: 'application/vnd.ms-excel',
   PDF: 'application/pdf',
+  HTML: 'text/html',
 }
 
 /** <organización>/<empresa>/extractos/aaaa/mm/<uuid>_<nombre>: la regla de lectura de 0019 mira las dos primeras carpetas. */
@@ -235,11 +236,13 @@ export default manejar(async (req) => {
     throw e
   }
   if (!elegida.banco) throw new ErrorHttp(422, `${elegida.nombre} no tiene el banco cargado: completalo en la cuenta antes de importar un extracto`)
+  // Archivo leído por el lector genérico (ningún banco conocido lo reconoce): vale para el banco de la cuenta elegida.
+  if (l.banco === 'GENERICO') l = { ...l, banco: elegida.banco as Leido['banco'] }
   if (!mismoBanco(elegida.banco, l.banco)) throw new ErrorHttp(422, `El archivo es de ${l.banco} (${l.formato}) y la cuenta ${elegida.nombre} es de ${elegida.banco}`)
   const lista = await destinos(db, u, elegida, l, p.cuentaRemuneradaId)
   // El control de cuenta va sobre la cuenta donde entra la parte principal del archivo (en Brubank, la CC).
   const avisoCuenta = await controlarCuenta(db, lista[0].cuenta, l, p.nombre, p.bytes)
-  const avisos = avisoCuenta ? [...l.avisos, avisoCuenta] : l.avisos
+  const avisos = avisoCuenta ? [...l.avisos, avisoCuenta] : [...l.avisos]
 
   // ¿Ya se importó este mismo archivo en todas sus cuentas? Entonces no se guarda de nuevo.
   const { data: ya, error: eYa } = await db.from('extractos').select('id, cuenta_origen_id').eq('archivo_hash', l.hash).in('cuenta_origen_id', lista.map((d) => d.cuenta.id))
@@ -286,11 +289,30 @@ export default manejar(async (req) => {
     })
     if (error) {
       // Lo que ya se importó en otra cuenta del mismo archivo queda (cada importación es completa en sí).
-      throw new ErrorHttp(422, `No se pudo importar en ${d.cuenta.nombre}: ${error.message}${cuentas.length ? ` (ya quedó importado en ${cuentas.map((c) => c.cuenta).join(', ')})` : ''}`)
+      if (error.code !== 'P0001') console.error('importar-extracto: importar_extracto', error.code, error.message)
+      const motivo = error.code === 'P0001' ? error.message : 'la base no respondió; reintentá y, si se repite, avisale a Tecnología con la hora'
+      throw new ErrorHttp(422, `No se pudo importar en ${d.cuenta.nombre}: ${motivo}${cuentas.length ? ` (ya quedó importado en ${cuentas.map((c) => c.cuenta).join(', ')})` : ''}`)
     }
     const t = totales(movs)
     const saldoFinal = d.parte.saldos.length ? d.parte.saldos[d.parte.saldos.length - 1].saldo : (movs[movs.length - 1]?.saldo ?? null)
-    const res = (data ?? {}) as { repetido?: boolean; movimientos?: number; nuevos?: number; a_revisar?: number; origen_saldos?: string }
+    const res = (data ?? {}) as {
+      repetido?: boolean
+      movimientos?: number
+      nuevos?: number
+      a_revisar?: number
+      origen_saldos?: string
+      en_otra_cuenta?: number
+      iva_por_proporcion?: number
+      saldos_intermedios?: string[]
+    }
+    // (0063) Lo que el Apps Script también avisa: lo que ya estaba en otra cuenta del banco, el IVA separado por proporción y los saldos parciales.
+    if (Number(res.en_otra_cuenta) > 0) {
+      avisos.push(`${d.cuenta.nombre}: ${res.en_otra_cuenta} movimiento(s) ya estaban cargados en otra cuenta del mismo banco y NO se importaron. Revisá que hayas elegido la cuenta correcta.`)
+    }
+    if (Number(res.iva_por_proporcion) > 0) avisos.push(`${d.cuenta.nombre}: ${res.iva_por_proporcion} movimiento(s) quedaron como IVA de una comisión (10,5 % o 21 % de otra con la misma fecha y referencia).`)
+    if (res.saldos_intermedios?.length) {
+      avisos.push(`${d.cuenta.nombre}: el banco informa el saldo solo en algunos movimientos y el del ${res.saldos_intermedios.map((f) => ddmm(f)).join(', ')} no cierra con los movimientos: no se tomó como saldo del día (se valida con el próximo saldo completo).`)
+    }
     cuentas.push({
       cuenta_origen_id: d.cuenta.id,
       cuenta: d.cuenta.nombre,

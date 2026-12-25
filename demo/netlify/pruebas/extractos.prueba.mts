@@ -541,7 +541,7 @@ check('Macro FCI: la fecha se puede indicar a mano', l.cuentas[0].saldos[0].fech
 
 // ================================================================ Formatos que no se reconocen
 check('CSV desconocido: dice qué bancos faltan', /Sin lector todavía: MP/.test(falla(() => leerExtracto('x.csv', enc.encode('a;b;c\n1;2;3')))))
-check('HTML guardado como .xls: pide guardarlo como .xlsx', /página web/.test(falla(() => leerExtracto('x.xls', enc.encode('<html><table><tr><td>1</td></tr></table></html>')))))
+check('HTML guardado como .xls sin encabezados de extracto: no se reconoce (ya no pide guardarlo como .xlsx)', /No se reconoce el formato/.test(falla(() => leerExtracto('x.xls', enc.encode('<html><table><tr><td>1</td></tr></table></html>')))))
 check('archivo binario cualquiera: no se reconoce', /No se reconoce/.test(falla(() => leerExtracto('x.bin', new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 0, 0, 0, 0])))))
 check('los bancos sin ejemplo quedan listados como [FALTA ejemplo]', ['MP', 'BBVA'].every((b) => PENDIENTES.some((p) => p.banco === b && p.nota.includes('[FALTA ejemplo]'))))
 
@@ -826,5 +826,50 @@ m = mundo({ cuentas: dosDelBanco })
 r = await importar(comoPantalla('c-sinb', 'x.csv', latin(csvHipotecario())))
 cuerpo = await r.json()
 check('cuenta sin banco cargado: ya no acepta cualquier archivo', r.status === 422 && /no tiene el banco cargado/.test(cuerpo.error) && importaciones(m).length === 0, cuerpo.error)
+
+// ================================================================ 0063: Credicoop en CSV y como página web, lector genérico, Alpha con rescates del día
+// Datos inventados. Sin archivo real de estos tres formatos: la estructura es la del Apps Script (ConciliacionBancaria.js).
+const csvCredicoop = ['Fecha,Concepto,Nro.Cpbte.,Débito,Crédito,Saldo,Cód.', '25/11/2026,Deposito ficticio,222,0,50000,100000,AAA', '24/11/2026,Transferencia ficticia,0,30000,0,50000,BBB', '24/11/2026,Impuesto Ley 25.413,0,300,0,80000,CCC', '23/11/2026,Saldo inicial,,,,80300,'].join('\r\n')
+l = leerExtracto('saldos_y_movimientos.csv', enc.encode(csvCredicoop))
+check('Credicoop CSV: formato y banco', l.formato === 'CREDICOOP_CSV' && l.banco === 'CREDICOOP', l.formato)
+check('Credicoop CSV: 3 movimientos (la fila "Saldo inicial" sin importe no cuenta), débitos 30.300 y créditos 50.000', l.cuentas[0].movimientos.length === 3 && totales(l.cuentas[0].movimientos as never).debitos === 30300 && totales(l.cuentas[0].movimientos as never).creditos === 50000, JSON.stringify(totales(l.cuentas[0].movimientos as never)))
+check('Credicoop CSV: en orden cronológico por la cadena de saldos (el más nuevo termina último) y referencia 0 = sin referencia', l.cuentas[0].movimientos.at(-1)?.saldo === 100000 && l.cuentas[0].movimientos.some((m) => m.referencia === null))
+check('Credicoop CSV: no se confunde con otro banco', leerExtracto('x.csv', enc.encode(csvHipotecario())).banco === 'HIPOTECARIO')
+const htmlCredicoop = '<html><body><table><tr><th>Fecha</th><th>Concepto</th><th>Nro.Cpbte.</th><th>D&eacute;bito</th><th>Cr&eacute;dito</th><th>Saldo</th></tr>' +
+  '<tr><td>25/11/2026</td><td>Dep&oacute;sito&nbsp;ficticio</td><td>222</td><td>0,00</td><td>50.000,00</td><td>100.000,00</td></tr>' +
+  '<tr><td>24/11/2026</td><td>Transferencia ficticia</td><td>0</td><td>30.000,00</td><td>0,00</td><td>50.000,00</td></tr></table></body></html>'
+l = leerExtracto('SaldMovs.xls', enc.encode(htmlCredicoop))
+check('Credicoop como página web guardada como Excel: se lee con el mismo lector', l.formato === 'CREDICOOP_XLS' && l.cuentas[0].movimientos.length === 2 && l.cuentas[0].movimientos[1].saldo === 100000 && l.cuentas[0].movimientos[1].descripcion === 'Depósito ficticio', JSON.stringify(l.cuentas[0].movimientos))
+
+// Lector genérico (banco sin lector propio)
+const csvGen = ['Movimientos de la cuenta,,,,', 'Banco Ficticio S.A.,,,,', 'Fecha;Detalle;Comprobante;Débitos;Créditos;Saldo', ';Saldo anterior;;;;1.000,00', '02/12/2026;Comision mantenimiento;123;100,50;;899,50', '03/12/2026;Transferencia recibida;;;2.500,00;3.399,50', '03/12/2026;Pago servicio;0;50,00;;3.349,50'].join('\n')
+l = leerExtracto('extracto_banco_raro.csv', enc.encode(csvGen))
+check('Genérico: sin banco conocido, lee por encabezados (formato GENERICO)', l.formato === 'GENERICO' && l.banco === 'GENERICO' && !l.tenencia, l.formato)
+check('Genérico: 3 movimientos, débitos 150,50 y créditos 2.500, saldo final 3.349,50', (() => { const t = totales(l.cuentas[0].movimientos as never); return t.filas === 3 && t.debitos === 150.5 && t.creditos === 2500 && l.cuentas[0].movimientos.at(-1)?.saldo === 3349.5 })(), JSON.stringify(totales(l.cuentas[0].movimientos as never)))
+check('Genérico: avisa que es genérico y el saldo anterior', l.avisos.some((a) => /genérico/.test(a)) && l.avisos.some((a) => /saldo anterior de 1000\.00/.test(a)), l.avisos.join(' | '))
+check('Genérico: "0" en la referencia es sin referencia', l.cuentas[0].movimientos.find((m) => m.descripcion === 'Pago servicio')?.referencia === null)
+const csvGenImp = ['FECHA,DESCRIPCION,IMPORTE,SALDO', '10/12/2026,Algo ficticio,"-1.234,50","8.765,50"', '11/12/2026,Otra cosa,"500,00","9.265,50"'].join('\n')
+l = leerExtracto('x.csv', enc.encode(csvGenImp))
+check('Genérico: columna IMPORTE con signo (negativo = débito)', l.formato === 'GENERICO' && l.cuentas[0].movimientos[0].importe === -1234.5 && l.cuentas[0].movimientos[1].importe === 500, JSON.stringify(l.cuentas[0].movimientos))
+const htmlGen = '<table><tr><td>Fecha operación</td><td>Concepto</td><td>Monto</td><td>Saldo</td></tr><tr><td>14/12/2026</td><td>Cargo ficticio</td><td>-80,00</td><td>920,00</td></tr></table>'
+l = leerExtracto('x.xls', enc.encode(htmlGen))
+check('Genérico: también la página web guardada como Excel', l.formato === 'GENERICO' && l.cuentas[0].movimientos[0].importe === -80 && l.cuentas[0].movimientos[0].fecha === '2026-12-14', JSON.stringify(l.cuentas[0]))
+check('Genérico: sin columna de fecha o sin importes, no se reconoce', /No se reconoce el formato/.test(falla(() => leerExtracto('x.csv', enc.encode('Detalle;Monto\nalgo;10,00')))))
+check('Genérico: los archivos de un banco conocido siguen yendo a su lector', leerExtracto('x.csv', enc.encode(csvHipotecario())).formato.startsWith('HIPOTECARIO'))
+check('Genérico: con encabezados pero sin movimientos, no se reconoce (no inventa)', /No se reconoce el formato/.test(falla(() => leerExtracto('x.csv', enc.encode('Fecha;Detalle;Débitos;Créditos;Saldo\n')))))
+// Entra por la función: el banco del archivo es el de la cuenta elegida
+m = con0029(mundo())
+r = await importar(comoPantalla('c-hip', 'banco_raro.csv', enc.encode(csvGen)))
+cuerpo = await r.json()
+check('Genérico: entra a la cuenta elegida (banco de la cuenta) con el aviso de formato genérico', r.status === 200 && cuerpo.formato === 'GENERICO' && cuerpo.banco === 'HIPOTECARIO' && importaciones(m).length === 1 && (cuerpo.avisos as string[]).some((a) => /genérico/.test(a)), JSON.stringify(cuerpo).slice(0, 300))
+
+// Alpha: saldo valorizado + rescates del día (Apps Script iebParse_)
+const csvAlphaResc = (resc: string) => ['Nro Inversor;Fondo;Clase;Moneda;Valor cuotapartes;Cantidad cuotapartes;Saldo valorizado;Suscripciones del día;Rescates del día;Fecha valorización del saldo;Perfil del fondo', `00000000001;FONDO UNO;A;$;10,50;1000,00;1000,00;0,00;${resc};20261201;INVERSOR FICTICIO`].join('\r\n')
+l = leerExtracto('x_tenencia_Alpha_Fondos.csv', enc.encode(csvAlphaResc('250,50')))
+check('ICBC FCI Alpha: el saldo suma los rescates del día (1.000 + 250,50)', l.cuentas[0].saldos[0].saldo === 1250.5 && l.avisos.some((a) => /rescates del día/.test(a)), JSON.stringify(l.cuentas[0].saldos))
+l = leerExtracto('x_tenencia_Alpha_Fondos.csv', enc.encode(csvAlphaResc('0,00')))
+check('ICBC FCI Alpha: sin rescates en el día, el saldo es el valorizado', l.cuentas[0].saldos[0].saldo === 1000 && !l.avisos.some((a) => /rescates/.test(a)))
+l = leerExtracto('x.csv', enc.encode(csvAlpha(filaAlpha('FONDO UNO', 'A', '1500000,25'))))
+check('ICBC FCI Alpha: (fila de las pruebas viejas) con rescates en 0 sigue igual', l.cuentas[0].saldos[0].saldo === 1500000.25)
 
 cerrar()

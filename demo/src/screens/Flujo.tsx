@@ -10,6 +10,7 @@ import {
   bloqueDetalle,
   compararFoto,
   diaCorto,
+  diaHabilDesde,
   diasDelMes,
   diasHabiles,
   alDiaHabil,
@@ -81,7 +82,7 @@ export function Flujo() {
   const grilla = useMemo(
     () =>
       tesoreria
-        ? armarGrilla({ unidadId, dias, filas: tesoreria.filas, lineas: tesoreria.lineas, cuentas: tesoreria.cuentas, saldos: tesoreria.saldos, control: tesoreria.control, saldoActual: tesoreria.saldoActual, feriados: fer })
+        ? armarGrilla({ unidadId, dias, filas: tesoreria.filas, lineas: tesoreria.lineas, cuentas: tesoreria.cuentas, saldos: tesoreria.saldos, control: tesoreria.control, saldoActual: tesoreria.saldoActual, hoy: tesoreria.hoy, feriados: fer })
         : null,
     [tesoreria, unidadId, dias, fer],
   )
@@ -196,6 +197,7 @@ export function Flujo() {
   if (!tesoreria || !tesoreria.disponible || !grilla) return <AvisoTesoreria />
   const t = tesoreria
   const hoy = t.hoy
+  const hoyHabil = diaHabilDesde(hoy, fer)
   const puede = tienePermiso(usuario.rol, 'EDITAR_FLUJO')
   const unidad = unidades.find((u) => u.id === unidadId)
   const lineasCelda = celda ? alDiaHabil(t.lineas.filter((l) => l.unidadId === unidadId && l.filaId === celda.filaId), fer).filter((l) => l.fecha === celda.dia) : []
@@ -421,7 +423,12 @@ export function Flujo() {
 
       {!enPantalla && (
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Kpi label="Caja al inicio de hoy" value={money(grilla.cajaInicial[hoy] ?? 0)} sub={grilla.cajaInicialReal[hoy] ? 'saldo real de los bancos' : 'falta algún extracto de ayer'} />
+        {/* Sábado, domingo o feriado la grilla no tiene columna de hoy: se usa el día hábil que lo toma (0064; antes daba $0). */}
+        <Kpi
+          label="Caja al inicio de hoy"
+          value={grilla.cajaInicial[hoyHabil] === undefined ? '—' : money(grilla.cajaInicial[hoyHabil])}
+          sub={grilla.cajaInicial[hoyHabil] === undefined ? 'hoy no está en las columnas que ves' : grilla.cajaInicialReal[hoyHabil] ? 'saldo real de los bancos' : 'falta algún extracto de ayer'}
+        />
         <Kpi label={`Caja al ${fecha(ultimo).slice(0, 5)}`} value={money(grilla.cajaFinal[ultimo] ?? 0)} tone={(grilla.cajaFinal[ultimo] ?? 0) < 0 ? 'rojo' : 'dorado'} sub="real + proyectado" />
         <Kpi label="Mínimo de caja" value={minimo ? money(minimo.v) : '—'} tone={minimo && minimo.v < 0 ? 'rojo' : 'verde'} sub={minimo ? `el ${fecha(minimo.d)}` : undefined} />
         <Kpi label="Control del Flujo" value={efes ? `${efes} día(s) en F` : 'OK'} tone={efes ? 'rojo' : 'verde'} sub="bancos vs real del período" />

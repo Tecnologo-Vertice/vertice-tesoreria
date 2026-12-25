@@ -35,7 +35,7 @@ export interface CuentaLeida {
 }
 
 /** Como figura el banco en cuentas_origen.banco (0023). */
-export type Banco = 'HIPOTECARIO' | 'BRUBANK' | 'MP' | 'ICBC' | 'SANTANDER' | 'CREDICOOP' | 'CHUBUT' | 'MACRO' | 'GALICIA' | 'BBVA'
+export type Banco = 'HIPOTECARIO' | 'BRUBANK' | 'MP' | 'ICBC' | 'SANTANDER' | 'CREDICOOP' | 'CHUBUT' | 'MACRO' | 'GALICIA' | 'BBVA' | 'GENERICO'
 
 export interface LecturaExtracto {
   /** Nombre del formato, se guarda en extractos.formato (HIPOTECARIO_CSV, BRUBANK_XLSX…). */
@@ -48,7 +48,7 @@ export interface LecturaExtracto {
   avisos: string[]
 }
 
-export type TipoArchivo = 'CSV' | 'XLSX' | 'XLS' | 'PDF'
+export type TipoArchivo = 'CSV' | 'XLSX' | 'XLS' | 'PDF' | 'HTML'
 
 /** El archivo ya abierto: cada vista se calcula una sola vez y solo si un lector la pide. */
 export interface ArchivoAbierto {

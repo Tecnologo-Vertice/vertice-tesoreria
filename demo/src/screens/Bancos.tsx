@@ -7,7 +7,7 @@ import { puede as tienePermiso } from '../lib/permisos'
 import { AvisoTesoreria, CampoMonto, ModalAnulacionManual, PUEDE_ANULAR_XUBIO_A_MANO } from '../components/Tesoreria'
 import { fecha, fechaHora, money } from '../lib/format'
 import { FaltantesTab } from './BancosFaltantes'
-import { CATEGORIAS_MOV, CLASES, ESTADO_CONCILIACION, diaCorto, diaHabilAnterior, diasHabiles, num, parseMonto, rotuloCategoria, sumarHabiles, textoBanco, tonoCategoria } from '../lib/tesoreria'
+import { CATEGORIAS_MOV, CLASES, ESTADO_CONCILIACION, diaCorto, diaHabilAnterior, diasHabiles, num, parseMonto, patronEnTexto, rotuloCategoria, sumarHabiles, textoBanco, textoParaRegla, tonoCategoria } from '../lib/tesoreria'
 
 const PUEDE_OPERAR = ['TESORERIA', 'ADMINISTRACION', 'ADMIN']
 
@@ -484,7 +484,7 @@ function ModalReclasificar({ mov, onClose }: { mov: MovimientoBancario; onClose:
   const [patron, setPatron] = useState(patronSugerido(mov.descripcion))
   const [enviando, setEnviando] = useState(false)
   const opciones = [...new Set([...(tesoreria?.cuentasContables ?? []), ...catalogos.planCuentas, ...(catalogos.planPorEmpresa[mov.empresaId] ?? [])])].sort((a, b) => a.localeCompare(b))
-  const patronOk = !aprender || (patron.trim() !== '' && textoBanco(mov.descripcion).includes(textoBanco(patron)))
+  const patronOk = !aprender || (patron.trim() !== '' && patronEnTexto(textoParaRegla(mov.descripcion, mov.referencia), patron))
   return (
     <Modal titulo="Reclasificar movimiento" onClose={onClose} ancho="max-w-xl">
       <div className="space-y-4">
@@ -509,7 +509,7 @@ function ModalReclasificar({ mov, onClose }: { mov: MovimientoBancario; onClose:
           Aprender regla: la próxima vez que aparezca este texto entra clasificado solo
         </label>
         {aprender && (
-          <Field label="Texto que reconoce la regla" hint={patronOk ? 'Tiene que estar en la descripción del movimiento.' : 'Ese texto no está en la descripción.'} marcado={patronOk ? undefined : 'falta'}>
+          <Field label="Texto que reconoce la regla" hint={patronOk ? 'Tiene que estar en la descripción o la referencia del movimiento (una palabra de hasta 4 letras, entera).' : 'Ese texto no está en el movimiento.'} marcado={patronOk ? undefined : 'falta'}>
             <input className={inputCls} value={patron} onChange={(e) => setPatron(e.target.value)} aria-label="Texto de la regla" />
           </Field>
         )}

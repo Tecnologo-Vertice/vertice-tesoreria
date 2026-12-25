@@ -6,12 +6,14 @@ import { AvisoTesoreria, CampoMonto, ModalAnulacionManual, ModalMotivo, PUEDE_AN
 import { addDays, fecha, iso, money, parseIso } from '../lib/format'
 import { ESTADO_CHEQUE, parseMonto, sumarHabiles } from '../lib/tesoreria'
 
-type Vista = 'A_DEBITAR' | 'COBRADOS' | 'ANULADOS' | 'TODOS'
+type Vista = 'A_DEBITAR' | 'COBRADOS' | 'ANULADOS' | 'OTROS' | 'TODOS'
 type TipoFecha = 'COBRO' | 'EMISION'
 const PUEDE = ['TESORERIA', 'ADMINISTRACION', 'ADMIN']
 const TIPOS: Record<TipoCheque, string> = { FISICO: 'Cheque', ECHEQ: 'E-cheq', PAGARE: 'Pagaré' }
 
 const esAbierto = (c: Cheque) => c.estado === 'EMITIDO' || c.estado === 'ENTREGADO'
+/** Devolución, Vencido o Roll: etiquetas del Apps Script (0064). El cheque ya no se va a debitar y se puede volver a abrir. */
+const esOtro = (c: Cheque) => c.estado === 'DEVOLUCION' || c.estado === 'VENCIDO' || c.estado === 'ROLL'
 /** Fecha de cobro: si ya se debitó, el día del débito; si no, la fecha de cobro o depósito del cheque. */
 const fechaCobro = (c: Cheque) => (c.estado === 'DEBITADO' ? (c.debitadoEn ?? c.fechaPago) : c.fechaPago)
 
@@ -38,6 +40,8 @@ export function Cheques() {
   const [emitir, setEmitir] = useState(false)
   const [debitar, setDebitar] = useState<Cheque | null>(null)
   const [anular, setAnular] = useState<Cheque | null>(null)
+  const [cambiar, setCambiar] = useState<Cheque | null>(null)
+  const [reabrir, setReabrir] = useState<Cheque | null>(null)
   const [aMano, setAMano] = useState<Cheque | null>(null)
   const [q, setQ] = useState('')
   const puede = PUEDE.includes(usuario.rol)
@@ -54,7 +58,7 @@ export function Cheques() {
       .filter((c) => !desde || fechaDe(c) >= desde)
       .filter((c) => !hasta || fechaDe(c) <= hasta)
       .filter((c) =>
-        vista === 'A_DEBITAR' ? esAbierto(c) : vista === 'COBRADOS' ? c.estado === 'DEBITADO' : vista === 'ANULADOS' ? c.estado === 'ANULADO' || c.estado === 'RECHAZADO' : true,
+        vista === 'A_DEBITAR' ? esAbierto(c) : vista === 'COBRADOS' ? c.estado === 'DEBITADO' : vista === 'ANULADOS' ? c.estado === 'ANULADO' || c.estado === 'RECHAZADO' : vista === 'OTROS' ? esOtro(c) : true,
       )
       .filter((c) => !t || [c.numero, c.beneficiario, c.acreedor, c.importe.toFixed(2)].join(' ').toLowerCase().includes(t) || c.numero.toLowerCase().endsWith(t))
       .sort((a, b) => (vista === 'COBRADOS' ? fechaCobro(b).localeCompare(fechaCobro(a)) : fechaCobro(a).localeCompare(fechaCobro(b))))
@@ -122,6 +126,7 @@ export function Cheques() {
             { id: 'A_DEBITAR', label: 'A debitar', n: abiertos.length },
             { id: 'COBRADOS', label: 'Cobrados', n: base.filter((c) => c.estado === 'DEBITADO').length },
             { id: 'ANULADOS', label: 'Anulados', n: base.filter((c) => c.estado === 'ANULADO' || c.estado === 'RECHAZADO').length },
+            { id: 'OTROS', label: 'Devolución, vencido, roll', n: base.filter(esOtro).length },
             { id: 'TODOS', label: 'Todos' },
           ]}
         />
@@ -264,6 +269,19 @@ export function Cheques() {
                             <button className={`${claseBtn('discreto', true)}`} onClick={() => setDebitar(c)}>
                               Marcar debitado
                             </button>
+                            <button className={`${claseBtn('discreto', true)}`} onClick={() => setCambiar(c)}>
+                              Devolución, vencido o roll
+                            </button>
+                            <button className={`${claseBtn('peligro', true)}`} onClick={() => setAnular(c)}>
+                              Anular
+                            </button>
+                          </>
+                        )}
+                        {puede && esOtro(c) && (
+                          <>
+                            <button className={`${claseBtn('discreto', true)}`} onClick={() => setReabrir(c)}>
+                              Volver a abrir
+                            </button>
                             <button className={`${claseBtn('peligro', true)}`} onClick={() => setAnular(c)}>
                               Anular
                             </button>
@@ -287,6 +305,8 @@ export function Cheques() {
       {emitir && <ModalEmitir onClose={() => setEmitir(false)} />}
       {debitar && <ModalDebitado cheque={debitar} onClose={() => setDebitar(null)} />}
       {anular && <ModalAnular cheque={anular} onClose={() => setAnular(null)} />}
+      {cambiar && <ModalCambiarEstado cheque={cambiar} onClose={() => setCambiar(null)} />}
+      {reabrir && <ModalReabrir cheque={reabrir} onClose={() => setReabrir(null)} />}
       {aMano && (
         <ModalAnulacionManual
           tipo="CHEQUE"
@@ -374,6 +394,53 @@ function ModalAnular({ cheque, onClose }: { cheque: Cheque; onClose: () => void 
       confirmar="Anular cheque"
       peligro
       onConfirmar={(m) => anularCheque(cheque.id, m)}
+      onClose={onClose}
+    />
+  )
+}
+
+function ModalCambiarEstado({ cheque, onClose }: { cheque: Cheque; onClose: () => void }) {
+  const { cambiarEstadoCheque } = useStore()
+  const [estado, setEstado] = useState<'DEVOLUCION' | 'VENCIDO' | 'ROLL'>('DEVOLUCION')
+  return (
+    <ModalMotivo
+      titulo="Devolución, vencido o roll"
+      texto={
+        <>
+          N.º <span className="font-mono">{cheque.numero}</span> a {cheque.beneficiario} por {money(cheque.importe)}. El cheque sale de lo que se va a debitar (y del Flujo). El pago y la factura no cambian. Se puede volver a abrir.
+        </>
+      }
+      confirmar="Cambiar estado"
+      onConfirmar={(m) => cambiarEstadoCheque(cheque.id, estado, m)}
+      onClose={onClose}
+    >
+      <Field label="Nuevo estado">
+        <Desplegable
+          value={estado}
+          onChange={(v) => setEstado(v as 'DEVOLUCION' | 'VENCIDO' | 'ROLL')}
+          opciones={[
+            { value: 'DEVOLUCION', label: 'Devolución' },
+            { value: 'VENCIDO', label: 'Vencido' },
+            { value: 'ROLL', label: 'Roll' },
+          ]}
+        />
+      </Field>
+    </ModalMotivo>
+  )
+}
+
+function ModalReabrir({ cheque, onClose }: { cheque: Cheque; onClose: () => void }) {
+  const { cambiarEstadoCheque } = useStore()
+  return (
+    <ModalMotivo
+      titulo="Volver a abrir el cheque"
+      texto={
+        <>
+          N.º <span className="font-mono">{cheque.numero}</span> a {cheque.beneficiario} por {money(cheque.importe)}. Vuelve a Emitido y entra de nuevo al Flujo en su fecha de pago.
+        </>
+      }
+      confirmar="Volver a abrir"
+      onConfirmar={(m) => cambiarEstadoCheque(cheque.id, 'EMITIDO', m)}
       onClose={onClose}
     />
   )

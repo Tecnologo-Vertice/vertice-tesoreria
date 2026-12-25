@@ -34,7 +34,7 @@ import type {
 import type { DatosTesoreria, PendienteXubio } from './fuente'
 import { PLAN_CUENTAS, PROVEEDORES } from './demo'
 import { addDays, iso, parseIso } from '../lib/format'
-import { diaHabilAnterior, diaHabilDesde, esDiaHabil, estadoSinRegla, ocurrenciasProyeccion, saldoActualLocal, sumarHabiles, textoBanco } from '../lib/tesoreria'
+import { diaHabilAnterior, diaHabilDesde, esDiaHabil, estadoSinRegla, ocurrenciasProyeccion, patronEnTexto, saldoActualLocal, sumarHabiles, textoBanco, textoParaRegla } from '../lib/tesoreria'
 import { clasificarImporte } from '../lib/gastosMes'
 
 export interface AjusteDemo {
@@ -111,14 +111,14 @@ const REGLAS: ReglaDemo[] = [
   { orden: 80, patrones: ['ECHEQ', 'CH CAMARA', 'CHEQUE'], sentido: 'DEBITO', categoria: 'CHEQUE_PAGADO', destino: 'NINGUNO' },
 ]
 
-export function reglaPara(reglas: ReglaDemo[], descripcion: string, importe: number): ReglaDemo | undefined {
-  const t = textoBanco(descripcion)
+export function reglaPara(reglas: ReglaDemo[], descripcion: string, importe: number, referencia?: string | null): ReglaDemo | undefined {
+  const t = textoParaRegla(descripcion, referencia)
   return [...reglas]
     .sort((a, b) => a.orden - b.orden)
     .find(
       (r) =>
         (r.sentido === 'AMBOS' || (r.sentido === 'DEBITO' && importe < 0) || (r.sentido === 'CREDITO' && importe > 0)) &&
-        r.patrones.some((p) => t.includes(textoBanco(p))),
+        r.patrones.some((p) => patronEnTexto(t, p)),
     )
 }
 

@@ -4,7 +4,9 @@
 --   1. Las reglas globales (de la organización: sin empresa, sin cuenta, sin clase ni banco) quedan con los patrones, el orden,
 --      el sentido, la categoría y la cuenta de la planilla. Se actualizan por (organización, orden): correrla de nuevo da lo
 --      mismo y no duplica. No se tocan las que son solo de la app (8, 9, 12, 55, 85, 86, 87), las aprendidas por empresa
---      (orden 5 con empresa) ni los destinos de Xubio de las que ya existían (0034).
+--      (orden 5 con empresa). Los destinos de Xubio (destino_xubio y componente) de las globales SÍ se reescriben: la
+--      migración los pone en el valor de la planilla; en las que ya existían (0034) quedan con los mismos valores, salvo la 48, la 51 y
+--      las demás que se agregan o cambian acá.
 --        10  + DBCR 25413 (impuesto déb/créd de Macro)
 --        45  nueva · REMUNERACIONES (débito de sueldos)
 --        46  nueva · HONORARIOS (débito de honorarios). La planilla trae además el CUIT de una persona: ese dato NO va acá, se
@@ -18,13 +20,15 @@
 --      La 60 y la 70 quedan con las categorías de la app (FCI_RENDIMIENTO / FCI): la planilla dice FCI en las dos.
 --   2. Mismo criterio que el Apps Script: un patrón de hasta 4 letras A-Z se busca como palabra entera (IVA no se dispara
 --      con ACTIVA ni PRIVADA); los demás, como pedazo de texto. Mayúsculas, sin tildes, espacios simples (texto_banco).
---      Diferencia que queda: el Apps Script busca en descripción + referencia; la app, solo en la descripción.
+--      Diferencia que queda en esta migración: el Apps Script busca en descripción + referencia; la app, solo en la descripción (la 0063 lo iguala).
 --   3. Categorías nuevas REMUNERACIONES y HONORARIOS (reglas y movimientos). No van al asiento ni al comprobante (destino
 --      NINGUNO, como en el Apps Script) y el Flujo las cuenta como cualquier otro movimiento del banco.
 --   4. Transferencias entre cuentas propias reconocidas también por el texto (COMPENSACION, DE UNA CUENTA TUYA,
 --      TRANSFERENCIA DE CUENTA PROPIA, CUENTA REMUNERADA: cbxFaltantes del Apps Script), además del CUIT propio.
 --
 -- No reclasifica lo ya importado: el Flujo de lo cargado no cambia. Lo nuevo se clasifica con las reglas nuevas.
+-- Ojo: apretar "reconocer cuentas propias" (reconocer_cuentas_propias) después de esta migración SÍ puede reclasificar historia:
+-- ahora también reconoce por texto (COMPENSACION, DE UNA CUENTA TUYA…) los movimientos viejos que seguían "A revisar" sin clasificar.
 
 -- ---------------------------------------------------------------- 3. Categorías nuevas
 

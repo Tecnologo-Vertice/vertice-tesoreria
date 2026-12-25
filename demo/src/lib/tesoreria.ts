@@ -152,7 +152,14 @@ export const ESTADO_CHEQUE: Record<EstadoCheque, { label: string; tone: Tono }> 
   DEBITADO: { label: 'Debitado', tone: 'verde' },
   ANULADO: { label: 'Anulado', tone: 'neutro' },
   RECHAZADO: { label: 'Rechazado', tone: 'rojo' },
+  // 0064 (Cheques.js:29 del Apps Script): etiquetas que sacan al cheque de lo que se va a debitar.
+  DEVOLUCION: { label: 'Devolución', tone: 'rojo' },
+  VENCIDO: { label: 'Vencido', tone: 'naranja' },
+  ROLL: { label: 'Roll', tone: 'azul' },
 }
+
+/** Estados en los que el cheque ya no se va a debitar (no cuenta en el Flujo ni en el saldo actual). */
+export const CHEQUE_NO_SE_DEBITA: EstadoCheque[] = ['ANULADO', 'RECHAZADO', 'DEVOLUCION', 'VENCIDO', 'ROLL']
 
 export const SECCIONES: SeccionFlujo[] = [
   'INGRESOS_OPERATIVOS',
@@ -233,6 +240,8 @@ export function armarGrilla(args: {
   control: ControlFlujo[]
   /** Opcional: sin la 0042 la fila "Saldo actual" queda vacía. */
   saldoActual?: SaldoActual[]
+  /** Hoy según la base. Solo hace falta para arrancar la caja de una grilla adelantada (primera columna futura). */
+  hoy?: string
   feriados: Set<string>
 }): Grilla {
   const { unidadId, dias, feriados } = args
@@ -286,6 +295,25 @@ export function armarGrilla(args: {
   const cajaFinal: Record<string, number> = {}
   const cajaInicialReal: Record<string, boolean> = {}
   let previa: number | undefined
+  // (0064) Grilla adelantada (la primera columna es futura) y sin saldos reales del día anterior: la caja no puede salir del último saldo
+  // de cada banco sin más, porque se saltearía todo lo que pasa entre ese día y la primera columna. Como la planilla (la caja final de un
+  // día es la inicial del siguiente), se arranca del último día con TODOS los saldos reales y se suma el neto de cada día hábil hasta la víspera.
+  if (args.hoy && dias.length && dias[0] > args.hoy && cuentas.length && bancosCompletos(diaHabilAnterior(dias[0], feriados)) === undefined) {
+    const anterior0 = diaHabilAnterior(dias[0], feriados)
+    let dReal = anterior0
+    let base: number | undefined
+    for (let i = 0; i < 90 && base === undefined; i++) {
+      base = bancosCompletos(dReal)
+      if (base === undefined) dReal = diaHabilAnterior(dReal, feriados)
+    }
+    if (base !== undefined) {
+      const netoPorDia = new Map<string, number>()
+      for (const l of alDiaHabil(args.lineas.filter((x) => x.unidadId === unidadId), feriados)) netoPorDia.set(l.fecha, (netoPorDia.get(l.fecha) ?? 0) + l.importe)
+      let acumulado = base
+      for (let x = diaHabilDesde(iso(addDays(parseIso(dReal), 1)), feriados); x <= anterior0; x = diaHabilDesde(iso(addDays(parseIso(x), 1)), feriados)) acumulado += netoPorDia.get(x) ?? 0
+      previa = Math.round(acumulado * 100) / 100
+    }
+  }
   for (const d of dias) {
     const real = bancosCompletos(diaHabilAnterior(d, feriados))
     if (real !== undefined) {
@@ -339,7 +367,7 @@ export function saldoActualLocal(args: {
       const saldo = r2(ss.reduce((a, s) => a + (s?.saldo ?? 0), 0))
       const cheques = r2(
         args.cheques
-          .filter((ch) => ids.has(ch.cuentaId) && ch.estado !== 'ANULADO' && ch.estado !== 'RECHAZADO')
+          .filter((ch) => ids.has(ch.cuentaId) && !CHEQUE_NO_SE_DEBITA.includes(ch.estado))
           .filter((ch) => (ch.debitadoEn ?? diaHabilDesde(ch.fechaPago, args.feriados)) === d)
           .reduce((a, ch) => a + ch.importe, 0),
       )
@@ -591,6 +619,20 @@ export function textoBanco(s: string | undefined): string {
     .toUpperCase()
     .replace(/\s+/g, ' ')
     .trim()
+}
+
+/** Como patron_en_texto de la base (0058/0063): un patrón de hasta 4 letras A-Z se busca como palabra entera (IVA no es ACTIVA); los demás, como pedazo de texto. */
+export function patronEnTexto(texto: string | undefined, patron: string): boolean {
+  const w = textoBanco(patron)
+  if (w === '') return false
+  const t = textoBanco(texto)
+  if (w.length <= 4 && /^[A-Z]+$/.test(w)) return new RegExp(`(^|[^A-Z])${w}([^A-Z]|$)`).test(t)
+  return t.includes(w)
+}
+
+/** Descripción + referencia, sin "Chq: 0" (una transferencia sin cheque), como texto_para_regla de la base (0063). */
+export function textoParaRegla(descripcion: string | undefined, referencia?: string | null): string {
+  return ` ${textoBanco(`${descripcion ?? ''} ${referencia ?? ''}`)} `.replace(/CHQ:? ?0+(?![0-9])/g, ' ').trim()
 }
 
 /** Igual que es_transferencia_banco() en SQL (0052): TRANSF/TRANSFERENCIA o CBU como palabra, y no una comisión, embargo, préstamo, interés, seguro, sellos, gasto, cheque, Ley 25413, IVA, percepción, VEP/AFIP ni impuesto. */

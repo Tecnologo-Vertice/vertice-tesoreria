@@ -120,7 +120,7 @@ function fallaSi(cond: (metodo: string, ruta: string, cuerpo: Fila) => boolean) 
     const texto = req.method === 'GET' ? '' : await req.clone().text()
     let cuerpo: Fila = {}
     try { cuerpo = texto ? JSON.parse(texto) : {} } catch { /* no es JSON */ }
-    if (req.url.startsWith('http://supabase.prueba/rest/v1/') && cond(req.method, new URL(req.url).pathname.replace('/rest/v1/', ''), cuerpo)) return json({ message: 'falla de prueba' }, 500)
+    if (req.url.startsWith('http://supabase.prueba/rest/v1/') && cond(req.method, new URL(req.url).pathname.replace('/rest/v1/', ''), cuerpo)) return json({ code: '23505', message: 'falla de prueba: duplicate key value violates unique constraint "pagos_pkey"' }, 500)
     return anterior(entrada, opciones)
   }) as typeof fetch
 }
@@ -143,6 +143,7 @@ fallaSi((met, ruta) => met === 'POST' && ruta === 'xubio_log')
 let r = await pedir()
 let c = await r.json()
 check('M2: en seco, si falla el registro de Xubio se corta con error claro y el pago no cambia', r.status === 500 && /registro de Xubio/.test(c.error) && pago(m).estado === 'CARGADO', `${r.status} ${c.error}`)
+check('mensajes: el texto crudo de la base no llega al navegador (queda en el registro del servidor)', !/violates|constraint|pagos_pkey|falla de prueba/.test(c.error), c.error)
 m = mundo()
 fallaSi((met, ruta, cuerpo) => met === 'PATCH' && ruta === 'pagos' && 'detalle_contabilizacion' in cuerpo)
 r = await pedir()
@@ -201,6 +202,7 @@ m = mundo({}, { xubio: xubioCon(() => json({ ID: 9002 })) }, [FAC_OK, FAC_SIN])
 r = await pedir()
 c = await r.json()
 check('X3: una factura del pago sin id de Xubio frena el envío y dice cuál es', r.status === 422 && /A-00001-00002605/.test(c.error) && !/00002604/.test(c.error) && envios(m).length === 0 && pago(m).envio_xubio_en === null, `${r.status} ${c.error}`)
+check('X3: el 422 trae el código FALTA_ID_XUBIO y las facturas que faltan, para que la pantalla lo explique', c.codigo === 'FALTA_ID_XUBIO' && Array.isArray(c.facturas) && c.facturas.length === 1 && /00002605/.test(c.facturas[0]), JSON.stringify(c))
 m = mundo({}, { xubio: xubioCon(() => json({ ID: 9002 })) }, [FAC_OK])
 r = await pedir()
 c = await r.json()
@@ -209,6 +211,11 @@ check('X3 (caso normal): con todas las facturas con id se envía', r.status === 
 check('X12: la observación de la OP dice "Pago FC <número> | … | ID <pago>"', /^Pago FC A-00001-00002604 \| Pago factura 2604 \| ID 11111111-2222/.test(orden?.observacion ?? ''), orden?.observacion)
 check('X10: la OP por transferencia sigue con tipoCuenta 2', orden?.transaccionInstrumentoDePago?.[0]?.tipoCuenta === 2)
 
+// ---- B-P11: el anticipo (pago a un proveedor que espera su factura) sale como orden de pago
+const { formaDeCarga } = await import('../../src/lib/ia.ts')
+check('B-P11: sin factura y sin aviso de espera sigue saliendo como salida de fondos', formaDeCarga([], 'anticipo') === 'SALIDA_FONDOS' && formaDeCarga([], 'sueldo') === 'ASIENTO_MANUAL')
+check('B-P11: pago que espera su factura → orden de pago al proveedor', formaDeCarga([], 'anticipo', { esperaFactura: true }) === 'ORDEN_PAGO')
+
 // ---- X7
 const ASIENTO = { formaCargaXubio: 'ASIENTO_MANUAL' as const }
 const OP_IGUAL = { transaccionid: 2541, transaccionInstrumentoDePago: [{ importe: 60500.4 }], proveedor: { ID: 999 } }
@@ -216,6 +223,7 @@ m = mundo({}, { xubio: xubioCon(() => json({ ID: 7001 }), { pagos: [OP_IGUAL] })
 r = await pedir(ASIENTO)
 c = await r.json()
 check('X7: un asiento con una OP del mismo importe en Xubio se frena como posible duplicado', r.status === 409 && /2541/.test(c.error) && envios(m).length === 0 && pago(m).envio_xubio_en === null, `${r.status} ${c.error}`)
+check('X7: el 409 trae el código POSIBLE_DUPLICADO y la OP encontrada, para el botón "Enviar igual" de la pantalla', c.codigo === 'POSIBLE_DUPLICADO' && c.duplicado?.op === '2541' && c.duplicado?.importe === 60500, JSON.stringify(c))
 m = mundo({}, { xubio: xubioCon(() => json({ ID: 7001 }), { pagos: [OP_IGUAL] }) })
 r = await pedir({ ...ASIENTO, confirmarDuplicado: true })
 c = await r.json()

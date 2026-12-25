@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Auditoria, ComprobanteEjemplo, Documento, Empresa, EstadoEspejo, Factura, LecturaComprobante, Pago, Proveedor, Usuario } from './types'
-import type { AlcanceProyeccion, Bucket, CambioLinea, Catalogos, DatosAprobacion, DatosContabilizacion, DatosEdicion, DatosLiberacion, DatosTesoreria, DatosYaPagada, Fuente, NuevaProyeccion, NuevoCheque, NuevoPago, OpcionesExtracto, ProyeccionParaPago, ResultadoCorridaBancos, ResultadoExtracto } from './data/fuente'
+import type { AlcanceProyeccion, Bucket, CambioLinea, Catalogos, DatosAprobacion, DatosContabilizacion, DatosEdicion, DatosLiberacion, DatosTesoreria, DatosYaPagada, Fuente, NuevaProyeccion, NuevoCheque, NuevoPago, OpcionesExtracto, ProyeccionParaPago, ResultadoCorridaBancos, ResultadoExtracto, ResultadoXubio } from './data/fuente'
 import type { CategoriaMovimiento, OrigenSaldo, RefLinea, TipoPagoFactura } from './types'
 import { fecha as fmtFecha, money } from './lib/format'
 import type { LineaPlanilla } from './lib/gastosMes'
@@ -44,7 +44,8 @@ interface Store {
   editarFactura: (id: string, datos: DatosEdicion) => Promise<boolean>
   registrarPago: (p: NuevoPago) => Promise<Pago | null>
   proyeccionesParaPago: (empresaId: string) => Promise<ProyeccionParaPago[]>
-  contabilizarPago: (id: string, datos: DatosContabilizacion) => Promise<void>
+  /** Devuelve el resultado para que la pantalla muestre el aviso de posible duplicado o de falta de id de Xubio (esos dos no salen como cartel). */
+  contabilizarPago: (id: string, datos: DatosContabilizacion) => Promise<ResultadoXubio | null>
   marcarRalpharma: (id: string) => Promise<void>
   leerComprobante: (archivo: File | ComprobanteEjemplo) => Promise<LecturaComprobante>
   comprobantesEjemplo: () => ComprobanteEjemplo[]
@@ -73,6 +74,7 @@ interface Store {
   emitirCheque: (c: NuevoCheque) => Promise<boolean>
   marcarChequeDebitado: (id: string, numero: string, fecha: string) => Promise<boolean>
   anularCheque: (id: string, motivo: string) => Promise<boolean>
+  cambiarEstadoCheque: (id: string, estado: 'DEVOLUCION' | 'VENCIDO' | 'ROLL' | 'EMITIDO', motivo: string) => Promise<boolean>
   marcarAnulacionXubioManual: (tipo: 'PAGO' | 'CHEQUE' | 'ASIENTO', id: string, nota: string) => Promise<boolean>
   correrEnviosBancos: (enSeco: boolean) => Promise<ResultadoCorridaBancos | null>
   ajustarLineaFlujo: (ref: RefLinea, cambio: CambioLinea, motivo: string) => Promise<boolean>
@@ -292,7 +294,12 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
         if (log) toast(log.join(' · '), 'info')
       },
       anularPago: async (id, m) =>
-        (await accion(() => fuente.anularPago(id, m, usuario).then(() => true), 'Pago anulado: lo aplicado vuelve a sus facturas')) === true,
+        (await accion(
+          () => fuente.anularPago(id, m, usuario).then(() => true),
+          pagos.find((x) => x.id === id)?.estado === 'CONTABILIZADO'
+            ? 'Pago anulado: lo aplicado vuelve a sus facturas. Queda pendiente de anular también en Xubio (o donde se cargó): lo ves en Pendientes de Xubio.'
+            : 'Pago anulado: lo aplicado vuelve a sus facturas',
+        )) === true,
       vincularPagoSinFactura: async (pagoId, facturaId) => {
         const r = await accion(() => fuente.vincularPagoSinFactura(pagoId, facturaId, usuario))
         if (!r) return false
@@ -355,10 +362,12 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
         }),
       contabilizarPago: async (id, d) => {
         const r = await accion(() => fuente.contabilizarPago(id, d, usuario))
-        if (!r) return
-        if (!r.ok) toast(r.error, 'error')
-        else if (r.enSeco && fuente.modo === 'conectado') toast(`Prueba en seco OK: ${r.detalle ?? 'Xubio aceptaría el comprobante'}. Queda como revisado.`, 'info')
+        if (!r) return null
+        if (!r.ok) {
+          if (!r.codigo) toast(r.error, 'error')
+        } else if (r.enSeco && fuente.modo === 'conectado') toast(`Prueba en seco OK: ${r.detalle ?? 'Xubio aceptaría el comprobante'}. Queda como revisado.`, 'info')
         else toast(`Registrado en Xubio como ${r.id}`)
+        return r
       },
       marcarRalpharma: async (id) => {
         await accion(() => fuente.marcarRalpharma(id, usuario), 'Marcado como cargado en Ralpharma, con tu nombre')
@@ -443,6 +452,7 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
       emitirCheque: async (c) => (await accion(() => fuente.emitirCheque(c, usuario), 'Cheque emitido: el Flujo lo proyecta en su fecha de pago')) !== null,
       marcarChequeDebitado: async (id, nro, f) =>
         (await accion(() => fuente.marcarChequeDebitado(id, nro, f, usuario).then(() => true), `Cheque marcado debitado el ${fmtFecha(f)}: pasa a real en el Flujo`)) === true,
+      cambiarEstadoCheque: async (id, e, m) => (await accion(() => fuente.cambiarEstadoCheque(id, e, m, usuario).then(() => true), e === 'EMITIDO' ? 'Cheque vuelto a abrir' : 'Estado del cheque cambiado; queda registrado quién y por qué')) === true,
       anularCheque: async (id, m) => (await accion(() => fuente.anularCheque(id, m, usuario).then(() => true), 'Cheque anulado; queda registrado quién y por qué')) === true,
       marcarAnulacionXubioManual: async (t, id, nota) =>
         (await accion(() => fuente.marcarAnulacionXubioManual(t, id, nota, usuario).then(() => true), 'Anulación en Xubio marcada como hecha a mano, con tu nombre y la nota')) === true,

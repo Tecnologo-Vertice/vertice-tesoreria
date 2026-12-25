@@ -29,6 +29,20 @@ const masDias = (iso: string, n: number) => {
   return d.toISOString().slice(0, 10)
 }
 
+// El texto crudo de la base (PostgREST: tablas, columnas, restricciones) no llega al navegador: queda en el registro del servidor.
+// Los mensajes de negocio que levantan las funciones de la base (raise exception → código P0001) sí se muestran.
+type ErrorDb = { message: string; code?: string }
+const dbLog = (donde: string, e: ErrorDb) => console.error('contabilizar:', donde, e.code ?? '', e.message)
+const rpcFalla = (donde: string, e: ErrorDb) => {
+  dbLog(donde, e)
+  return new ErrorHttp(500, e.code === 'P0001' ? e.message : 'No se pudo guardar el cambio en el pago. Reintentá y, si se repite, avisale a Tecnología con la hora.')
+}
+/** Texto para meter dentro de un mensaje: el de negocio si la base lo levantó a propósito, si no uno genérico. */
+const dbAviso = (donde: string, e: ErrorDb) => {
+  dbLog(donde, e)
+  return e.code === 'P0001' ? e.message : 'la base no respondió; el detalle quedó en el registro del servidor'
+}
+
 export default manejar(async (req) => {
   const u = await usuarioDesde(req)
   exigirRol(u, 'ADMINISTRACION', 'ADMIN')
@@ -37,6 +51,7 @@ export default manejar(async (req) => {
 
   const db = supabaseAdmin()
   const { data: pago, error } = await db.from('pagos').select('*, proveedores(nombre, cuit), empresas(id, nombre, erp)').eq('id', b.pagoId).single()
+  if (error) dbLog('pagos.select', error)
   if (error || !pago) throw new ErrorHttp(404, 'Pago inexistente')
   await exigirEmpresa(u, pago.empresas?.id)
   if (!['CARGADO', 'REVISADO'].includes(pago.estado)) throw new ErrorHttp(409, `El pago está en estado ${pago.estado}`)
@@ -55,7 +70,7 @@ export default manejar(async (req) => {
   pago.cuenta_origen = origenTexto
   // E-cheq contra la cuenta de e-cheqs emitidos (tipo 4): Xubio no acepta crear esa OP por API (producción: CARGAR_A_MANO).
   const { data: co4, error: eCo } = await db.from('cuentas_origen').select('tipo_cuenta').eq('empresa_id', pago.empresas.id).eq('nombre', origenTexto).maybeSingle()
-  if (eCo) throw new ErrorHttp(500, `No se pudo leer la cuenta de origen: ${eCo.message}. No se envió nada.`)
+  if (eCo) throw new ErrorHttp(500, `No se pudo leer la cuenta de origen (${dbAviso('cuentas_origen', eCo)}). No se envió nada.`)
   const echeqAMano = !!pago.numero_cheque && b.formaCargaXubio === 'ORDEN_PAGO' && (co4?.tipo_cuenta === 4 || xubio.tipoCuentaPara(origenTexto) === 4)
 
   const envioReal = env('XUBIO_ENVIO_REAL', false) === 'true'
@@ -64,10 +79,10 @@ export default manejar(async (req) => {
   if (echeqAMano && envioReal) {
     const detalle = `E-cheq ${pago.numero_cheque}: Xubio no permite crear esta orden de pago por API; queda marcado para que lo cargue el robot en Xubio (${pago.empresas.nombre})`
     const { error: e0 } = await db.rpc('marcar_echeq_a_mano', { p_id: pago.id, p_cuenta: b.cuentaContable, p_forma: b.formaCargaXubio, p_detalle: detalle, p_usuario: u.nombre, p_rol: u.rol })
-    if (e0) throw new ErrorHttp(500, e0.message)
+    if (e0) throw rpcFalla('marcar_echeq_a_mano', e0)
     if (origenNuevo.cuenta_origen) {
       const { error: eO } = await db.from('pagos').update(origenNuevo).eq('id', pago.id)
-      if (eO) throw new ErrorHttp(500, `El e-cheq quedó marcado para el robot, pero no se pudo guardar la cuenta de origen: ${eO.message}. Corregir la cuenta de origen en la tarjeta del pago.`)
+      if (eO) throw new ErrorHttp(500, `El e-cheq quedó marcado para el robot, pero no se pudo guardar la cuenta de origen (${dbAviso('pagos.cuenta_origen', eO)}). Corregir la cuenta de origen en la tarjeta del pago.`)
     }
     return json({ ok: true, id: 'ROBOT-ECHEQ', enSeco: false, detalle })
   }
@@ -113,7 +128,7 @@ export default manejar(async (req) => {
   }
   // Facturas que cancela este pago, con su id en Xubio.
   const { data: vinculos, error: eV } = await db.from('pagos_facturas').select('importe, facturas(id, xubio_id, letra, punto_venta, numero)').eq('pago_id', pago.id)
-  if (eV) throw new ErrorHttp(500, `No se pudieron leer las facturas del pago: ${eV.message}. No se envió nada.`)
+  if (eV) throw new ErrorHttp(500, `No se pudieron leer las facturas del pago (${dbAviso('pagos_facturas', eV)}). No se envió nada.`)
   const facturas = ((vinculos ?? []) as unknown as { importe: number; facturas: { xubio_id: string | null; letra: string | null; punto_venta: number; numero: number } }[]).map((v) => ({
     importe: Number(v.importe),
     xubioId: v.facturas?.xubio_id && /^\d+$/.test(v.facturas.xubio_id) ? v.facturas.xubio_id : null,
@@ -127,7 +142,7 @@ export default manejar(async (req) => {
     const sinId = facturasSinIdXubio(facturas)
     if (sinId.length) {
       const msg = `Falta el id de Xubio de la factura ${sinId.join(', ')}: todavía no se subió a Xubio (o no se pudo leer su id). Subirla primero y volver a contabilizar el pago.`
-      if (envioReal) throw new ErrorHttp(422, msg)
+      if (envioReal) return json({ error: msg, codigo: 'FALTA_ID_XUBIO', facturas: sinId }, 422)
       notas.push(msg)
     }
   }
@@ -147,7 +162,7 @@ export default manejar(async (req) => {
       if (candidatas.length) {
         const { data: otras, error: eu } = await db.from('pagos').select('xubio_id').eq('empresa_id', pago.empresas.id).neq('id', pago.id).neq('estado', 'ANULADO')
           .in('xubio_id', [...candidatas, ...candidatas.map((c) => 'OP-' + c)])
-        if (eu) throw new Error(eu.message)
+        if (eu) { dbLog('pagos.xubio_id', eu); throw new Error('no se pudieron leer los pagos ya vinculados') }
         for (const o of (otras ?? []) as { xubio_id: string | null }[]) usadas.add(String(o.xubio_id ?? '').replace(/^OP-/, ''))
       }
       existente = pagoYaExiste(ops, proveedor.ID, datos.importe, usadas)
@@ -159,15 +174,15 @@ export default manejar(async (req) => {
       const detalle = `Ya está en Xubio (OP ${existente}, mismo proveedor e importe): no se vuelve a cargar`
       if (envioReal) {
         const { error: e4 } = await db.rpc('marcar_pago_contabilizado', { p_id: pago.id, p_cuenta: b.cuentaContable, p_forma: b.formaCargaXubio, p_xubio_id: `OP-${existente}`, p_usuario: u.nombre, p_rol: u.rol })
-        if (e4) throw new ErrorHttp(500, e4.message)
+        if (e4) throw rpcFalla('marcar_pago_contabilizado (ya en Xubio)', e4)
         const { error: e4b } = await db.from('pagos').update({ detalle_contabilizacion: detalle, ...origenNuevo }).eq('id', pago.id)
-        if (e4b) throw new ErrorHttp(500, `El pago quedó contabilizado con la OP ${existente} que ya estaba en Xubio, pero no se pudo guardar el detalle ni la cuenta de origen: ${e4b.message}`)
+        if (e4b) throw new ErrorHttp(500, `El pago quedó contabilizado con la OP ${existente} que ya estaba en Xubio, pero no se pudo guardar el detalle ni la cuenta de origen (${dbAviso('pagos.detalle (ya en Xubio)', e4b)})`)
         return json({ ok: true, id: `OP-${existente}`, enSeco: false, detalle })
       }
       const { error: e5 } = await db.rpc('marcar_pago_revisado', { p_id: pago.id, p_cuenta: b.cuentaContable, p_forma: b.formaCargaXubio, p_detalle: 'En seco: ' + detalle, p_usuario: u.nombre, p_rol: u.rol })
-      if (e5) throw new ErrorHttp(500, e5.message)
+      if (e5) throw rpcFalla('marcar_pago_revisado (ya en Xubio)', e5)
       const { error: e5b } = await db.from('pagos').update({ detalle_contabilizacion: 'En seco: ' + detalle, ...origenSiEsDelSistema }).eq('id', pago.id)
-      if (e5b) throw new ErrorHttp(500, `La prueba en seco terminó pero no se pudo guardar el detalle en el pago: ${e5b.message}`)
+      if (e5b) throw new ErrorHttp(500, `La prueba en seco terminó pero no se pudo guardar el detalle en el pago (${dbAviso('pagos.detalle (en seco, ya en Xubio)', e5b)})`)
       return json({ ok: true, id: 'EN-SECO', enSeco: true, detalle })
     }
   }
@@ -182,7 +197,7 @@ export default manejar(async (req) => {
       notas.push('no se pudo verificar si ya había una OP por el mismo importe')
     }
     const dup = ops ? opMismoImporte(ops, datos.importe) : null
-    if (dup) throw new ErrorHttp(409, `Posible duplicado: Xubio ya tiene la OP ${dup} por el mismo importe (±1) en ±2 días de la fecha. No se cargó. Si es otro pago, confirmar el duplicado y volver a contabilizar.`)
+    if (dup) return json({ codigo: 'POSIBLE_DUPLICADO', duplicado: { op: String(dup), importe: datos.importe, fecha: pago.fecha, forma: b.formaCargaXubio }, error: `Posible duplicado: Xubio ya tiene la OP ${dup} por el mismo importe (±1) en ±2 días de la fecha. No se cargó. Si es otro pago, confirmar el duplicado y volver a contabilizar.` }, 409)
   }
 
   if (b.confirmarDuplicado === true) notas.push('se confirmó a mano que no es un duplicado (no se buscó otra OP por el mismo importe)')
@@ -210,13 +225,13 @@ export default manejar(async (req) => {
 
   if (!envioReal || !t) {
     const { error: eL } = await db.from('xubio_log').insert({ empresa_id: pago.empresas.id, entidad: 'PAGO', entidad_id: pago.id, en_seco: true, request: { path, payload }, usuario: u.nombre })
-    if (eL) throw new ErrorHttp(500, `No se pudo escribir en el registro de Xubio: ${eL.message}. El pago no cambió.`)
+    if (eL) throw new ErrorHttp(500, `No se pudo escribir en el registro de Xubio (${dbAviso('xubio_log', eL)}). El pago no cambió.`)
     const detalle = `En seco: ${enFactura ? 'PAGO EN FACTURA' : b.formaCargaXubio} por ${datos.importe} contra ${cuentaOrigen.nombre}${notas.length ? ' (' + notas.join('; ') + ')' : ''}`
     const { error: e2 } = await db.rpc('marcar_pago_revisado', { p_id: pago.id, p_cuenta: b.cuentaContable, p_forma: b.formaCargaXubio, p_detalle: detalle, p_usuario: u.nombre, p_rol: u.rol })
-    if (e2) throw new ErrorHttp(500, e2.message)
+    if (e2) throw rpcFalla('marcar_pago_revisado', e2)
     const { error: e2b } = await db.from('pagos').update({ detalle_contabilizacion: detalle, ...origenSiEsDelSistema }).eq('id', pago.id)
-    if (e2b) throw new ErrorHttp(500, `La prueba en seco terminó pero no se pudo guardar el detalle en el pago: ${e2b.message}`)
-    return json({ ok: true, id: 'EN-SECO', enSeco: true, detalle })
+    if (e2b) throw new ErrorHttp(500, `La prueba en seco terminó pero no se pudo guardar el detalle en el pago (${dbAviso('pagos.detalle (en seco)', e2b)})`)
+    return json({ ok: true, id: 'EN-SECO', enSeco: true, detalle, ...(notas.length ? { avisos: notas } : {}) })
   }
 
   // Reserva atómica: solo un envío real por pago. Si dos clics o un reintento llegan juntos, el
@@ -228,7 +243,7 @@ export default manejar(async (req) => {
     .in('estado', ['CARGADO', 'REVISADO'])
     .is('envio_xubio_en', null)
     .select('id')
-  if (eRes) throw new ErrorHttp(500, `No se pudo reservar el pago para el envío: ${eRes.message}. No se envió nada a Xubio; se puede reintentar.`)
+  if (eRes) throw new ErrorHttp(500, `No se pudo reservar el pago para el envío (${dbAviso('pagos.reserva', eRes)}). No se envió nada a Xubio; se puede reintentar.`)
   if (!reservado?.length)
     throw new ErrorHttp(409, 'Este pago ya se está enviando a Xubio o quedó un envío sin confirmar. Revisá en Xubio si el comprobante existe y resolvelo desde la tarjeta del pago ("Envío a Xubio sin confirmar").')
 
@@ -239,7 +254,7 @@ export default manejar(async (req) => {
   const sinConfirmar = async (motivo: string): Promise<ErrorHttp> => {
     const { error: eS } = await db.from('pagos').update({ cuenta_contable: b.cuentaContable, forma_carga_xubio: b.formaCargaXubio, ...origenNuevo, gestion: 'SISTEMA', detalle_contabilizacion: `Envío a Xubio sin confirmar: ${motivo}` }).eq('id', pago.id)
     // Si esto falla, la reserva (envio_xubio_en) ya está puesta: el pago sigue trabado y no se puede reenviar.
-    const extra = eS ? ` Además no se pudo anotar el aviso en el pago (${eS.message}); sigue reservado.` : ''
+    const extra = eS ? ` Además no se pudo anotar el aviso en el pago (${dbAviso('pagos.sin_confirmar', eS)}); sigue reservado.` : ''
     return new ErrorHttp(502, `${motivo} El pago queda trabado: buscá el comprobante en Xubio (${pago.empresas.nombre}) y resolvelo desde la tarjeta del pago.${extra}`)
   }
 
@@ -249,17 +264,16 @@ export default manejar(async (req) => {
   } catch (e) {
     const motivo = e instanceof Error ? e.message : String(e)
     const { error: eL1 } = await db.from('xubio_log').insert({ empresa_id: pago.empresas.id, entidad: 'PAGO', entidad_id: pago.id, en_seco: false, request: { path, payload }, response: { error: motivo }, usuario: u.nombre })
-    throw await sinConfirmar(`${motivo}: no se sabe si Xubio creó el comprobante.${eL1 ? ` (Tampoco se pudo escribir en el registro: ${eL1.message}.)` : ''}`)
+    throw await sinConfirmar(`${motivo}: no se sabe si Xubio creó el comprobante.${eL1 ? ` (Tampoco se pudo escribir en el registro: ${dbAviso('xubio_log (error)', eL1)}.)` : ''}`)
   }
   // El registro es auditoría: si falla no se corta (Xubio ya contestó y hay que guardar su id); se avisa en el resultado.
   const { error: eL2 } = await db.from('xubio_log').insert({ empresa_id: pago.empresas.id, entidad: 'PAGO', entidad_id: pago.id, en_seco: false, request: { path, payload }, response: r.body, http_status: r.status, usuario: u.nombre })
-  const avisoLog = eL2 ? `no se pudo escribir en el registro de Xubio (${eL2.message})` : ''
-  if (eL2) console.error('contabilizar: xubio_log', pago.id, eL2.message)
+  const avisoLog = eL2 ? `no se pudo escribir en el registro de Xubio (${dbAviso('xubio_log (respuesta)', eL2)})` : ''
   if (r.status >= 400 && r.status < 500) {
     // Rechazo claro de Xubio: no se creó nada, se libera la reserva para corregir y reintentar.
     const { error: eLib } = await db.from('pagos').update({ envio_xubio_en: null }).eq('id', pago.id)
     const rechazo = `Xubio rechazó el comprobante (${r.status}): ${typeof r.body === 'string' ? r.body.slice(0, 200) : JSON.stringify(r.body).slice(0, 200)}`
-    if (eLib) throw new ErrorHttp(500, `${rechazo}. Además no se pudo liberar la reserva del pago (${eLib.message}): resolverlo desde la tarjeta del pago ("Envío a Xubio sin confirmar").`)
+    if (eLib) throw new ErrorHttp(500, `${rechazo}. Además no se pudo liberar la reserva del pago (${dbAviso('pagos.liberar', eLib)}): resolverlo desde la tarjeta del pago ("Envío a Xubio sin confirmar").`)
     throw new ErrorHttp(502, rechazo)
   }
   // 5xx o 2xx sin id: no se sabe si Xubio lo creó. La reserva queda puesta para que nadie reintente a ciegas.
@@ -268,13 +282,13 @@ export default manejar(async (req) => {
   if (!id) throw await sinConfirmar('Xubio aceptó el envío pero no devolvió un id.')
   const { error: e3 } = await db.rpc('marcar_pago_contabilizado', { p_id: pago.id, p_cuenta: b.cuentaContable, p_forma: b.formaCargaXubio, p_xubio_id: id, p_usuario: u.nombre, p_rol: u.rol })
   // Con la reserva puesta el pago no se puede reenviar; el mensaje trae el id para vincularlo a mano.
-  if (e3) throw new ErrorHttp(500, `Xubio aceptó (${id}) pero no se pudo marcar el pago: ${e3.message}. No reenviar: el pago sigue reservado; vincularlo con ese id desde la tarjeta del pago.${avisoLog ? ' Además: ' + avisoLog + '.' : ''}`)
+  if (e3) throw new ErrorHttp(500, `Xubio aceptó (${id}) pero no se pudo marcar el pago (${dbAviso('marcar_pago_contabilizado', e3)}). No reenviar: el pago sigue reservado; vincularlo con ese id desde la tarjeta del pago.${avisoLog ? ' Además: ' + avisoLog + '.' : ''}`)
   if (avisoLog) notas.push(avisoLog)
   if (origenNuevo.cuenta_origen) {
     const { error: eO2 } = await db.from('pagos').update(origenNuevo).eq('id', pago.id)
-    if (eO2) notas.push(`el pago quedó contabilizado pero no se pudo guardar la cuenta de origen (${eO2.message}): corregirla en la tarjeta`)
+    if (eO2) notas.push(`el pago quedó contabilizado pero no se pudo guardar la cuenta de origen (${dbAviso('pagos.cuenta_origen (final)', eO2)}): corregirla en la tarjeta`)
   }
-  return json({ ok: true, id, enSeco: false, detalle: notas.join('; ') || undefined })
+  return json({ ok: true, id, enSeco: false, detalle: notas.join('; ') || undefined, ...(notas.length ? { avisos: notas } : {}) })
 })
 
 export const config: Config = { path: '/api/contabilizar' }

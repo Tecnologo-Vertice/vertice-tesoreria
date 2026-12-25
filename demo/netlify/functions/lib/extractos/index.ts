@@ -5,8 +5,9 @@
 import { abrirArchivo } from './abrir'
 import { brubankXlsx } from './brubank-xlsx'
 import { chubutCsv } from './chubut-csv'
-import { credicoopXls } from './credicoop-xls'
+import { credicoopCsv, credicoopXls } from './credicoop-xls'
 import { galiciaXlsx } from './galicia-xlsx'
+import { genericoPorEncabezados } from './generico'
 import { hipotecarioCsv } from './hipotecario-csv'
 import { hipotecarioFciPdf } from './hipotecario-fci-pdf'
 import { icbcCsv } from './icbc-csv'
@@ -23,7 +24,7 @@ export type { CuentaLeida, LecturaExtracto, MovimientoExtracto, ParteCuenta, Sal
 
 /** Formatos probados con un ejemplo real del banco (estructura) y fixtures ficticios. */
 // santanderCsv, icbcCsv y chubutCsv (0044, 02/12/2026): portados de VBI+ (iebParse_) sin archivo real en el repo; validar con el primero.
-export const LECTORES: Lector[] = [hipotecarioCsv, hipotecarioFciPdf, brubankXlsx, credicoopXls, galiciaXlsx, macroXls, macroFciXls, santanderCsv, icbcCsv, icbcFciCsv, chubutCsv]
+export const LECTORES: Lector[] = [hipotecarioCsv, hipotecarioFciPdf, brubankXlsx, credicoopXls, credicoopCsv, galiciaXlsx, macroXls, macroFciXls, santanderCsv, icbcCsv, icbcFciCsv, chubutCsv]
 
 /** Formatos del grupo que todavía no tienen lector porque no hay un archivo de ejemplo. No se inventan. */
 export const PENDIENTES: { banco: Banco; formato: string; nota: string }[] = [
@@ -50,6 +51,18 @@ export function leerExtracto(nombre: string, bytes: Uint8Array, opciones: Opcion
     }
   })
   if (!candidatos.length) {
+    // Ningún banco conocido lo reconoce: lector genérico por encabezados (CSV, Excel o página web guardada como Excel), como el Apps Script.
+    if (a.tipo !== 'PDF' && genericoPorEncabezados.tipos.includes(a.tipo)) {
+      let g: ReturnType<Lector['leer']> | null = null
+      try {
+        if (genericoPorEncabezados.reconoce(a)) g = genericoPorEncabezados.leer(a, opciones)
+      } catch (e) {
+        if (!(e instanceof ErrorExtracto)) throw e
+      }
+      if (g) {
+        return { formato: genericoPorEncabezados.formato, banco: genericoPorEncabezados.banco, tenencia: false, cuentas: g.cuentas, avisos: g.avisos, hash: huellaArchivo(bytes), tipoArchivo: a.tipo }
+      }
+    }
     const conocidos = LECTORES.map((l) => l.formato).join(', ')
     const faltan = PENDIENTES.map((p) => `${p.banco} ${p.formato}`).join('; ')
     throw new ErrorExtracto(`No se reconoce el formato del archivo (${a.tipo}). Se leen: ${conocidos}. Sin lector todavía: ${faltan}`)

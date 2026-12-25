@@ -5,6 +5,7 @@
 //   GET  ?accion=tomarCorrida     → { ok, tomada, ... }       marca el pedido como tomado
 //   GET  ?accion=pendientes       → { ok, grupos, bloqueados }
 //   GET  ?accion=debitos&dias=45  → { ok, candidatos, bloqueados, ralpharmaOmitidos, desde }
+//   GET  ?accion=subidos&dias=30  → { ok, subidos }          órdenes de pago que subió el robot (reverificación de las 17 h). Solo con el envío real encendido
 //   POST ?accion=resultado        body { resultados: [...] } | { aviso, detalle }  → { ok, registrados, ... }
 //   POST ?accion=resultadoDebito  body { resultados: [...] }                       → { ok, registrados, ... }
 //
@@ -19,7 +20,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { json } from './comun'
 import { conBloqueo } from './xubio-ida-vuelta'
 
-const ACCIONES_GET = ['estado', 'tomarCorrida', 'pendientes', 'debitos']
+const ACCIONES_GET = ['estado', 'tomarCorrida', 'pendientes', 'debitos', 'subidos']
 const ACCIONES_POST = ['resultado', 'resultadoDebito']
 /** Un robot manda unas decenas de resultados por vez: más que esto es un error o un abuso. */
 const MAX_RESULTADOS = 500
@@ -117,6 +118,14 @@ export async function atenderRobot(req: Request, db: () => SupabaseClient, op: O
       case 'debitos': {
         const dias = Number(url.searchParams.get('dias')) || 45
         salida = await rpc<Record<string, unknown>>(cliente, 'robot_candidatos_debito', { p_org: org, p_dias: Math.max(1, Math.min(Math.trunc(dias), 365)), p_empresas: null })
+        break
+      }
+      case 'subidos': {
+        // Reverificación de las 17 h (robotSubidos_ del Apps Script): solo lectura. Detrás de ROBOT_ECHEQS_ENVIO_REAL, como todo lo del robot:
+        // apagado, el robot no recibe nada que reverificar (lista vacía).
+        const dias = Number(url.searchParams.get('dias')) || 30
+        const subidos = op.envioReal ? await rpc<unknown[]>(cliente, 'robot_subidos', { p_org: org, p_dias: Math.max(1, Math.min(Math.trunc(dias), 365)) }) : []
+        salida = { subidos }
         break
       }
       case 'resultado':

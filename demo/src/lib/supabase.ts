@@ -17,6 +17,17 @@ export async function tokenSesion(): Promise<string> {
   return t
 }
 
+/** Error de una función de Netlify: además del mensaje trae el estado HTTP y el cuerpo (algunos llevan un código para que la pantalla actúe). */
+export class ErrorFuncion extends Error {
+  status: number
+  cuerpo: unknown
+  constructor(mensaje: string, status: number, cuerpo: unknown) {
+    super(mensaje)
+    this.status = status
+    this.cuerpo = cuerpo
+  }
+}
+
 export async function llamarFuncion<T>(ruta: string, body: unknown): Promise<T> {
   const token = await tokenSesion()
   const r = await fetch(`/api/${ruta}`, {
@@ -33,7 +44,7 @@ export async function llamarFuncion<T>(ruta: string, body: unknown): Promise<T> 
   }
   if (!r.ok) {
     const msg = (json as { error?: string } | null)?.error ?? texto ?? `HTTP ${r.status}`
-    throw new Error(msg)
+    throw new ErrorFuncion(msg, r.status, json)
   }
   return json as T
 }

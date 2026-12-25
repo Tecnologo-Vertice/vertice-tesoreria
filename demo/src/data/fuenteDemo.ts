@@ -6,7 +6,7 @@ import type { AlcanceProyeccion, CambioLinea, DatosTesoreria, NuevaProyeccion, N
 import type { CategoriaMovimiento, Cheque, MovimientoBancario, OrigenSaldo, Proyeccion, RefLinea, TipoPagoFactura } from '../types'
 import { pendientesXubioDemo, reglaPara, renglonGastoMes, tesoreriaInicial, vistaTesoreria, type EstadoTesoreria } from './tesoreriaDemo'
 import { clasificarImporte, type LineaPlanilla } from '../lib/gastosMes'
-import { diaHabilAnterior, diasDelMes, estadoSinRegla, ocurrenciasProyeccion, resumenDias, textoBanco } from '../lib/tesoreria'
+import { diaHabilAnterior, diasDelMes, estadoSinRegla, ocurrenciasProyeccion, patronEnTexto, resumenDias, textoBanco, textoParaRegla } from '../lib/tesoreria'
 import type { Datos, DatosAprobacion, ResultadoAprobacion, ResultadoVinculo, DatosContabilizacion, DatosEdicion, DatosLiberacion, DatosYaPagada, Fuente, ResultadoLiberacion, ResultadoYaPagada, ResultadoEdicion, NuevoPago, ProyeccionParaPago, ResultadoSubida, ResultadoXubio, ResultadoXubioFactura } from './fuente'
 import {
   auditoriaInicial,
@@ -20,7 +20,7 @@ import {
   PROVEEDORES,
 } from './demo'
 import { leerComprobante as leerSimulado, registrarEnXubio } from '../lib/ia'
-import { addDays, iso, parseIso, pendiente } from '../lib/format'
+import { addDays, iso, nroComprobante, parseIso, pendiente } from '../lib/format'
 import { esperaFactura } from '../lib/pagos'
 import { controlCuitDemo } from '../lib/controlCuit'
 import { puede } from '../lib/permisos'
@@ -341,7 +341,8 @@ export class FuenteDemo implements Fuente {
     const p = this.e.pagos.find((x) => x.id === id)
     if (!p) throw new Error('Pago inexistente')
     if (!motivo.trim()) throw new Error('Falta el motivo de la anulación')
-    if (!['CARGADO', 'REVISADO', 'PENDIENTE_RALPHARMA'].includes(p.estado)) throw new Error(`Un pago ${p.estado} no se anula acá: si ya está en Xubio, anulalo primero en Xubio`)
+    if (p.estado === 'CONCILIADO') throw new Error('Este pago ya está conciliado con el banco: primero hay que desconciliarlo')
+    if (!['CARGADO', 'REVISADO', 'PENDIENTE_RALPHARMA', 'CONTABILIZADO'].includes(p.estado)) throw new Error(`Un pago ${p.estado} no se anula acá`)
     let restante = p.importe
     this.e.facturas = this.e.facturas.map((f): Factura => {
       if (!p.facturaIds.includes(f.id) || restante <= 0) return f
@@ -460,9 +461,24 @@ export class FuenteDemo implements Fuente {
     return []
   }
 
-  async contabilizarPago(id: string, d: DatosContabilizacion, u: Usuario): Promise<ResultadoXubio> {
+  async contabilizarPago(id: string, dEntrada: DatosContabilizacion, u: Usuario): Promise<ResultadoXubio> {
+    const { confirmarDuplicado: _confirmado, ...d } = dEntrada
+    void _confirmado
     const p = this.e.pagos.find((x) => x.id === id)
     if (!p) return { ok: false, error: 'Pago inexistente' }
+    // Como el envío real: una OP no sale si a una de sus facturas le falta el id de Xubio (la subida falló)...
+    if (d.formaCargaXubio === 'ORDEN_PAGO') {
+      const sinId = this.e.facturas.filter((f) => p.facturaIds.includes(f.id) && !f.xubioId && f.estadoXubio === 'ERROR').map((f) => nroComprobante(f.puntoVenta, f.numero))
+      if (sinId.length)
+        return { ok: false, codigo: 'FALTA_ID_XUBIO', facturas: sinId, error: `Falta el id de Xubio de la factura ${sinId.join(', ')}: todavía no se subió a Xubio (o no se pudo leer su id). Subirla primero y volver a contabilizar el pago.` }
+    }
+    // ...y una salida de fondos o un asiento frena si Xubio ya tiene una OP por el mismo importe (±1) en ±2 días.
+    if (d.formaCargaXubio !== 'ORDEN_PAGO' && dEntrada.confirmarDuplicado !== true) {
+      const dif = (x: string) => Math.abs(parseIso(x).getTime() - parseIso(p.fecha).getTime()) / 86_400_000
+      const otro = this.e.pagos.find((x) => x.id !== p.id && x.empresaId === p.empresaId && x.estado === 'CONTABILIZADO' && /^OP-/.test(x.xubioId ?? '') && Math.abs(x.importe - p.importe) <= 1 && dif(x.fecha) <= 2)
+      if (otro)
+        return { ok: false, codigo: 'POSIBLE_DUPLICADO', duplicado: { op: String(otro.xubioId).replace(/^OP-/, ''), importe: p.importe, fecha: p.fecha, forma: d.formaCargaXubio }, error: `Posible duplicado: Xubio ya tiene la OP ${String(otro.xubioId).replace(/^OP-/, '')} por el mismo importe (±1) en ±2 días de la fecha. No se cargó. Si es otro pago, confirmar el duplicado y volver a contabilizar.` }
+    }
     const r = await registrarEnXubio({ ...p, ...d, cuentaOrigen: d.cuentaOrigen || p.cuentaOrigen })
     if (!r.ok) return { ok: false, error: r.error }
     this.e.pagos = this.e.pagos.map((x): Pago =>
@@ -698,7 +714,7 @@ export class FuenteDemo implements Fuente {
     const comprobante = categoria === 'GASTO_BANCARIO'
     const destino = comprobante ? 'COMPROBANTE' : asiento ? 'ASIENTO' : 'NINGUNO'
     if (aprender?.trim()) {
-      if (!textoBanco(mv.descripcion).includes(textoBanco(aprender))) throw new Error('El texto a aprender no está en la descripción del movimiento')
+      if (!patronEnTexto(textoParaRegla(mv.descripcion, mv.referencia), aprender)) throw new Error('El texto a aprender no está en la descripción del movimiento')
       this.t.reglas = [
         ...this.t.reglas,
         { orden: 5, patrones: [textoBanco(aprender)], sentido: mv.importe < 0 ? 'DEBITO' : 'CREDITO', categoria, cuenta: cuenta ?? undefined, destino },
@@ -824,6 +840,21 @@ export class FuenteDemo implements Fuente {
     this.commit()
   }
 
+  /** Igual que cambiar_estado_cheque (0064): Devolución, Vencido o Roll de un cheque abierto, o volver a abrirlo. */
+  async cambiarEstadoCheque(id: string, estado: 'DEVOLUCION' | 'VENCIDO' | 'ROLL' | 'EMITIDO', motivo: string, u: Usuario) {
+    this.exigirRol(u, ['TESORERIA', 'ADMINISTRACION', 'ADMIN'])
+    const ch = this.t.cheques.find((x) => x.id === id)
+    if (!ch) throw new Error('Cheque inexistente')
+    if (estado === 'EMITIDO') {
+      if (ch.estado !== 'DEVOLUCION' && ch.estado !== 'VENCIDO' && ch.estado !== 'ROLL') throw new Error(`El cheque está ${ch.estado}: solo se vuelve a abrir uno en Devolución, Vencido o Roll`)
+    } else if (ch.estado !== 'EMITIDO' && ch.estado !== 'ENTREGADO') {
+      throw new Error(`El cheque está ${ch.estado}: solo se cambia el estado de uno abierto`)
+    }
+    this.t.cheques = this.t.cheques.map((x): Cheque => (x.id === id ? { ...x, estado } : x))
+    this.log(u, { accion: 'CHEQUE_ESTADO', entidad: 'CHEQUE', entidadId: id, detalle: `${ch.numero} · ${ch.estado} → ${estado}${motivo.trim() ? ' · ' + motivo.trim() : ''}` })
+    this.commit()
+  }
+
   /** Igual que marcar_anulacion_xubio_manual (0029). La demo modela cheques y pagos; no tiene asientos anulados. */
   async marcarAnulacionXubioManual(tipo: 'PAGO' | 'CHEQUE' | 'ASIENTO', id: string, nota: string, u: Usuario) {
     this.exigirRol(u, ['ADMINISTRACION', 'ADMIN'])
@@ -897,7 +928,7 @@ export class FuenteDemo implements Fuente {
   }
 
   async ajustarLineaFlujo(ref: RefLinea, cambio: CambioLinea, motivo: string, u: Usuario) {
-    this.exigirRol(u, ['ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
+    this.exigirRol(u, ['TESORERIA', 'ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
     if (!motivo.trim()) throw new Error('Falta el motivo')
     const empresa = this.empresaDeLinea(ref)
     if (ref.origenTipo === 'FACTURA' && !['ANTICIPO', 'SALDO'].includes(ref.ocurrencia)) throw new Error('Ocurrencia de factura inválida')
@@ -932,7 +963,7 @@ export class FuenteDemo implements Fuente {
   }
 
   async restaurarLineaFlujo(ref: RefLinea, u: Usuario) {
-    this.exigirRol(u, ['ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
+    this.exigirRol(u, ['TESORERIA', 'ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
     this.empresaDeLinea(ref)
     const ahora = new Date().toISOString()
     this.t.ajustes = this.t.ajustes.map((a) =>
@@ -944,7 +975,7 @@ export class FuenteDemo implements Fuente {
 
   async crearProyeccion(p0: NuevaProyeccion, u: Usuario): Promise<string> {
     let p = p0
-    this.exigirRol(u, ['ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
+    this.exigirRol(u, ['TESORERIA', 'ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
     const fila = this.t.filas.find((f) => f.id === p.filaId)
     const unidad = this.t.unidades.find((x) => x.id === p.unidadId)
     if (!fila || !unidad || fila.unidadId !== p.unidadId || unidad.empresaId !== p.empresaId) throw new Error('La fila no es de esa unidad o la unidad no es de esa empresa')
@@ -966,7 +997,7 @@ export class FuenteDemo implements Fuente {
 
   /** Como cambiar_proyeccion() (0038): solo esta ocurrencia, o esta y las siguientes (corta la serie y crea otra). */
   async cambiarProyeccion(id: string, ocurrencia: string, alcance: AlcanceProyeccion, accion: 'EDITAR' | 'BORRAR', cambio: { importe?: number; fecha?: string }, motivo: string, u: Usuario): Promise<string | null> {
-    this.exigirRol(u, ['ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
+    this.exigirRol(u, ['TESORERIA', 'ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
     if (!motivo.trim()) throw new Error('Falta el motivo')
     const borrar = accion === 'BORRAR'
     if (!borrar && cambio.importe === undefined && !cambio.fecha) throw new Error('No hay nada para cambiar: falta el importe o la fecha')
@@ -1028,7 +1059,7 @@ export class FuenteDemo implements Fuente {
 
   /** Como marcar_fila_flujo() (0038): solo una fila de personas físicas por unidad, y solo de cuenta. */
   async marcarFilaFlujo(filaId: string, manual: boolean, personaFisica: boolean, u: Usuario) {
-    this.exigirRol(u, ['ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
+    this.exigirRol(u, ['TESORERIA', 'ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
     const f = this.t.filas.find((x) => x.id === filaId)
     if (!f) throw new Error('La fila no existe')
     if (f.tipo !== 'CUENTA' && f.tipo !== 'APERTURA') throw new Error('Solo las filas de cuenta se marcan')
@@ -1040,7 +1071,7 @@ export class FuenteDemo implements Fuente {
 
   /** Como sacar_fotos_flujo() (0038): una foto por unidad y por mes; si ya hay una (que no sea parcial) no se saca otra, salvo que se fuerce. */
   async sacarFotoFlujo(forzar: boolean, u: Usuario): Promise<{ unidad: string; resultado: string }[]> {
-    this.exigirRol(u, ['ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
+    this.exigirRol(u, ['TESORERIA', 'ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
     const hoyIso = iso(new Date())
     const mes = hoyIso.slice(0, 7)
     const txt = `${hoyIso.slice(5, 7)}/${hoyIso.slice(0, 4)}`
@@ -1069,7 +1100,7 @@ export class FuenteDemo implements Fuente {
 
   /** Como cargar_gastos_mes() (0043 y 0050): reemplaza la carga anterior de la unidad y cruza cada renglón con las facturas por pagar. */
   async cargarGastosMes(unidadId: string, anio: number, mes: number, archivo: string, lineas: LineaPlanilla[], u: Usuario) {
-    this.exigirRol(u, ['ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
+    this.exigirRol(u, ['TESORERIA', 'ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
     const un = this.t.unidades.find((x) => x.id === unidadId)
     if (!un) throw new Error('La unidad no existe')
     if (mes < 1 || mes > 12 || anio < 2000 || anio > 2100) throw new Error('El mes o el año de la planilla no es válido')
@@ -1119,7 +1150,7 @@ export class FuenteDemo implements Fuente {
   }
 
   async cancelarProyeccion(id: string, motivo: string, u: Usuario) {
-    this.exigirRol(u, ['ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
+    this.exigirRol(u, ['TESORERIA', 'ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
     if (!motivo.trim()) throw new Error('Falta el motivo')
     if (!this.t.proyecciones.some((p) => p.id === id)) throw new Error('Proyección inexistente')
     this.t.proyecciones = this.t.proyecciones.map((p) => (p.id === id ? { ...p, estado: 'CANCELADA', nota: [p.nota, motivo].filter(Boolean).join(' · ') } : p))
@@ -1128,7 +1159,7 @@ export class FuenteDemo implements Fuente {
   }
 
   async cambiarEstadoProyeccion(id: string, estado: 'ACTIVA' | 'PAUSADA', u: Usuario) {
-    this.exigirRol(u, ['ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
+    this.exigirRol(u, ['TESORERIA', 'ADMINISTRACION', 'CONTROLLER', 'ADMIN'])
     if (estado !== 'ACTIVA' && estado !== 'PAUSADA') throw new Error('El estado tiene que ser ACTIVA o PAUSADA')
     const p = this.t.proyecciones.find((x) => x.id === id)
     if (!p) throw new Error('Proyección inexistente')

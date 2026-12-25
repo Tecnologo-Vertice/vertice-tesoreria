@@ -63,8 +63,14 @@ export function sugerirCuenta(args: {
   return { cuenta: undefined, origen: 'IA', confianza: 0.3, motivo: 'Sin pistas suficientes; completar a mano' }
 }
 
-export function formaDeCarga(facturas: Factura[], descripcion: string): Pago['formaCargaXubio'] {
+/**
+ * Forma de carga por defecto. `esperaFactura` = pago a un proveedor conocido que todavía espera su factura (SIN_FC_ESPERA en el Apps Script,
+ * PagoFactura.js:562 y XubioPagos.js:390): sale como orden de pago al proveedor, no como asiento ni salida de fondos (B-P11).
+ * Sin ese dato queda como siempre. La pantalla de Pagos tiene que pasarlo (hoy no lo hace).
+ */
+export function formaDeCarga(facturas: Factura[], descripcion: string, opciones: { esperaFactura?: boolean } = {}): Pago['formaCargaXubio'] {
   if (facturas.length) return 'ORDEN_PAGO'
+  if (opciones.esperaFactura) return 'ORDEN_PAGO'
   // VEP de ARCA: salida de fondos, como en VBI+ (v163). Antes iba como asiento manual.
   if (esVep(descripcion)) return 'SALIDA_FONDOS'
   if (/impuesto|sueldo/i.test(descripcion)) return 'ASIENTO_MANUAL'

@@ -93,7 +93,9 @@ const PERDIDAS = {
 await como('teso@prueba.com')
 for (const [n, [sql, p]] of Object.entries(PERDIDAS)) {
   const e = await error(sql, p)
-  check(`[1] Tesorería no puede ${n}`, e !== null && ROL.test(e), e ?? 'no falló')
+  // (0064) Tesorería volvió a poder mover y ajustar el Flujo, como en el Apps Script; el saldo manual sigue sin ser suyo.
+  if (n === 'registrar_saldo') check(`[1] Tesorería no puede ${n}`, e !== null && ROL.test(e), e ?? 'no falló')
+  else check(`[1] (0064) Tesorería puede ${n} (no falla por el rol)`, e === null || !ROL.test(e), e ?? '')
 }
 for (const quien of ['dir@prueba.com', 'aprob@prueba.com']) {
   await como(quien)

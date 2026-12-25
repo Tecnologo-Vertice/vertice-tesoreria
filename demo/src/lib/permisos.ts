@@ -10,8 +10,9 @@ const PERMISOS: Record<Accion, Rol[]> = {
   PAGAR: ['TESORERIA', 'ADMINISTRACION', 'ADMIN'],
   CONTABILIZAR: ['ADMINISTRACION', 'ADMIN'],
   ANULAR_PAGO: ['TESORERIA', 'ADMINISTRACION', 'ADMIN'],
-  // Mover, eliminar y restaurar líneas, proyecciones, filas manuales, gastos del mes y fotos del Flujo (0048). Tesorería y Dirección solo miran.
-  EDITAR_FLUJO: ['ADMINISTRACION', 'CONTROLLER', 'ADMIN'],
+  // Mover, eliminar y restaurar líneas, proyecciones, filas manuales, gastos del mes y fotos del Flujo. Como en el Apps Script, Tesorería también
+  // (0064, vuelve a lo de antes de la 0048); Dirección solo mira.
+  EDITAR_FLUJO: ['TESORERIA', 'ADMINISTRACION', 'CONTROLLER', 'ADMIN'],
   // Cambiar fechas de una factura (vencimiento, fecha de pago, saldo). Tesorería carga pagos pero no mueve fechas (0048).
   CAMBIAR_FECHAS: ['APROBADOR', 'ADMINISTRACION', 'ADMIN'],
   // Saldo manual / tenencia de una cuenta: es el punto de partida del Flujo (0048).

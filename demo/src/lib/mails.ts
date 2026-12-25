@@ -87,6 +87,8 @@ export function armarMails(e: EntradaMails): MailProveedor[] {
     const g: Grupo = grupos.get(clave) ?? { proveedorId: f.proveedorId, proveedor: prov?.nombre ?? '', cuit: prov?.cuit ?? '', to, from, empresa, docs: [], pagos: new Map<string, Pago>(), links: [] }
     grupos.set(clave, g)
     g.docs.push(f)
+    // Como el Apps Script: además de los links de los pagos, los que la factura trae en su fila (URLS_COMPROBANTE_PAGO_JSON).
+    for (const c of f.comprobantesPago ?? []) if (/^https?:\/\//i.test(c.url ?? '') && !g.links.includes(c.url)) g.links.push(c.url)
     if (!esNc(f)) for (const p of vivos.filter((p) => p.facturaIds.includes(f.id))) g.pagos.set(p.id, p)
   }
   const out: MailProveedor[] = []
@@ -150,5 +152,6 @@ export function armarMails(e: EntradaMails): MailProveedor[] {
 /** Link para abrir el borrador en Gmail, en la cuenta del remitente. */
 export function linkGmail(m: Pick<MailProveedor, 'from' | 'to' | 'subject' | 'body'>, to = m.to): string {
   const q = new URLSearchParams({ authuser: m.from, view: 'cm', fs: '1', to, su: m.subject, body: m.body })
-  return `https://mail.google.com/mail/?${q.toString()}`
+  // Igual que el Apps Script: abre Gmail en la cuenta puntual del remitente.
+  return `https://mail.google.com/mail/u/${encodeURIComponent(m.from)}/?${q.toString()}`
 }

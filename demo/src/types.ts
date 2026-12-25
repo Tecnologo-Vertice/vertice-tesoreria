@@ -110,6 +110,8 @@ export interface Factura {
   yaPagadaSegunAdmin?: string
   /** "Preparado en Gmail dd/mm/aaaa hh:mm" (mail al proveedor armado y abierto por Tesorería). */
   mailEnviado?: string
+  /** Links de comprobantes de pago guardados en la fila de la factura (URLS_COMPROBANTE_PAGO_JSON del Apps Script). Se suman al mail al proveedor. */
+  comprobantesPago?: { url: string; nombre?: string }[]
   /** Notas de crédito aplicadas a esta factura. */
   ncAplicadas?: { ncId: string; importe: number }[]
   /** Forma de pago (definir_pago_factura): cuenta corriente, anticipado o anticipo % + cuenta corriente. */
@@ -187,6 +189,8 @@ export interface Pago {
   bancoOrigen?: string
   numeroCuenta?: string
   proveedorDestino?: string
+  /** Transferencia entre cuentas propias cargada como pago (0062): asiento manual, cuentaContable = banco de destino. */
+  entreCuentas?: boolean
   tipoCheque?: string
   /** Proyección del Flujo que cubre este pago (0041): cuál, qué ocurrencia, cuánto descontó y si la dio de baja. */
   proyeccionId?: string
@@ -443,7 +447,7 @@ export interface Extracto {
 }
 
 export type TipoCheque = 'FISICO' | 'ECHEQ' | 'PAGARE'
-export type EstadoCheque = 'EMITIDO' | 'ENTREGADO' | 'DEBITADO' | 'ANULADO' | 'RECHAZADO'
+export type EstadoCheque = 'EMITIDO' | 'ENTREGADO' | 'DEBITADO' | 'ANULADO' | 'RECHAZADO' | 'DEVOLUCION' | 'VENCIDO' | 'ROLL'
 
 export interface Cheque {
   id: string

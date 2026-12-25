@@ -2,6 +2,7 @@
 // realidad es otra cosa) y ofrece sus vistas (filas de la primera hoja, texto) a los lectores.
 
 import { decodificar, leerCsv } from './csv'
+import { esHtml, leerTablaHtml } from './html'
 import { textoPdf } from './pdf'
 import { ErrorExtracto, type ArchivoAbierto, type FilaPlanilla, type TipoArchivo } from './tipos'
 import { esCfb, leerXls } from './xls'
@@ -17,9 +18,8 @@ export function tipoDeArchivo(b: Uint8Array): TipoArchivo {
   const raros = muestra.filter((x) => x < 0x09 || (x > 0x0d && x < 0x20)).length
   if (raros > muestra.length * 0.01) throw new ErrorExtracto('No se reconoce el tipo de archivo (no es CSV, Excel ni PDF)')
   const inicio = new TextDecoder('latin1').decode(b.subarray(0, 512)).trimStart().toLowerCase()
-  if (inicio.startsWith('<html') || inicio.startsWith('<!doctype html') || inicio.startsWith('<table')) {
-    throw new ErrorExtracto('El archivo es una página web guardada como Excel: abrilo y guardalo como .xlsx, o bajá el CSV')
-  }
+  // Una página web guardada como Excel (.xls que en realidad es HTML con una tabla): se lee la tabla.
+  if (esHtml(inicio)) return 'HTML'
   return 'CSV'
 }
 
@@ -36,12 +36,13 @@ export function abrirArchivo(nombre: string, bytes: Uint8Array): ArchivoAbierto 
       if (tipo === 'XLSX') filas = leerXlsx(bytes)[0].filas
       else if (tipo === 'XLS') filas = leerXls(bytes)[0]?.filas ?? []
       else if (tipo === 'CSV') filas = leerCsv(this.texto())
+      else if (tipo === 'HTML') filas = leerTablaHtml(this.texto())
       else filas = []
       return filas
     },
     texto() {
       if (texto != null) return texto
-      if (tipo === 'CSV') texto = decodificar(bytes)
+      if (tipo === 'CSV' || tipo === 'HTML') texto = decodificar(bytes)
       else if (tipo === 'PDF') texto = textoPdf(bytes).join('\n')
       else texto = this.filas().map((f) => f.map((c) => (c == null ? '' : String(c))).join('\t')).join('\n')
       return texto

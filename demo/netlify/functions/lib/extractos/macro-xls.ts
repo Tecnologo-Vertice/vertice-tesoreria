@@ -14,7 +14,7 @@ export const macroXls: Lector = {
   formato: 'MACRO_XLS',
   banco: 'MACRO',
   tenencia: false,
-  tipos: ['XLS'],
+  tipos: ['XLS', 'HTML'],
   reconoce: (a) => buscarEncabezado(a.filas().slice(0, 15), COLUMNAS) != null,
   leer(a) {
     const filas = a.filas()
