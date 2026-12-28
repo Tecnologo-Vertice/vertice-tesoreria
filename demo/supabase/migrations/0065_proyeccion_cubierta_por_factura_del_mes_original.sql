@@ -1,4 +1,4 @@
--- 0060 · Cambio de mes en el Flujo: la proyección se cubre con la factura de su mes ORIGINAL (regla del controller, 15/12/2026).
+-- 0065 · Cambio de mes en el Flujo: la proyección se cubre con la factura de su mes ORIGINAL (regla del controller, 15/12/2026).
 --
 -- Antes (0046/0047): una factura vencida se mostraba en el día hábil de hoy y consumía proyecciones en el mes de HOY, mientras la
 -- proyección del mismo proveedor consume en su mes original. Al cambiar el mes (por ejemplo, proyección del 15/11 y factura del mismo
@@ -11,11 +11,12 @@
 -- ya caían en el mismo mes). Única excepción: a fin de mes, si el día hábil de hoy cae en el mes siguiente (por ejemplo un sábado 30),
 -- la factura vencida de este mes antes consumía en el mes siguiente y ahora consume en este.
 -- También cambia: una factura vencida del mes pasado ya no cubre una proyección del mes de hoy (solo cubre las de su mes). La regla vale
--- para facturas; el cheque proyectado vencido y las demás líneas siguen como en 0047. El resto de la función es la de 0047: parte de su definición vigente (ninguna migración posterior la redefine).
+-- para facturas; el cheque proyectado vencido y las demás líneas siguen como en 0047. El resto de la función es la de 0064 (0047 más cheque emitido ya debitado y pagos entre cuentas propias): parte de su definición vigente.
 -- Ojo, por diseño: el Apps Script (proyeccionesAlMotor_) tiene hoy el criterio anterior; en la semana en paralelo los dos pueden diferir
 -- en este caso hasta que se cambie el motor.
 -- Datos: no cambia ninguna tabla ni dato. Re-ejecutable.
--- Permisos (0021): mismos revoke y grant que en 0047.
+-- Permisos (0021): mismos revoke y grant que en 0047 y 0064.
+-- Va después de la 0064 a propósito: mueve el Flujo y espera la confirmación del controller; la 0064 se puede aplicar sin ella.
 
 create or replace function flujo_lineas_entre(p_desde date default null, p_hasta date default null, p_unidad uuid default null,
                                               p_solo_real boolean default false)
@@ -46,6 +47,21 @@ with hoy as materialized (
              and upper(btrim(coalesce(p.estado_xubio_pago, ''))) not in ('SUBIDO', 'YA_EN_XUBIO', 'CARGADO_A_MANO')
              and not (p.estado_xubio_pago is null and p.gestion = 'SISTEMA'
                       and p.estado in ('CONTABILIZADO', 'CONCILIADO') and p.xubio_id is not null)))
+), chq_pareados as materialized (
+  -- (0064) Cheques emitidos que ya están en el banco aunque nadie los vinculó: el débito del movimiento (categoría CHEQUE_PAGADO, sin número
+  -- de cheque ni pago vinculado) coincide uno a uno con el cheque (misma cuenta, importe con tolerancia de $1: es la misma regla de la vista
+  -- movimientos_cheque_sugerido). Ese cheque no se cuenta aparte: ya entra como movimiento del banco. (Los DEBITADOS sin vínculo los vincula
+  -- solos la conciliación, 0030 / 0032 / 0063, dentro de los 3 días: no hace falta tocarlos.)
+  select x.cheque_id from (
+    select c.id as cheque_id, m.id as mov_id, count(*) over (partition by m.id) as por_mov, count(*) over (partition by c.id) as por_cheque
+    from movimientos_bancarios m
+    join cheques c on c.cuenta_origen_id = m.cuenta_origen_id and c.movimiento_id is null and abs(c.importe + m.importe) < 1
+                  and m.fecha >= c.fecha_emision and m.fecha between c.fecha_pago - 5 and c.fecha_pago + 45
+                  and c.estado in ('EMITIDO', 'ENTREGADO')
+    where m.importe < 0 and m.categoria = 'CHEQUE_PAGADO' and m.cheque_id is null and m.pago_id is null
+      and m.estado <> 'IGNORADO' and nullif(btrim(coalesce(m.numero_cheque, '')), '') is null
+  ) x
+  where x.por_mov = 1 and x.por_cheque = 1
 ), lote_fuera as materialized (
   -- De un débito en lote: cuántos de sus pagos quedan fuera y por cuánto.
   select x.movimiento_id, count(*) as n, count(pf.pago_id) as fuera_n, coalesce(sum(x.importe) filter (where pf.pago_id is not null), 0) as fuera_imp
@@ -147,7 +163,7 @@ with hoy as materialized (
   left join cuentas_origen cm on cm.id = mv.cuenta_origen_id
   left join proveedores pr on pr.id = p.proveedor_id
   left join cob on cob.cuenta_id = co.id
-  where p.estado <> 'ANULADO' and p.importe > 0 and p.medio not in ('CHEQUE', 'ECHEQ')
+  where p.estado <> 'ANULADO' and p.importe > 0 and p.medio not in ('CHEQUE', 'ECHEQ') and not p.entre_cuentas
     and not exists (select 1 from cheques_pagos cp where cp.pago_id = p.id)
     and not exists (select 1 from pfuera pf where pf.pago_id = p.id)
     -- Un pago de una cuenta con extracto es real cuando el banco lo debita. Si el extracto de esa cuenta para ese
@@ -185,7 +201,8 @@ with hoy as materialized (
   left join lote_fuera lf on lf.movimiento_id = m.id
   where m.estado <> 'IGNORADO'
     -- (0034) un débito vinculado a un pago que no entra al Flujo (no está en Xubio, o es de caja) sigue contando
-    and (m.pago_id is null or exists (select 1 from pfuera pf where pf.pago_id = m.pago_id))
+    and (m.pago_id is null or exists (select 1 from pfuera pf where pf.pago_id = m.pago_id)
+         or exists (select 1 from pagos pe where pe.id = m.pago_id and pe.entre_cuentas))   -- (0064) el débito de un pago entre cuentas propias cuenta como movimiento (sin pata, como una transferencia propia)
     and m.cobro_id is null and m.cheque_id is null
     and (lf.movimiento_id is null or lf.fuera_n > 0)
     and (p_desde is null or m.fecha >= least(p_desde, (select pd from hoy))) and (p_hasta is null or m.fecha <= greatest(p_hasta, (select ph from hoy)))
@@ -225,7 +242,7 @@ with hoy as materialized (
   join pfuera pf on pf.pago_id = p.id
   left join cuentas_origen co on co.id = p.cuenta_origen_id
   left join proveedores pr on pr.id = p.proveedor_id
-  where not coalesce(p_solo_real, false) and p.gestion is distinct from 'HOJA' and p.medio::text <> 'CAJA' and p.proyeccion_id is null
+  where not coalesce(p_solo_real, false) and p.gestion is distinct from 'HOJA' and p.medio::text <> 'CAJA' and p.proyeccion_id is null and not p.entre_cuentas
     and not exists (select 1 from movimientos_bancarios m where m.pago_id = p.id and m.estado <> 'IGNORADO')
     and not exists (select 1 from movimientos_pagos x join movimientos_bancarios m on m.id = x.movimiento_id
                     where x.pago_id = p.id and m.estado <> 'IGNORADO')
@@ -236,7 +253,7 @@ with hoy as materialized (
          (select pg.cuenta_contable from cheques_pagos cp join pagos pg on pg.id = cp.pago_id where cp.cheque_id = ch.id order by pg.id limit 1),
          ch.cuenta_origen_id, a.categoria, true, 0
   from cheques ch join cuentas_origen co on co.id = ch.cuenta_origen_id left join acreedores a on a.id = ch.acreedor_id
-  where not coalesce(p_solo_real, false) and ch.estado in ('EMITIDO', 'ENTREGADO')
+  where not coalesce(p_solo_real, false) and ch.estado in ('EMITIDO', 'ENTREGADO') and ch.id not in (select cheque_id from chq_pareados)
 ), b2 as materialized (
   -- Cada línea con lo que hace falta para buscar su destino, calculado una sola vez.
   select b.*, e.organizacion_id, coalesce(b.unidad_hint, ud.id) as hint,
@@ -354,7 +371,7 @@ with hoy as materialized (
   -- (0046) Lo que el mes ya trae (todo lo que no es proyección), por unidad / fila / mes, para consumir las proyecciones.
   select t.unidad_id, t.fila_id, to_char(case when t.naturaleza = 'PROYECTADO' and coalesce(a.fecha_nueva, t.fecha) < hoy.h
                                                 and t.origen_tipo not in ('PAGO', 'FACTURA')   -- (0047) el pago cargado vencido consume en su mes, como el pago real
-                                                                                                -- (0060) y la factura vencida también: consume en el mes de su fecha original, no en el de hoy
+                                                                                                -- (0065) y la factura vencida también: consume en el mes de su fecha original, no en el de hoy
                                                then hoy.habil else coalesce(a.fecha_nueva, t.fecha) end, 'YYYY-MM') as mes,
          coalesce(a.fecha_nueva, t.fecha) as f, coalesce(a.importe_nuevo, abs(t.importe)) as imp, btrim(texto_banco(t.k_contraparte)) as prov
   from todas0 t

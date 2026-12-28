@@ -1,14 +1,14 @@
-// Pruebas de 0060: cambio de mes en el Flujo. La proyección se cubre con la factura de su mes ORIGINAL aunque la factura vencida
+// Pruebas de 0065: cambio de mes en el Flujo. La proyección se cubre con la factura de su mes ORIGINAL aunque la factura vencida
 // se muestre en el día hábil de hoy (regla del controller, 15/12/2026).
 //   [1] Caso clave: proveedor con proyección del mes pasado sin pagar + factura del mes pasado vencida → antes se contaban las dos
 //       (en hoy), ahora una sola (la factura); factura menor que la proyección → la proyección queda por el resto.
 //   [2] Lo que NO cambia: factura y proyección del mismo mes (futuras y vencidas del mes de hoy), factura vencida sin proyección,
 //       proyección vencida sin factura, proyección vencida cubierta por un pago real, otro proveedor, otra fila.
 //   [3] Cambio buscado: factura vencida del mes pasado ya no cubre una proyección del mes de hoy.
-//   [4] Todo el Flujo menos las tres filas de [1] y [3] da exactamente igual antes y después de 0060 (hash de todas las líneas);
+//   [4] Todo el Flujo menos las tres filas de [1] y [3] da exactamente igual antes y después de 0065 (hash de todas las líneas);
 //       las líneas de la factura (fecha, vencido, fecha_calculada) no cambian nunca.
-//   + 0060 se corre dos veces, permisos, sin current_date. Datos ficticios; las fechas salen de hoy_ar() y de días hábiles.
-// Uso (desde demo/): node supabase/pruebas/probar_0060.mjs supabase/migrations
+//   + 0065 se corre dos veces, permisos, sin current_date. Datos ficticios; las fechas salen de hoy_ar() y de días hábiles.
+// Uso (desde demo/): node supabase/pruebas/probar_0065.mjs supabase/migrations
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -38,10 +38,10 @@ await db.exec(`
   alter default privileges in schema public grant execute on functions to service_role;
 `)
 const migraciones = readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()
-const f60 = migraciones.find((x) => x.startsWith('0060'))
-check('existe la migración 0060', !!f60)
+const f65 = migraciones.find((x) => x.startsWith('0065'))
+check('existe la migración 0065', !!f65)
 for (const f of migraciones) {
-  if (f >= f60) break
+  if (f >= f65) break
   if (f.startsWith('0021')) await db.exec(`
     alter default privileges in schema public grant all on tables to anon, authenticated;
     alter default privileges in schema public grant all on sequences to anon, authenticated;
@@ -128,14 +128,14 @@ const cambian = [F.clave, F.parcial, F.buscado]
 const hashAntes = await hashSin(cambian), todoAntes = await hashTodo()
 const tipos = (L) => L.map((l) => l.t).sort().join(',')
 
-// ---- [1] Antes de 0060
+// ---- [1] Antes de 0065
 check('[antes] caso clave: se contaban las dos (factura y proyección), -2.000 en total', tipos(antes.clave) === 'FACTURA,PROYECCION' && antes.clave.reduce((s, l) => s + l.i, 0) === -2000 && antes.clave.every((l) => l.f === habilHoy && l.v), vistas(antes.clave))
 
-// ---- Aplicar 0060 (y otra vez)
-try { await db.exec(sqlDe(f60)); check('[6] 0060 aplica', true) } catch (e) { check('[6] 0060 aplica', false, e.message); process.exit(1) }
+// ---- Aplicar 0065 (y otra vez)
+try { await db.exec(sqlDe(f65)); check('[6] 0065 aplica', true) } catch (e) { check('[6] 0065 aplica', false, e.message); process.exit(1) }
 const hash1 = await hashTodo()
-try { await db.exec(sqlDe(f60)); check('[6] 0060 se puede correr dos veces', true) } catch (e) { check('[6] 0060 se puede correr dos veces', false, e.message) }
-check('[6] el Flujo es el mismo corriendo 0060 dos veces', (await hashTodo()).h === hash1.h)
+try { await db.exec(sqlDe(f65)); check('[6] 0065 se puede correr dos veces', true) } catch (e) { check('[6] 0065 se puede correr dos veces', false, e.message) }
+check('[6] el Flujo es el mismo corriendo 0065 dos veces', (await hashTodo()).h === hash1.h)
 const desp = {}; for (const g of grupos) desp[g] = await lineas(F[g])
 const despOtra = await lineas(fOtra)
 
@@ -169,7 +169,7 @@ check('[4] en total solo cambian esas 3 filas: una proyección menos (clave) y u
 // ---- Permisos y estilo
 const FN = 'flujo_lineas_entre(date, date, uuid, boolean)'
 check('[permisos] flujo_lineas_entre: authenticated y service_role sí, anon no', (await priv('authenticated', FN)) && (await priv('service_role', FN)) && !(await priv('anon', FN)))
-check('[estilo] 0060 no usa current_date y tiene LF', !/current_date/i.test(sqlDe(f60).replace(/--.*$/gm, '')) && !readFileSync(join(dir, f60), 'utf8').includes('\r'))
+check('[estilo] 0065 no usa current_date y tiene LF', !/current_date/i.test(sqlDe(f65).replace(/--.*$/gm, '')) && !readFileSync(join(dir, f65), 'utf8').includes('\r'))
 
 console.log(`\n${ok} OK, ${mal} MAL`)
 process.exit(mal ? 1 : 0)

@@ -20,7 +20,7 @@
 --     emparejamiento es de uno a uno: misma cuenta, importe (tolerancia $1), movimiento con categoría CHEQUE_PAGADO, sin número de cheque
 --     ni pago vinculado (la misma regla de la vista movimientos_cheque_sugerido). Los cheques DEBITADOS sin vínculo no se tocan: la
 --     conciliación (0030, 0032, 0063) los vincula sola con el movimiento dentro de los 3 días, así que ahí no había doble cuenta.
---     Solo cambia flujo_lineas_entre (parte de la 0060).
+--     Solo cambia flujo_lineas_entre (parte de la 0047, que es la vigente; el cambio de mes va aparte, en la 0065).
 --
 -- [3b] Pagos entre cuentas propias (pagos.entre_cuentas, 0062): no son pagos para el Flujo. El motor los excluye como "Transferencia propia"
 --     (ConectorFlujoV2.js:169). Se sacan de las dos ramas de pagos de flujo_lineas_entre (real y "pago cargado, falta Xubio"); el débito del banco
@@ -668,7 +668,7 @@ revoke execute on function flujo_saldo_actual_entre(date, date) from public, ano
 grant execute on function flujo_saldo_actual_entre(date, date) to authenticated, service_role;
 
 -- ================================================================ [3] Flujo: cheque emitido sin vincular, una sola vez
--- Es flujo_lineas_entre de la 0060 (última definición) con dos cambios: la CTE chq_pareados y su uso en la rama de cheques emitidos.
+-- Es flujo_lineas_entre de la 0047 (última definición vigente) con estos cambios (el cambio de mes NO está acá: va en la 0065): la CTE chq_pareados y su uso en la rama de cheques emitidos.
 create or replace function flujo_lineas_entre(p_desde date default null, p_hasta date default null, p_unidad uuid default null,
                                               p_solo_real boolean default false)
 returns table (empresa_id text, unidad_id uuid, fila_id uuid, fila text, seccion text, mueve_caja boolean,
@@ -1021,8 +1021,7 @@ with hoy as materialized (
 ), pozo as materialized (
   -- (0046) Lo que el mes ya trae (todo lo que no es proyección), por unidad / fila / mes, para consumir las proyecciones.
   select t.unidad_id, t.fila_id, to_char(case when t.naturaleza = 'PROYECTADO' and coalesce(a.fecha_nueva, t.fecha) < hoy.h
-                                                and t.origen_tipo not in ('PAGO', 'FACTURA')   -- (0047) el pago cargado vencido consume en su mes, como el pago real
-                                                                                                -- (0060) y la factura vencida también: consume en el mes de su fecha original, no en el de hoy
+                                                and t.origen_tipo <> 'PAGO'   -- (0047) el pago cargado vencido consume en su mes, como el pago real
                                                then hoy.habil else coalesce(a.fecha_nueva, t.fecha) end, 'YYYY-MM') as mes,
          coalesce(a.fecha_nueva, t.fecha) as f, coalesce(a.importe_nuevo, abs(t.importe)) as imp, btrim(texto_banco(t.k_contraparte)) as prov
   from todas0 t
