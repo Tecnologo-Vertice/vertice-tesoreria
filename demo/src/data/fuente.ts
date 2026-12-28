@@ -38,6 +38,7 @@ import type {
   Factura,
   LecturaComprobante,
   MetodoPago,
+  MetodoPagoLinea,
   Pago,
   Proveedor,
   Usuario,
@@ -107,7 +108,7 @@ export interface DatosEdicion {
 export type ResultadoEdicion = { estado: string; motivo?: string | null }
 
 /** fechaPago: obligatoria al aprobar desde Pendiente de aprobación, salvo cheque y notas de crédito (0041). No puede ser anterior a hoy. */
-export type DatosAprobacion = { cuentaContable: string; metodoPago: MetodoPago; diasCheque?: number; fechaPago?: string }
+export type DatosAprobacion = { cuentaContable: string; metodoPago: MetodoPago; diasCheque?: number; fechaPago?: string; /** Detalle de con qué se paga (0066): se guarda antes de aprobar. metodoPago es la primera línea. Opcional. */ metodos?: MetodoPagoLinea[] }
 /** Una ocurrencia de proyección de egreso que un pago puede cubrir (proyecciones_para_pago, 0041): de hoy a 30 días. */
 export interface ProyeccionParaPago { proyeccionId: string; ocurrencia: string; fecha: string; importe: number; concepto: string; proveedor?: string; fila: string; recurrencia: string }
 /** Cómo quedó una factura al aprobarla: pagada sola (tarjeta), sin subir a Xubio, o vinculada a un pago sin factura. */
@@ -333,6 +334,8 @@ export interface Fuente {
   /** Trae de Xubio el plan de cuentas y las cuentas de origen. Devuelve una línea por empresa. */
   catalogosXubio(): Promise<string[]>
   corregirFactura(id: string, u: Usuario): Promise<void>
+  /** Reemplaza la lista de métodos de pago de una factura (0066). Lista vacía: quita el detalle. El método principal sigue a la primera línea. */
+  definirMetodosPago(id: string, metodos: MetodoPagoLinea[], u: Usuario): Promise<void>
   editarFactura(id: string, datos: DatosEdicion, u: Usuario): Promise<ResultadoEdicion>
   registrarPago(datos: NuevoPago, u: Usuario): Promise<Pago>
   /** Proyecciones de egreso de la empresa (hoy a 30 días) para asociarles un pago manual o sin factura. */

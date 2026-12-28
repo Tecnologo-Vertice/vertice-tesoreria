@@ -9,16 +9,9 @@ import { addDays, fecha, fechaHora, fmtCuit, iso, money, nroComprobante } from '
 import { puede } from '../lib/permisos'
 import { posibleDuplicadoLocal } from '../lib/duplicados'
 import { esperaFactura } from '../lib/pagos'
-import type { Documento, Factura, MetodoPago } from '../types'
-
-const METODOS: { id: MetodoPago; label: string }[] = [
-  { id: 'TRANSFERENCIA', label: 'Transferencia' },
-  { id: 'CHEQUE', label: 'Cheque' },
-  { id: 'ECHEQ', label: 'E-cheq' },
-  { id: 'DEBITO', label: 'Débito automático' },
-  { id: 'TARJETA', label: 'Tarjeta' },
-  { id: 'CAJA', label: 'Caja' },
-]
+import { EditorMetodosPago, VistaMetodosPago } from '../components/MetodosPago'
+import { limpiarMetodos, metodosDeFactura } from '../lib/metodosPago'
+import type { Documento, Factura, MetodoPago, MetodoPagoLinea } from '../types'
 
 /** Documentos que entraron y no terminaron en una factura nueva: en lectura, con error o duplicados. */
 const enEntrada = (d: Documento) => d.estado === 'PENDIENTE' || d.estado === 'LEYENDO' || d.estado === 'ERROR' || d.estado === 'DUPLICADO'
@@ -212,8 +205,16 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
   const puedeAprobar = puede(usuario.rol, 'APROBAR')
   const [abierta, setAbierta] = useState(false)
   const [cuenta, setCuenta] = useState(f.cuentaContable ?? p.cuentaHabitual ?? '')
-  const [metodo, setMetodo] = useState<MetodoPago>(f.metodoPago ?? 'TRANSFERENCIA')
-  const [dias, setDias] = useState(30)
+  // Con qué se paga (A-D3, 0066): una lista, opcional. La primera línea es el método principal; sin líneas queda Transferencia, como en el Apps Script.
+  const [lineas, setLineas] = useState<MetodoPagoLinea[]>(() => {
+    const l = metodosDeFactura(f).map((x) => ({ ...x }))
+    return l.length ? l : [{ metodo: 'TRANSFERENCIA' }]
+  })
+  const metodo: MetodoPago = lineas[0]?.metodo ?? 'TRANSFERENCIA'
+  const dias = lineas[0]?.dias ?? 30
+  // Solo se guarda el detalle si dice algo más que el método principal (varias líneas, o datos de cuenta, importe o nota) o si ya había uno.
+  const hayDetalle = lineas.length > 1 || lineas.some((x) => x.cbu || x.cuit || x.importe != null || x.nota)
+  const metodos = hayDetalle || f.metodosPago?.length ? limpiarMetodos(lineas) : undefined
   // Fecha de pago al aprobar (0041): obligatoria salvo cheque y notas de crédito; no puede ser anterior a hoy.
   const hoyIso = iso(new Date())
   const topeIso = iso(addDays(new Date(), 365))
@@ -365,6 +366,7 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
                 Aprobada por <span className="text-crema">{f.aprobadoPor}</span> el {new Date(f.aprobadoEn).toLocaleString('es-AR')}
               </p>
             )}
+            {f.aprobadoEn && f.estado !== 'RECHAZADA' && <VistaMetodosPago f={f} />}
           </div>
 
           {/* Derecha: los importes y la decisión */}
@@ -398,15 +400,10 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
                     >
                       <SelectorCuenta value={cuenta} onChange={setCuenta} opciones={opcionesCuenta} />
                     </Field>
+                    <Field label="Con qué se paga" hint="Opcional. Podés indicar más de un método (por ejemplo, parte por transferencia y parte con e-cheq). Tesorería lo ve al pagar.">
+                      <EditorMetodosPago lineas={lineas} onChange={setLineas} />
+                    </Field>
                     <div className="grid grid-cols-2 gap-3">
-                      <Field label="Método de pago">
-                        <Desplegable value={metodo} onChange={(v) => setMetodo(v as MetodoPago)} opciones={METODOS.map((m) => ({ value: m.id, label: m.label }))} />
-                      </Field>
-                      {esCheque && (
-                        <Field label="Días del cheque">
-                          <input type="number" value={dias} onChange={(ev) => setDias(Number(ev.target.value))} className={inputCls} />
-                        </Field>
-                      )}
                       {pideFechaPago && !yaPagada && (
                         <Field
                           label="Fecha de pago"
@@ -455,7 +452,7 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
                             onClick={() =>
                               aprobarYaPagada(
                                 f.id,
-                                { cuentaContable: cuentaValida!, metodoPago: metodo, diasCheque: esCheque ? dias : undefined },
+                                { cuentaContable: cuentaValida!, metodoPago: metodo, diasCheque: esCheque ? dias : undefined, metodos },
                                 { yaEnXubio, cuentaOrigen: origenYa, fecha: fechaYa, numeroCheque: chequeYa, fechaAcreditacion: acreditaYa },
                               )
                             }
@@ -474,7 +471,7 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
                           Aprobar · ya pagada
                         </Btn>
                       )}
-                      <Btn disabled={!cuentaValida || fechaPagoMala} onClick={() => aprobarFactura(f.id, { cuentaContable: cuentaValida!, metodoPago: metodo, diasCheque: esCheque ? dias : undefined, fechaPago: pideFechaPago ? fechaPagoAprob : undefined })}>
+                      <Btn disabled={!cuentaValida || fechaPagoMala} onClick={() => aprobarFactura(f.id, { cuentaContable: cuentaValida!, metodoPago: metodo, diasCheque: esCheque ? dias : undefined, metodos, fechaPago: pideFechaPago ? fechaPagoAprob : undefined })}>
                         {e.erp !== 'XUBIO' ? 'Aprobar (carga manual en Ralpharma)' : modoApp === 'demo' ? 'Aprobar y enviar a Xubio' : 'Aprobar'}
                       </Btn>
                     </div>

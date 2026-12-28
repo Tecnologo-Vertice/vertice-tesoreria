@@ -43,6 +43,16 @@ export type EstadoXubio = 'PENDIENTE' | 'SUBIDA' | 'ERROR' | 'SIN_ERP' | 'PENDIE
 
 export type MetodoPago = 'TRANSFERENCIA' | 'CHEQUE' | 'ECHEQ' | 'DEBITO' | 'TARJETA' | 'CAJA'
 
+/** Una línea de "con qué se paga" una factura (0066). Cheque y E-cheq llevan días; Transferencia, CBU/alias y CUIT. */
+export interface MetodoPagoLinea {
+  metodo: MetodoPago
+  dias?: number
+  cbu?: string
+  cuit?: string
+  importe?: number
+  nota?: string
+}
+
 export type Origen = 'GMAIL' | 'DRIVE' | 'MANUAL'
 
 export interface Factura {
@@ -71,6 +81,8 @@ export interface Factura {
   cuentaContable?: string
   metodoPago?: MetodoPago
   diasCheque?: number
+  /** Todos los métodos con los que se paga (0066). Vacío o ausente: la factura solo tiene el método de arriba (ver metodosDeFactura). */
+  metodosPago?: MetodoPagoLinea[]
   /** Pagado en pesos: es el dato de verdad. pagadoPct es solo para mostrar. */
   pagado: number
   pagadoPct: number

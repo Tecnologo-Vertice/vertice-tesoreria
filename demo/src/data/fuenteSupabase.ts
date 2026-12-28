@@ -4,7 +4,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type {
-  SaldoActual, Auditoria, ComprobanteEjemplo, CuentaOrigen, Documento, Empresa, EstadoEspejo, Factura, LecturaComprobante, Pago, Proveedor, Usuario } from '../types'
+  SaldoActual, Auditoria, ComprobanteEjemplo, CuentaOrigen, Documento, Empresa, EstadoEspejo, Factura, LecturaComprobante, MetodoPagoLinea, Pago, Proveedor, Usuario } from '../types'
 import type { AlcanceProyeccion, CambioLinea, DatosTesoreria, NuevaProyeccion, NuevoCheque, OpcionesExtracto, PendienteXubio, ResultadoCorridaBancos, ResultadoExtracto } from './fuente'
 import { leerResultadoExtracto } from './resultadoExtracto'
 import type {
@@ -209,6 +209,9 @@ function mapPago(r: Row, facturaIds: string[]): Pago {
   }
 }
 
+/** Las líneas de método de pago como las espera definir_metodos_pago_factura (0066). */
+const aMetodosBase = (l: MetodoPagoLinea[]) => l.map((x) => ({ metodo: x.metodo, dias: x.dias ?? null, cbu: x.cbu ?? null, cuit: x.cuit ?? null, importe: x.importe ?? null, nota: x.nota ?? null }))
+
 export class FuenteSupabase implements Fuente {
   modo = 'conectado' as const
   private db: SupabaseClient
@@ -235,7 +238,7 @@ export class FuenteSupabase implements Fuente {
   }
 
   async cargar(): Promise<Datos> {
-    const [empresas, proveedores, cuentasOrigen, plan, facturas, pagosRaw, vinculos, auditoria, documentos, espejo, productos, ncs, plazoEnvioXubioSeg, duplicados, controles] = await Promise.all([
+    const [empresas, proveedores, cuentasOrigen, plan, facturas, pagosRaw, vinculos, auditoria, documentos, espejo, productos, ncs, plazoEnvioXubioSeg, duplicados, controles, metodos] = await Promise.all([
       this.lista<Empresa>('empresas', (r) => ({ id: String(r.id), nombre: String(r.nombre), corto: String(r.nombre_corto), cuit: String(r.cuit), erp: String(r.erp) as Empresa['erp'], organizacionId: s(r.organizacion_id) })),
       this.lista<Proveedor>('proveedores', (r) => ({
         id: String(r.id),
@@ -295,6 +298,7 @@ export class FuenteSupabase implements Fuente {
       this.posiblesDuplicados().catch(() => new Map<string, string>()),
       // Control de CUIT de las facturas por pagar (0053). Sin la migración, vacío: no se avisa ni se frena nada.
       this.controlesCuit().catch(() => new Map<string, NonNullable<Factura['controlCuit']>>()),
+      this.metodosPago(),
     ])
     this.organizacionDe = new Map(empresas.flatMap((e) => (e.organizacionId ? [[e.id, e.organizacionId] as [string, string]] : [])))
     for (const f of facturas) {
@@ -304,6 +308,8 @@ export class FuenteSupabase implements Fuente {
       if (dup) f.posibleDuplicado = dup
       const ctl = controles.get(f.id)
       if (ctl) f.controlCuit = ctl
+      const mp = metodos.get(f.id)
+      if (mp) f.metodosPago = mp
     }
     const comunes = plan.filter((c) => !c.empresa && c.activa).map((c) => c.nombre)
     const planPorEmpresa: Record<string, string[]> = {}
@@ -322,7 +328,7 @@ export class FuenteSupabase implements Fuente {
    */
   async cargarVivo(previo: Pick<Datos, 'facturas' | 'pagos' | 'auditoria'>): Promise<Pick<Datos, 'facturas' | 'pagos' | 'auditoria' | 'documentos'>> {
     const ultimoEvento = previo.auditoria.reduce((m, a) => Math.max(m, Number(a.id) || 0), 0)
-    const [abiertas, pagosAbiertos, vinculos, eventos, documentos, ncs, duplicados, controles] = await Promise.all([
+    const [abiertas, pagosAbiertos, vinculos, eventos, documentos, ncs, duplicados, controles, metodos] = await Promise.all([
       this.consulta<Factura>('facturas', mapFactura, (q) => q.in('estado', FACTURA_ABIERTA), [['id', 'asc']]),
       this.consulta<Row>('pagos', (r) => r, (q) => q.not('estado', 'in', `(${PAGO_CERRADO.join(',')})`), [['cargado_en', 'desc'], ['id', 'asc']]),
       this.lista<{ pago: string; factura: string }>('pagos_facturas', (r) => ({ pago: String(r.pago_id), factura: String(r.factura_id) }), [['pago_id', 'asc'], ['factura_id', 'asc']]),
@@ -331,6 +337,7 @@ export class FuenteSupabase implements Fuente {
       this.lista<{ factura: string; nc: string; importe: number }>('notas_credito_aplicadas', (r) => ({ factura: String(r.factura_id), nc: String(r.nc_id), importe: n(r.importe) })).catch(() => [] as { factura: string; nc: string; importe: number }[]),
       this.posiblesDuplicados().catch(() => new Map<string, string>()),
       this.controlesCuit().catch(() => new Map<string, NonNullable<Factura['controlCuit']>>()),
+      this.metodosPago(),
     ])
     // Lo que estaba abierto y ya no vino: se cerró (o se borró). Se pide por id; si son demasiados, mejor la recarga completa.
     const facturasQueSalieron = idsQueSalieron(previo.facturas, facturaAbierta, abiertas)
@@ -347,6 +354,8 @@ export class FuenteSupabase implements Fuente {
       if (dup) f.posibleDuplicado = dup
       const ctl = controles.get(f.id)
       if (ctl) f.controlCuit = ctl
+      const mp = metodos.get(f.id)
+      if (mp) f.metodosPago = mp
     }
     const facturasDePago = new Map<string, string[]>()
     for (const v of vinculos) facturasDePago.set(v.pago, [...(facturasDePago.get(v.pago) ?? []), v.factura])
@@ -374,6 +383,8 @@ export class FuenteSupabase implements Fuente {
   async aprobarFactura(id: string, d: DatosAprobacion): Promise<ResultadoAprobacion> {
     // La fecha de pago es obligatoria salvo cheque, tarjeta y notas de crédito (la base lo controla, 0041). Las firmas viejas de
     // 4 argumentos ya no las puede llamar una persona.
+    // El detalle de con qué se paga (0066) se guarda antes de aprobar; si aprobar falla, queda en la factura pendiente y se reintenta igual.
+    if (d.metodos) await this.rpc('definir_metodos_pago_factura', { p_factura: id, p_metodos: aMetodosBase(d.metodos) })
     const r = await this.rpc<Row>('aprobar_factura_y_vincular', { p_id: id, p_cuenta: d.cuentaContable, p_metodo: d.metodoPago, p_dias: d.diasCheque ?? null, p_fecha_pago: d.fechaPago ?? null })
     return { estado: s(r.estado), estadoXubio: s(r.estado_xubio), tarjeta: r.tarjeta === true, vinculado: r.vinculado === true, mensaje: s(r.mensaje) }
   }
@@ -403,11 +414,16 @@ export class FuenteSupabase implements Fuente {
     await this.rpc('guardar_numero_op', { p_pago: pagoId, p_numero: numero, p_confirmar: confirmar })
   }
 
+  async definirMetodosPago(id: string, metodos: MetodoPagoLinea[]) {
+    await this.rpc('definir_metodos_pago_factura', { p_factura: id, p_metodos: aMetodosBase(metodos) })
+  }
+
   async rechazarFactura(id: string, motivo: string) {
     await this.rpc('rechazar_factura', { p_id: id, p_motivo: motivo })
   }
 
   async aprobarYaPagada(id: string, d: DatosAprobacion, p: DatosYaPagada): Promise<ResultadoYaPagada> {
+    if (d.metodos) await this.rpc('definir_metodos_pago_factura', { p_factura: id, p_metodos: aMetodosBase(d.metodos) })
     return this.rpc<ResultadoYaPagada>('aprobar_factura_ya_pagada', {
       p_id: id,
       p_cuenta: d.cuentaContable,
@@ -1019,6 +1035,21 @@ export class FuenteSupabase implements Fuente {
       saldoActual: nu(r.saldo_actual),
       completo: r.completo === true,
     }))
+  }
+
+  /** Métodos de pago de cada factura (tabla facturas_metodos_pago, 0066). Sin la migración, vacío: cada factura se ve con su método de siempre. */
+  private async metodosPago(): Promise<Map<string, MetodoPagoLinea[]>> {
+    const filas = await this.lista<{ factura: string; linea: MetodoPagoLinea }>(
+      'facturas_metodos_pago',
+      (r) => ({
+        factura: String(r.factura_id),
+        linea: { metodo: String(r.metodo) as MetodoPagoLinea['metodo'], dias: r.dias_cheque == null ? undefined : n(r.dias_cheque), cbu: s(r.cbu_alias), cuit: s(r.cuit), importe: r.importe == null ? undefined : n(r.importe), nota: s(r.nota) },
+      }),
+      [['factura_id', 'asc'], ['orden', 'asc']],
+    ).catch(() => [])
+    const m = new Map<string, MetodoPagoLinea[]>()
+    for (const x of filas) m.set(x.factura, [...(m.get(x.factura) ?? []), x.linea])
+    return m
   }
 
   /** Avisos de posible duplicado de las facturas sin aprobar (vista facturas_posible_duplicado, 0042). Sin la migración, vacío. */

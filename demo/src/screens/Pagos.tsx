@@ -9,6 +9,8 @@ import { CATEGORIAS } from '../data/demo'
 import { formaDeCarga, sugerirCuenta, type Sugerencia } from '../lib/ia'
 import { puede } from '../lib/permisos'
 import { cuitConfirmable } from '../lib/controlCuit'
+import { ModalMetodosPago, VistaMetodosPago } from '../components/MetodosPago'
+import { metodosDeFactura, nombreMetodo, tieneDetalleMetodos } from '../lib/metodosPago'
 import { armarMails, linkGmail, type MailProveedor } from '../lib/mails'
 import { esperaFactura, faltaComprobante } from '../lib/pagos'
 import type { ProyeccionParaPago } from '../data/fuente'
@@ -38,6 +40,8 @@ export type TabPagos = 'PARA_PAGAR' | 'PAGADAS' | 'NOTAS_CREDITO' | 'SIN_FACTURA
 export function Pagos({ tab }: { tab: TabPagos }) {
   const { modo, facturas, pagos, proveedor, empresa, usuario, subirFacturaXubio } = useStore()
   const puedePagar = puede(usuario.rol, 'PAGAR')
+  const puedeEditarMetodos = puede(usuario.rol, 'APROBAR')
+  const [metodosModal, setMetodosModal] = useState<Factura | null>(null)
   const puedeXubio = puede(usuario.rol, 'APROBAR')
   const { quitarComprobantePago } = useStore()
   // Selector de empresa de las dos pestañas que no usan la barra de filtros (Pagos sin factura y Falta comprobante).
@@ -238,8 +242,20 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                   </div>
                   <p className="font-semibold truncate">{p?.nombre ?? f.proveedorId}</p>
                   <p className="text-xs text-seco">
-                    {f.tipo} {nroComprobante(f.puntoVenta, f.numero)} · {f.metodoPago} · {f.cuentaContable}
+                    {f.tipo} {nroComprobante(f.puntoVenta, f.numero)} · {metodosDeFactura(f).map((l) => nombreMetodo(l.metodo)).join(' + ') || 'sin método'} · {f.cuentaContable}
                   </p>
+                  {!esNc && tieneDetalleMetodos(f) && <VistaMetodosPago f={f} />}
+                  {!esNc && puedeEditarMetodos && (
+                    <button
+                      onClick={(ev) => {
+                        ev.stopPropagation()
+                        setMetodosModal(f)
+                      }}
+                      className={`${claseBtn('discreto', true)} mt-1.5`}
+                    >
+                      Cambiar con qué se paga
+                    </button>
+                  )}
                   {f.xubioError && <p className="text-[0.6875rem] text-error mt-0.5">Xubio: {f.xubioError}</p>}
                   {ctl && !ctl.pasa && (
                     <p className="text-[0.6875rem] text-error mt-0.5">
@@ -622,6 +638,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
       {vincular && <ModalVincular pagoId={vincular.pagoId} facturaId={vincular.facturaId} onClose={() => setVincular(null)} />}
       {corregir && <ModalCorregirProveedor pago={corregir} onClose={() => setCorregir(null)} />}
       {adjuntar && <ModalAdjuntarComprobante pago={adjuntar} onClose={() => setAdjuntar(null)} />}
+      {metodosModal && <ModalMetodosPago factura={metodosModal} onClose={() => setMetodosModal(null)} />}
       {formaPago && <ModalFormaPago factura={formaPago} onClose={() => setFormaPago(null)} />}
       {ncModal && <ModalAplicarNc ncId={ncModal} onClose={() => setNcModal(null)} />}
       {mailsModal && (

@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Auditoria, ComprobanteEjemplo, Documento, Empresa, EstadoEspejo, Factura, LecturaComprobante, Pago, Proveedor, Usuario } from './types'
 import type { AlcanceProyeccion, Bucket, CambioLinea, Catalogos, DatosAprobacion, DatosContabilizacion, DatosEdicion, DatosLiberacion, DatosTesoreria, DatosYaPagada, Fuente, NuevaProyeccion, NuevoCheque, NuevoPago, OpcionesExtracto, ProyeccionParaPago, ResultadoCorridaBancos, ResultadoExtracto, ResultadoXubio } from './data/fuente'
-import type { CategoriaMovimiento, OrigenSaldo, RefLinea, TipoPagoFactura } from './types'
+import type { CategoriaMovimiento, MetodoPagoLinea, OrigenSaldo, RefLinea, TipoPagoFactura } from './types'
 import { fecha as fmtFecha, money } from './lib/format'
 import type { LineaPlanilla } from './lib/gastosMes'
 
@@ -41,6 +41,7 @@ interface Store {
   linksComprobantes: (pagos: Pago[]) => Promise<Record<string, string | null>>
   catalogosXubio: () => Promise<void>
   corregirFactura: (id: string) => Promise<void>
+  definirMetodosPago: (id: string, metodos: MetodoPagoLinea[]) => Promise<boolean>
   editarFactura: (id: string, datos: DatosEdicion) => Promise<boolean>
   registrarPago: (p: NuevoPago) => Promise<Pago | null>
   proyeccionesParaPago: (empresaId: string) => Promise<ProyeccionParaPago[]>
@@ -339,6 +340,10 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
       },
       rechazarFactura: async (id, m) => {
         await accion(() => fuente.rechazarFactura(id, m, usuario), 'Factura rechazada; queda registrado quién y por qué')
+      },
+      definirMetodosPago: async (id, metodos) => {
+        const r = await accion(() => fuente.definirMetodosPago(id, metodos, usuario), metodos.length ? 'Métodos de pago guardados' : 'Se quitó el detalle de métodos de pago')
+        return r !== null
       },
       corregirFactura: async (id) => {
         await accion(() => fuente.corregirFactura(id, usuario), 'Corregida: vuelve a la bandeja de aprobación')
