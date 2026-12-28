@@ -8,7 +8,10 @@
 --   - Es OPCIONAL: aprobar no la necesita. La función se puede llamar con una lista vacía (borra el detalle).
 --   - facturas.metodo_pago y facturas.dias_cheque NO se sacan: siguen siendo "el método principal" que lee el resto del sistema
 --     (fecha de pago, tarjeta que nace pagada, proveedores_empresa, Flujo). Si la lista no está vacía, la función los deja iguales a la
---     PRIMERA línea; si está vacía no los toca. Así el Flujo y lo que ya existe no cambian.
+--     PRIMERA línea; si está vacía no los toca. Aplicar esta migración no cambia el Flujo ni ningún dato.
+--     Ojo: cambiar el método principal o los días del cheque de una factura ya aprobada sin fecha de pago puede mover su fecha en el
+--     Flujo (que la calcula con esas columnas), igual que al editar la factura. Y como cualquier cambio de método hecho en la app,
+--     si la factura venía de la hoja pasa a gestion = 'SISTEMA' (disparador facturas_gestion_sistema, 0014).
 --   - Las facturas que solo tienen la columna vieja no se migran: la app las muestra como una lista de una línea (la columna).
 --     No hace falta backfill y no se pierde nada si esta migración se corre otra vez.
 --   - Solo la escriben APROBADOR, ADMINISTRACION y ADMIN (los que aprueban y editan facturas), de empresas que ven. Se puede
@@ -71,7 +74,11 @@ begin
     exception when invalid_text_representation then
       raise exception 'Método de pago desconocido: %', coalesce(nullif(v_txt, ''), '(vacío)');
     end;
-    v_dias := nullif(trim(coalesce(x ->> 'dias', '')), '')::integer;
+    begin
+      v_dias := nullif(trim(coalesce(x ->> 'dias', '')), '')::integer;
+    exception when others then
+      raise exception 'Los días del cheque tienen que ser un número entero';
+    end;
     if v_met not in ('CHEQUE', 'ECHEQ') then v_dias := null; end if;
     if v_dias is not null and (v_dias < 0 or v_dias > 365) then raise exception 'Los días del cheque van de 0 a 365'; end if;
     v_cbu := nullif(trim(coalesce(x ->> 'cbu', '')), '');
@@ -79,7 +86,11 @@ begin
     if v_met <> 'TRANSFERENCIA' then v_cbu := null; v_cuit := null; end if;
     if length(coalesce(v_cbu, '')) > 60 then raise exception 'El CBU o alias es demasiado largo'; end if;
     if v_cuit is not null and length(v_cuit) <> 11 then raise exception 'El CUIT del método de pago tiene que tener 11 dígitos'; end if;
-    v_imp := nullif(trim(coalesce(x ->> 'importe', '')), '')::numeric;
+    begin
+      v_imp := nullif(trim(coalesce(x ->> 'importe', '')), '')::numeric;
+    exception when others then
+      raise exception 'El importe de un método de pago tiene que ser un número';
+    end;
     if v_imp is not null then
       v_imp := round(v_imp, 2);
       if v_imp <= 0 then raise exception 'El importe de un método de pago tiene que ser mayor a cero'; end if;

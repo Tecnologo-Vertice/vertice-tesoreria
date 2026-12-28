@@ -18,6 +18,7 @@ import type {
   ControlFlujo,
   CuentaBancaria,
   DocumentoBancario,
+  EstadoConvivencia,
   Extracto,
   FilaFlujo,
   FotoFlujo,
@@ -238,7 +239,7 @@ export class FuenteSupabase implements Fuente {
   }
 
   async cargar(): Promise<Datos> {
-    const [empresas, proveedores, cuentasOrigen, plan, facturas, pagosRaw, vinculos, auditoria, documentos, espejo, productos, ncs, plazoEnvioXubioSeg, duplicados, controles, metodos] = await Promise.all([
+    const [empresas, proveedores, cuentasOrigen, plan, facturas, pagosRaw, vinculos, auditoria, documentos, espejo, productos, ncs, plazoEnvioXubioSeg, duplicados, controles, metodos, hojaActiva] = await Promise.all([
       this.lista<Empresa>('empresas', (r) => ({ id: String(r.id), nombre: String(r.nombre), corto: String(r.nombre_corto), cuit: String(r.cuit), erp: String(r.erp) as Empresa['erp'], organizacionId: s(r.organizacion_id) })),
       this.lista<Proveedor>('proveedores', (r) => ({
         id: String(r.id),
@@ -299,6 +300,8 @@ export class FuenteSupabase implements Fuente {
       // Control de CUIT de las facturas por pagar (0053). Sin la migración, vacío: no se avisa ni se frena nada.
       this.controlesCuit().catch(() => new Map<string, NonNullable<Factura['controlCuit']>>()),
       this.metodosPago(),
+      // Fin de la convivencia con la hoja (0067). Sin la migración, la hoja sigue activa.
+      this.rpc<boolean>('hoja_activa', {}).then((v) => v !== false).catch(() => true),
     ])
     this.organizacionDe = new Map(empresas.flatMap((e) => (e.organizacionId ? [[e.id, e.organizacionId] as [string, string]] : [])))
     for (const f of facturas) {
@@ -318,7 +321,7 @@ export class FuenteSupabase implements Fuente {
     const facturasDePago = new Map<string, string[]>()
     for (const v of vinculos) facturasDePago.set(v.pago, [...(facturasDePago.get(v.pago) ?? []), v.factura])
     const pagos = pagosRaw.map((r) => mapPago(r, facturasDePago.get(String(r.id)) ?? []))
-    return { facturas, pagos, documentos, auditoria: auditoria.sort((a, b) => a.fecha.localeCompare(b.fecha)), catalogos: { empresas, proveedores, cuentasOrigen, planCuentas: [...new Set(comunes)].sort(), planPorEmpresa, productos: productos.map((p) => p.nombre), codigosProducto: Object.fromEntries(productos.map((p) => [p.nombre, p.codigo])), plazoEnvioXubioSeg }, espejo }
+    return { facturas, pagos, documentos, auditoria: auditoria.sort((a, b) => a.fecha.localeCompare(b.fecha)), catalogos: { empresas, proveedores, cuentasOrigen, planCuentas: [...new Set(comunes)].sort(), planPorEmpresa, productos: productos.map((p) => p.nombre), codigosProducto: Object.fromEntries(productos.map((p) => [p.nombre, p.codigo])), plazoEnvioXubioSeg }, espejo, hojaActiva }
   }
 
   /**
@@ -441,6 +444,27 @@ export class FuenteSupabase implements Fuente {
 
   async aplicarNotaCredito(ncId: string, facturaId: string, importe: number) {
     await this.rpc('aplicar_nota_credito', { p_nc: ncId, p_factura: facturaId, p_importe: importe })
+  }
+
+  private estadoDe(r: Row): EstadoConvivencia {
+    return {
+      hojaActiva: r.hoja_activa !== false,
+      terminadaEn: s(r.terminada_en),
+      terminadaPor: s(r.terminada_por),
+      facturasHoja: n(r.facturas_hoja),
+      pagosHoja: n(r.pagos_hoja),
+      pagosHojaCargados: n(r.pagos_hoja_cargados),
+      opRepetidas: r.op_repetidas == null ? undefined : n(r.op_repetidas),
+    }
+  }
+  async estadoConvivencia(): Promise<EstadoConvivencia> {
+    return this.estadoDe(await this.rpc<Row>('estado_convivencia_hoja', {}))
+  }
+  async terminarConvivencia(): Promise<EstadoConvivencia> {
+    return this.estadoDe(await this.rpc<Row>('terminar_convivencia_hoja', {}))
+  }
+  async reanudarConvivencia(): Promise<EstadoConvivencia> {
+    return this.estadoDe(await this.rpc<Row>('reanudar_convivencia_hoja', {}))
   }
 
   async anularPago(id: string, motivo: string) {

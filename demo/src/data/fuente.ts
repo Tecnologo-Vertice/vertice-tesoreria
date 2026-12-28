@@ -34,6 +34,7 @@ import type {
   CuentaOrigen,
   Documento,
   Empresa,
+  EstadoConvivencia,
   EstadoEspejo,
   Factura,
   LecturaComprobante,
@@ -73,6 +74,11 @@ export interface Datos {
   catalogos: Catalogos
   /** Copia de la hoja real: cuándo corrió por última vez cada pestaña. Vacío en demo. */
   espejo: EstadoEspejo[]
+  /**
+   * ¿Sigue conviviendo la hoja del Apps Script? (0067) Con true, lo que viene de la hoja (gestion HOJA) se corrige allá; con false la app tomó el
+   * control y se trabaja igual que con lo del sistema. Sin la migración, true.
+   */
+  hojaActiva: boolean
 }
 
 /** Resultado de subir una factura a mano: leída, duplicada, con error, o en cola si la IA tardó. */
@@ -315,6 +321,10 @@ export interface Fuente {
   quitarComprobantePago(pagoId: string, u: Usuario): Promise<void>
   /** Carga a mano el N° de OP o de asiento de un pago ya contabilizado en Xubio (0037). Cambiar uno que ya está pide confirmar. */
   guardarNumeroOp(pagoId: string, numero: string, u: Usuario, confirmar?: boolean): Promise<void>
+  /** Pase al sistema nuevo (0067): estado del interruptor y, solo ADMIN, terminarlo o reanudarlo. Terminarlo no cambia ningún dato ni el Flujo. */
+  estadoConvivencia(): Promise<EstadoConvivencia>
+  terminarConvivencia(u: Usuario): Promise<EstadoConvivencia>
+  reanudarConvivencia(u: Usuario): Promise<EstadoConvivencia>
   rechazarFactura(id: string, motivo: string, u: Usuario): Promise<void>
   aprobarYaPagada(id: string, datos: DatosAprobacion, pago: DatosYaPagada, u: Usuario): Promise<ResultadoYaPagada>
   /** Aplica una nota de crédito aprobada a una factura del mismo proveedor y empresa. */

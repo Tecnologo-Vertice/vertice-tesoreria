@@ -264,6 +264,18 @@ export interface Auditoria {
 
 export type Rol = 'TESORERIA' | 'ADMINISTRACION' | 'APROBADOR' | 'DIRECCION' | 'CONTROLLER' | 'ADMIN'
 
+/** Interruptor "la app toma el control" (0067): si la hoja del Apps Script sigue conviviendo con la app, y cuánto queda marcado como "de la hoja". */
+export interface EstadoConvivencia {
+  hojaActiva: boolean
+  terminadaEn?: string
+  terminadaPor?: string
+  facturasHoja: number
+  pagosHoja: number
+  pagosHojaCargados: number
+  /** Pagos de la hoja con una OP que ya tiene otro pago del sistema (al tocarlos van a pedir resolver la repetida). Solo al terminarla. */
+  opRepetidas?: number
+}
+
 /** Última copia de una pestaña de la hoja real (espejo, solo en modo conectado). */
 export interface EstadoEspejo {
   hoja: string

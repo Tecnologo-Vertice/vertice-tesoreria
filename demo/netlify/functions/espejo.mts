@@ -38,7 +38,7 @@ export default manejar(async (req) => {
   if (b.tipo === 'catalogos') {
     const c = catalogosDesdeHoja(b.catalogos ?? {}, empresas)
     const { data, error } = await db.rpc('espejar_catalogos', { p: c, p_organizacion: organizacion })
-    if (error) throw new ErrorHttp(422, error.message)
+    if (error) throw falloDeLaCopia(error)
     await anotar(db, organizacion, 'Catalogos', { filas: Object.values(data as Record<string, number>).reduce((a, n) => a + n, 0), nuevas: 0, actualizadas: 0, sin_cambios: 0, omitidas: c.omitidas.map((m) => ({ motivo: m })) })
     return json({ ok: true, ...(data as object), omitidas: c.omitidas })
   }
@@ -84,7 +84,7 @@ export default manejar(async (req) => {
   }
 
   const { data, error } = await db.rpc(b.tipo === 'facturas' ? 'espejar_facturas' : 'espejar_pagos', { p_filas: traducidas, p_organizacion: organizacion })
-  if (error) throw new ErrorHttp(422, error.message)
+  if (error) throw falloDeLaCopia(error)
   const r = data as Conteo
   const conteo: Conteo = { ...r, omitidas: [...omitidasLocal, ...r.omitidas] }
   // Pagos nuevos o cambiados: vincularlos con sus débitos del banco una vez por empresa, al final del lote (0033).
@@ -98,6 +98,15 @@ export default manejar(async (req) => {
   await anotar(db, organizacion, b.hoja ?? b.tipo, { filas: filas.length, ...conteo }, req.headers.get('x-espejo-lote') === '1')
   return json({ ok: true, recibidas: filas.length, ...conteo })
 })
+
+/**
+ * Fin de la convivencia con la hoja (0067): la base rechaza la copia con el código VH409. Se contesta 409 con un mensaje claro, para que quien
+ * dejó el puente prendido lo vea; no se pisó nada. Cualquier otro error de la copia sigue siendo 422.
+ */
+function falloDeLaCopia(error: { code?: string; message: string }): ErrorHttp {
+  if (error.code === 'VH409') return new ErrorHttp(409, 'La app ya tomó el control: la copia de la hoja ya no se acepta. Apagá el puente del Apps Script (no se copió nada).')
+  return new ErrorHttp(422, error.message)
+}
 
 /** Acumula el resultado del lote en espejo_estado. El primer lote de cada corrida (x-espejo-lote: 1) reinicia los contadores. */
 async function anotar(db: ReturnType<typeof supabaseAdmin>, organizacion: string, hoja: string, c: Conteo & { filas: number }, primero = true) {

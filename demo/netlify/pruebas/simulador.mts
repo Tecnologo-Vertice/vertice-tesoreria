@@ -92,7 +92,7 @@ async function supabase(m: Mundo, p: Pedido, req: { headers: Headers }): Promise
       if (fn.startsWith('tomar_documento') && Array.isArray(resultado)) resultado = (resultado as Fila[]).map((d) => ({ organizacion_id: ORG_PRUEBA, ...d }))
       return responder(resultado)
     } catch (e) {
-      return responder({ code: 'P0001', message: e instanceof Error ? e.message : String(e) }, 400) // como un raise exception de la base
+      return responder({ code: (e as { code?: string }).code ?? 'P0001', message: e instanceof Error ? e.message : String(e) }, 400) // como un raise exception de la base
     }
   }
   if (u.pathname.startsWith('/rest/v1/')) {

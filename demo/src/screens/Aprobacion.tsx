@@ -191,7 +191,7 @@ function TarjetaDocumento({ d }: { d: Documento }) {
 }
 
 function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | 'ERRORES' | 'HISTORIAL'; nueva?: boolean }) {
-  const { modo: modoApp, facturas, pagos, proveedor, empresa, catalogos, usuario, aprobarFactura, aprobarYaPagada, rechazarFactura, abrirArchivo } = useStore()
+  const { hojaActiva, modo: modoApp, facturas, pagos, proveedor, empresa, catalogos, usuario, aprobarFactura, aprobarYaPagada, rechazarFactura, abrirArchivo } = useStore()
   const opcionesCuenta = cuentasFactura(catalogos, f.empresaId)
   const p = proveedor(f.proveedorId) ?? { nombre: f.proveedorId, cuit: '', cuentaHabitual: undefined }
   const e = empresa(f.empresaId)
@@ -201,7 +201,7 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
   // (aprobar_factura_y_vincular). Se avisa antes, para que quien aprueba sepa que la factura ya tiene un pago esperándola.
   const esNC = /^nota de cr/i.test(f.tipo)
   const pagosEsperando = modo === 'HISTORIAL' || esNC ? [] : pagos.filter((x) => esperaFactura(x) && x.empresaId === f.empresaId && x.proveedorId === f.proveedorId)
-  const esperandoDeLaHoja = pagosEsperando.some((x) => x.gestion === 'HOJA')
+  const esperandoDeLaHoja = hojaActiva && pagosEsperando.some((x) => x.gestion === 'HOJA')
   const puedeAprobar = puede(usuario.rol, 'APROBAR')
   const [abierta, setAbierta] = useState(false)
   const [cuenta, setCuenta] = useState(f.cuentaContable ?? p.cuentaHabitual ?? '')

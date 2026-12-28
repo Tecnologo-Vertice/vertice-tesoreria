@@ -66,7 +66,10 @@ export default manejar(async (req) => {
   const origenTexto = (b.cuentaOrigen ?? '').trim() || pago.cuenta_origen || ''
   if (!origenTexto) throw new ErrorHttp(422, 'Falta la cuenta de origen (de qué banco o caja salió el pago)')
   const origenNuevo = origenTexto !== pago.cuenta_origen ? { cuenta_origen: origenTexto } : {}
-  const origenSiEsDelSistema = pago.gestion === 'HOJA' ? {} : origenNuevo
+  // (0067) Con la convivencia con la hoja terminada ya no hay una hoja que lo siga actualizando: el pago se trata como del sistema. Si la base todavía
+  // no tiene la función, la hoja sigue activa (el comportamiento de siempre).
+  const { data: hojaViva } = await db.rpc('hoja_activa', { p_organizacion: u.organizacionId })
+  const origenSiEsDelSistema = pago.gestion === 'HOJA' && hojaViva !== false ? {} : origenNuevo
   pago.cuenta_origen = origenTexto
   // E-cheq contra la cuenta de e-cheqs emitidos (tipo 4): Xubio no acepta crear esa OP por API (producción: CARGAR_A_MANO).
   const { data: co4, error: eCo } = await db.from('cuentas_origen').select('tipo_cuenta').eq('empresa_id', pago.empresas.id).eq('nombre', origenTexto).maybeSingle()

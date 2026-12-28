@@ -28,13 +28,15 @@ export const estaContabilizado = (p: Pago): boolean => p.estado === 'CONTABILIZA
 /**
  * "N° OP / Asiento" (PAGOS_SIN_NUMERO del Apps Script): orden de pago contabilizada en Xubio, de una empresa con ERP Xubio,
  * a la que todavía le falta el número que le dio Xubio. Mismo criterio que numero_op_pendientes (migración 0037), sin su
- * límite de 90 días. Los pagos de la hoja quedan afuera: su NUMERO_OP_ASIENTO lo gobierna la hoja y no se copia acá, así
- * que con numeroOp vacío no se sabe si les falta. Lo cargado en Ralpharma, a mano o como factura no lleva N° de OP.
+ * límite de 90 días. Los pagos de la hoja quedan afuera mientras la hoja convive con la app (hojaActiva): su NUMERO_OP_ASIENTO lo
+ * gobierna la hoja y no se copia acá, así que con numeroOp vacío no se sabe si les falta. Terminada la convivencia (0067) entran
+ * también, pero solo los de los últimos 90 días (los viejos no se buscan en Xubio). Lo cargado en Ralpharma, a mano o como
+ * factura no lleva N° de OP.
  */
-export const faltaNumeroOp = (p: Pago, erpDeLaEmpresa: string): boolean =>
+export const faltaNumeroOp = (p: Pago, erpDeLaEmpresa: string, hojaActiva = true, ahora: Date = new Date()): boolean =>
   estaContabilizado(p) &&
   erpDeLaEmpresa === 'XUBIO' &&
-  p.gestion !== 'HOJA' &&
+  (p.gestion !== 'HOJA' || (!hojaActiva && p.fecha >= new Date(ahora.getTime() - 90 * 86400000 - 3 * 3600000).toISOString().slice(0, 10))) &&
   p.formaCargaXubio === 'ORDEN_PAGO' &&
   p.importe > 0 &&
   !/^(FC-|RALPHARMA|CARGADO_A_MANO)/.test(p.xubioId ?? '') &&

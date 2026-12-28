@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { Badge, Btn, Desplegable, Empty, Kpi, Modal, Table, Tabs, inputCls, type Tone } from '../components/ui'
 import { Avatar } from '../components/Usuario'
+import { PaseSistemaNuevo } from '../components/PaseSistemaNuevo'
 import { fecha, fechaHora, money, nroComprobante } from '../lib/format'
 import { norm } from '../lib/cuentas'
 import type { Auditoria as Evento, Factura, Pago } from '../types'
@@ -36,6 +37,8 @@ const ACCIONES: Record<string, { label: string; tone: Tone }> = {
   CHEQUE_DEBITADO: { label: 'Cheque debitado', tone: 'verde' },
   IMPORTAR_EXTRACTO: { label: 'Extracto importado', tone: 'azul' },
   REVISADO_EN_SECO: { label: 'Revisado en seco', tone: 'dorado' },
+  CONVIVENCIA_HOJA_TERMINADA: { label: 'La app tomó el control (fin de la hoja)', tone: 'dorado' },
+  CONVIVENCIA_HOJA_REANUDADA: { label: 'Se reanudó la convivencia con la hoja', tone: 'naranja' },
 }
 const nombreAccion = (a: string) => ACCIONES[a]?.label ?? a.charAt(0) + a.slice(1).toLowerCase().replace(/_/g, ' ')
 
@@ -134,6 +137,7 @@ export function Auditoria() {
 
   return (
     <div className="space-y-5">
+      <PaseSistemaNuevo />
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Kpi label="Movimientos de hoy" value={String(resumen.hoy)} sub={`${resumen.personasHoy} persona(s)`} tone="dorado" />
         <Kpi label="Aprobaciones · 7 días" value={String(resumen.aprobaciones)} tone="verde" />

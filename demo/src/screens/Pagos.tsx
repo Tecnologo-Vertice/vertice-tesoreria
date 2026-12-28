@@ -38,7 +38,7 @@ const normal = (s: string) =>
 export type TabPagos = 'PARA_PAGAR' | 'PAGADAS' | 'NOTAS_CREDITO' | 'SIN_FACTURA' | 'FALTA_COMPROBANTE'
 
 export function Pagos({ tab }: { tab: TabPagos }) {
-  const { modo, facturas, pagos, proveedor, empresa, usuario, subirFacturaXubio } = useStore()
+  const { modo, facturas, pagos, proveedor, empresa, usuario, subirFacturaXubio, hojaActiva } = useStore()
   const puedePagar = puede(usuario.rol, 'PAGAR')
   const puedeEditarMetodos = puede(usuario.rol, 'APROBAR')
   const [metodosModal, setMetodosModal] = useState<Factura | null>(null)
@@ -550,7 +550,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                       Espera factura · {dias} día{dias === 1 ? '' : 's'}
                     </Badge>
                     <Badge>{p.medio}</Badge>
-                    {p.gestion === 'HOJA' && <Badge title="Viene de la hoja del Apps Script: se vincula y se corrige allá.">De la hoja</Badge>}
+                    {p.gestion === 'HOJA' && (hojaActiva ? <Badge title="Viene de la hoja del Apps Script: se vincula y se corrige allá.">De la hoja</Badge> : <Badge title="Venía del sistema anterior (la hoja del Apps Script). Acá se trabaja como cualquier otro pago.">Venía del sistema anterior</Badge>)}
                     {p.posibleDuplicado && (
                       <Badge tone="rojo" title={p.posibleDuplicado}>
                         Posible duplicado
@@ -563,7 +563,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                     {p.numeroCheque ? ` · cheque ${p.numeroCheque}` : ''}
                     {p.estado === 'CONTABILIZADO' ? ' · ya en Xubio' : ''}
                   </p>
-                  {puedePagar && p.gestion !== 'HOJA' && (
+                  {puedePagar && (p.gestion !== 'HOJA' || !hojaActiva) && (
                     <div className="flex flex-wrap gap-3 mt-0.5 text-[0.6875rem]">
                       <button className={`${claseBtn('discreto', true)}`} onClick={() => setVincular({ pagoId: p.id })}>
                         Vincular a una factura
@@ -928,7 +928,7 @@ function ModalConfirmarCuit({ factura, onClose }: { factura: Factura; onClose: (
 
 /** Vincular un pago sin factura a su factura: se elige la factura (desde el pago) o el pago (desde la factura). */
 function ModalVincular({ pagoId, facturaId, onClose }: { pagoId?: string; facturaId?: string; onClose: () => void }) {
-  const { facturas, pagos, proveedor, empresa, vincularPagoSinFactura } = useStore()
+  const { facturas, pagos, proveedor, empresa, vincularPagoSinFactura, hojaActiva } = useStore()
   const pago = pagos.find((p) => p.id === pagoId)
   const factura = facturas.find((x) => x.id === facturaId)
   const [elegido, setElegido] = useState('')
@@ -937,7 +937,7 @@ function ModalVincular({ pagoId, facturaId, onClose }: { pagoId?: string; factur
   const facturasPosibles = pago
     ? facturas.filter((f) => f.empresaId === pago.empresaId && (!pago.proveedorId || f.proveedorId === pago.proveedorId) && (f.estado === 'PARA_PAGAR' || f.estado === 'PAGADA_PARCIAL') && !esNotaCredito(f) && pendiente(f) > 0.009)
     : []
-  const pagosPosibles = factura ? pagos.filter((p) => esperaFactura(p) && p.gestion !== 'HOJA' && p.empresaId === factura.empresaId && p.proveedorId === factura.proveedorId) : []
+  const pagosPosibles = factura ? pagos.filter((p) => esperaFactura(p) && (p.gestion !== 'HOJA' || !hojaActiva) && p.empresaId === factura.empresaId && p.proveedorId === factura.proveedorId) : []
   const facturaElegida = pago ? facturasPosibles.find((f) => f.id === elegido) : factura
   const pagoElegido = pago ?? pagosPosibles.find((p) => p.id === elegido)
   const frenadaVinculo = !!facturaElegida?.controlCuit?.bloquea

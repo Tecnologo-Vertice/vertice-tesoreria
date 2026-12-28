@@ -88,7 +88,7 @@ const esNotaCredito = (tipo: string) => tipo.startsWith('Nota de Cr')
  * (aprobación, para pagar, cheques vencidos, movimientos a revisar, para contabilizar y Ralpharma), repartidas por pestaña.
  */
 function useContadores() {
-  const { facturas, pagos, documentos, empresa, tesoreria } = useStore()
+  const { facturas, pagos, documentos, empresa, tesoreria, hojaActiva } = useStore()
   const hoyT = tesoreria?.hoy ?? ''
 
   const aprobacion = facturas.filter((f) => f.estado === 'PENDIENTE_APROBACION' || f.estado === 'ERROR').length + documentos.filter((d) => d.estado === 'ERROR').length
@@ -100,7 +100,7 @@ function useContadores() {
   const faltaComp = facturas.filter((f) => f.estado === 'PARA_PAGAR' && f.yaPagadaSegunAdmin).length + pagos.filter(faltaComprobante).length
   const paraContabilizar = pagos.filter((p) => p.estado === 'CARGADO' || p.estado === 'REVISADO').length
   const hechos = pagos.filter(estaContabilizado)
-  const sinNumero = hechos.filter((p) => faltaNumeroOp(p, empresa(p.empresaId).erp)).length
+  const sinNumero = hechos.filter((p) => faltaNumeroOp(p, empresa(p.empresaId).erp, hojaActiva)).length
   const ralpharma =
     facturas.filter((f) => f.estadoXubio === 'PENDIENTE_RALPHARMA' && empresa(f.empresaId).erp === 'RALPHARMA' && ['PARA_PAGAR', 'PAGADA_PARCIAL', 'PAGADA'].includes(f.estado)).length +
     pagos.filter((p) => p.estado === 'PENDIENTE_RALPHARMA').length
@@ -137,7 +137,7 @@ function useContadores() {
 }
 
 export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Seccion, pestana?: string) => void; children: ReactNode }) {
-  const { modo, cargando, usuario, espejo, toasts, cerrarToast, recargar, refrescando } = useStore()
+  const { modo, cargando, usuario, espejo, hojaActiva, toasts, cerrarToast, recargar, refrescando } = useStore()
   const [actualizando, setActualizando] = useState(false)
   const { secciones: contSecciones, pestanas: contPestanas } = useContadores()
   // Barra lateral contraída (solo escritorio). Se recuerda; si no hay almacenamiento, la página anda igual.
@@ -229,7 +229,7 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
               {modo === 'demo' ? (
                 <p className="text-[0.6875rem]">Demo con datos ficticios. Nada toca Xubio, Gmail ni Sheets.</p>
               ) : (
-                <EstadoCopia espejo={espejo} />
+                <EstadoCopia espejo={espejo} hojaActiva={hojaActiva} />
               )}
             </div>
             <p className="px-6 pb-5 text-[0.5625rem] tracking-[0.2em] text-seco/70">VÉRTICE BI+ · 2026</p>
@@ -327,7 +327,9 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
 }
 
 /** Cuándo se copió por última vez la hoja real (Facturas, Facturas_Aprobadas, Pagos) y qué filas quedaron afuera. */
-function EstadoCopia({ espejo }: { espejo: EstadoEspejo[] }) {
+function EstadoCopia({ espejo, hojaActiva }: { espejo: EstadoEspejo[]; hojaActiva: boolean }) {
+  // Terminada la convivencia (0067) no hay copia que esperar: no se muestra una "copia vieja" en rojo.
+  if (!hojaActiva) return <p className="text-[0.6875rem] pt-1">La app trabaja sola: la hoja del sistema anterior ya no se copia.</p>
   const pestanas = espejo.filter((e) => e.hoja !== 'Catalogos')
   if (pestanas.length === 0) return <p className="text-[0.6875rem] pt-1">Sin copia de la hoja real todavía.</p>
   const ultima = Math.max(...pestanas.map((e) => new Date(e.ultimaEn).getTime()))

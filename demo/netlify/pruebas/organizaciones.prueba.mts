@@ -209,6 +209,18 @@ check('…y su archivo, en la carpeta de esa organización', Object.keys(m.archi
 m = mundo(SOLO_A)
 await espejo(puente('/api/espejo', { tipo: 'facturas', hoja: 'Facturas', filas: [] }))
 check('el estado de la copia de la hoja se anota a nombre de la organización', m.tablas.espejo_estado.length === 1 && m.tablas.espejo_estado[0].organizacion_id === A && m.tablas.espejo_estado[0].hoja === 'Facturas')
+// Fin de la convivencia con la hoja (0067): la base rechaza la copia con VH409 y el puente recibe un 409 claro (no un 422 genérico).
+for (const [tipo, rpc, body] of [['facturas', 'espejar_facturas', { tipo: 'facturas', hoja: 'Facturas', filas: [] }], ['pagos', 'espejar_pagos', { tipo: 'pagos', hoja: 'Pagos', filas: [] }], ['catálogos', 'espejar_catalogos', { tipo: 'catalogos', catalogos: {} }]] as const) {
+  m = mundo(SOLO_A)
+  m.rpc[rpc] = () => { throw Object.assign(new Error('La convivencia con la hoja terminó'), { code: 'VH409' }) }
+  r = await espejo(puente('/api/espejo', body))
+  cuerpo = await r.json()
+  check(`terminada la convivencia con la hoja, la copia de ${tipo} contesta 409 con un mensaje claro y no anota nada`, r.status === 409 && /apagá el puente/i.test(cuerpo.error) && m.tablas.espejo_estado.length === 0, `${r.status} ${cuerpo.error ?? ''}`)
+}
+m = mundo(SOLO_A)
+m.rpc.espejar_facturas = () => { throw new Error('otro problema de la base') }
+r = await espejo(puente('/api/espejo', { tipo: 'facturas', hoja: 'Facturas', filas: [] }))
+check('cualquier otro error de la copia sigue siendo 422', r.status === 422, String(r.status))
 // La copia de la hoja reconoce el RECEPTOR con los alias de las empresas de la organización del puente.
 const filaHoja = (receptor: string, fila: number) => ({ _fila: fila, RECEPTOR: receptor, PROVEEDOR: 'LIMPIEZA SUR SRL', CUIT_PROVEEDOR: '30-71555555-1', TIPO: 'Factura A', NUMERO: `00007-0000035${fila}`, FECHA: '2026-10-20', TOTAL: 121000 })
 m = mundo(SOLO_A)

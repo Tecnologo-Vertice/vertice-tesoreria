@@ -1,7 +1,7 @@
 // Modo demo: datos ficticios en memoria, persistidos en localStorage del navegador.
 // Toda la lógica de negocio de acá tiene su equivalente en supabase/migrations/0003_funciones.sql.
 
-import type { Auditoria, ComprobanteEjemplo, Documento, Factura, LecturaComprobante, Pago, Usuario } from '../types'
+import type { Auditoria, ComprobanteEjemplo, Documento, EstadoConvivencia, Factura, LecturaComprobante, Pago, Usuario } from '../types'
 import type { AlcanceProyeccion, CambioLinea, DatosTesoreria, NuevaProyeccion, NuevoCheque, OpcionesExtracto, ResultadoCorridaBancos, ResultadoExtracto } from './fuente'
 import type { CategoriaMovimiento, Cheque, MetodoPagoLinea, MovimientoBancario, OrigenSaldo, Proyeccion, RefLinea, TipoPagoFactura } from '../types'
 import { pendientesXubioDemo, reglaPara, renglonGastoMes, tesoreriaInicial, vistaTesoreria, type EstadoTesoreria } from './tesoreriaDemo'
@@ -96,7 +96,27 @@ export class FuenteDemo implements Fuente {
       documentos: this.e.documentos,
       catalogos: { empresas: EMPRESAS, proveedores: PROVEEDORES, cuentasOrigen: CUENTAS_ORIGEN, planCuentas: PLAN_CUENTAS, planPorEmpresa: {}, productos: [], codigosProducto: {} },
       espejo: [],
+      hojaActiva: this.hojaActivaDemo,
     }
+  }
+
+  /** La demo no tiene hoja: el interruptor solo se mueve para poder ver la pantalla. */
+  private hojaActivaDemo = true
+  private estadoDemo(): EstadoConvivencia {
+    return { hojaActiva: this.hojaActivaDemo, terminadaEn: this.hojaActivaDemo ? undefined : new Date().toISOString(), terminadaPor: this.hojaActivaDemo ? undefined : 'demo', facturasHoja: 0, pagosHoja: 0, pagosHojaCargados: 0 }
+  }
+  async estadoConvivencia(): Promise<EstadoConvivencia> {
+    return this.estadoDemo()
+  }
+  async terminarConvivencia(u: Usuario): Promise<EstadoConvivencia> {
+    if (u.rol !== 'ADMIN') throw new Error(`Tu rol (${u.rol}) no puede hacer esta acción`)
+    this.hojaActivaDemo = false
+    return this.estadoDemo()
+  }
+  async reanudarConvivencia(u: Usuario): Promise<EstadoConvivencia> {
+    if (u.rol !== 'ADMIN') throw new Error(`Tu rol (${u.rol}) no puede hacer esta acción`)
+    this.hojaActivaDemo = true
+    return this.estadoDemo()
   }
 
   /** Mismas reglas que aprobar_factura_y_vincular en SQL (0036). En la demo ningún proveedor está marcado "no va a Xubio". */

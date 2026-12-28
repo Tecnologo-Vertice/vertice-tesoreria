@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { Auditoria, ComprobanteEjemplo, Documento, Empresa, EstadoEspejo, Factura, LecturaComprobante, Pago, Proveedor, Usuario } from './types'
+import type { Auditoria, ComprobanteEjemplo, Documento, Empresa, EstadoConvivencia, EstadoEspejo, Factura, LecturaComprobante, Pago, Proveedor, Usuario } from './types'
 import type { AlcanceProyeccion, Bucket, CambioLinea, Catalogos, DatosAprobacion, DatosContabilizacion, DatosEdicion, DatosLiberacion, DatosTesoreria, DatosYaPagada, Fuente, NuevaProyeccion, NuevoCheque, NuevoPago, OpcionesExtracto, ProyeccionParaPago, ResultadoCorridaBancos, ResultadoExtracto, ResultadoXubio } from './data/fuente'
 import type { CategoriaMovimiento, MetodoPagoLinea, OrigenSaldo, RefLinea, TipoPagoFactura } from './types'
 import { fecha as fmtFecha, money } from './lib/format'
@@ -16,6 +16,12 @@ interface Store {
   documentos: Documento[]
   catalogos: Catalogos
   espejo: EstadoEspejo[]
+  /** ¿Sigue conviviendo la hoja del Apps Script? Con false (0067) la app tomó el control: nada se corrige "allá". */
+  hojaActiva: boolean
+  /** Pase al sistema nuevo (solo ADMIN en la base): terminar o reanudar la convivencia con la hoja. Devuelven el estado nuevo, o null si falló. */
+  estadoConvivencia: () => Promise<EstadoConvivencia | null>
+  terminarConvivencia: () => Promise<EstadoConvivencia | null>
+  reanudarConvivencia: () => Promise<EstadoConvivencia | null>
   usuario: Usuario
   setUsuario: (u: Usuario) => void
   /** Empresa elegida arriba a la derecha ('' = todas las que ve la persona). Filtra facturas y pagos en todo el sistema. */
@@ -111,6 +117,7 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
   const [documentos, setDocumentos] = useState<Documento[]>([])
   const [catalogos, setCatalogos] = useState<Catalogos>(CATALOGOS_VACIOS)
   const [espejo, setEspejo] = useState<EstadoEspejo[]>([])
+  const [hojaActiva, setHojaActiva] = useState(true)
   const [tesoreria, setTesoreria] = useState<DatosTesoreria | null>(null)
   const [usuario, setUsuario] = useState<Usuario>(usuarioInicial)
   const [empresaElegida, setEmpresaElegida] = useState(() => {
@@ -165,6 +172,7 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
       setDocumentos(d.documentos)
       setCatalogos(d.catalogos)
       setEspejo(d.espejo)
+      setHojaActiva(d.hojaActiva !== false)
       setTesoreria(t)
     } catch (e) {
       toast(`No se pudieron cargar los datos: ${e instanceof Error ? e.message : e}`, 'error')
@@ -247,6 +255,25 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
       setEmpresaActiva,
       catalogos,
       espejo,
+      hojaActiva,
+      estadoConvivencia: async () => {
+        try {
+          return await fuente.estadoConvivencia()
+        } catch (e) {
+          toast(e instanceof Error ? e.message : String(e), 'error')
+          return null
+        }
+      },
+      terminarConvivencia: async () => {
+        const r = await accion(() => fuente.terminarConvivencia(usuario), 'La app tomó el control: la copia de la hoja ya no se acepta y lo que venía de la hoja se trabaja acá')
+        if (r) setHojaActiva(r.hojaActiva)
+        return r
+      },
+      reanudarConvivencia: async () => {
+        const r = await accion(() => fuente.reanudarConvivencia(usuario), 'Vuelve la convivencia con la hoja')
+        if (r) setHojaActiva(r.hojaActiva)
+        return r
+      },
       usuario,
       setUsuario,
       aprobarFactura: async (id, d) => {
@@ -491,7 +518,7 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
       proveedor: (id) => catalogos.proveedores.find((p) => p.id === id),
       empresa: empresaDe,
     }
-  }, [empresaElegida, setEmpresaActiva, fuente, cargando, facturas, pagos, auditoria, documentos, catalogos, espejo, tesoreria, refrescando, usuario, toasts, toast, cerrarToast, accion, recargar])
+  }, [empresaElegida, setEmpresaActiva, fuente, cargando, facturas, pagos, auditoria, documentos, catalogos, espejo, hojaActiva, tesoreria, refrescando, usuario, toasts, toast, cerrarToast, accion, recargar])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

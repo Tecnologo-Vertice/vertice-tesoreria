@@ -19,7 +19,7 @@ const FORMAS: { id: FormaCargaXubio; label: string; desc: string }[] = [
 export type TabContabilizacion = 'PENDIENTES' | 'SIN_NUMERO' | 'HECHOS'
 
 export function Contabilizacion({ tab }: { tab: TabContabilizacion }) {
-  const { pagos, empresa, proveedor, usuario, catalogosXubio } = useStore()
+  const { pagos, empresa, proveedor, usuario, catalogosXubio, hojaActiva } = useStore()
   const [trayendo, setTrayendo] = useState(false)
   // Cada persona arranca viendo las empresas que le tocan (usuarios.empresas_a_cargo, 0048); puede pasar a ver todas las que tiene permitidas.
   const aCargo = usuario.empresasACargo?.length ? usuario.empresasACargo : null
@@ -29,7 +29,7 @@ export function Contabilizacion({ tab }: { tab: TabContabilizacion }) {
   const pendientes = pagosVista.filter((p) => p.estado === 'CARGADO' || p.estado === 'REVISADO').sort((a, b) => b.cargadoEn.localeCompare(a.cargadoEn))
   const todosHechos = pagosVista.filter(estaContabilizado).sort((a, b) => (b.contabilizadoEn ?? '').localeCompare(a.contabilizadoEn ?? ''))
   // "N° OP / Asiento": contabilizados en Xubio a los que les falta el número. "Contabilizados" es el resto.
-  const sinNumero = todosHechos.filter((p) => faltaNumeroOp(p, empresa(p.empresaId).erp))
+  const sinNumero = todosHechos.filter((p) => faltaNumeroOp(p, empresa(p.empresaId).erp, hojaActiva))
   const hechos = todosHechos.filter((p) => !sinNumero.includes(p))
   const sinCuenta = pendientes.filter((p) => !p.cuentaContable).length
   const lista = tab === 'PENDIENTES' ? pendientes : hechos
@@ -107,7 +107,7 @@ export function Contabilizacion({ tab }: { tab: TabContabilizacion }) {
 }
 
 function TarjetaPago({ p, empresaNombre, erp, nueva }: { p: Pago; empresaNombre: string; erp: string; nueva?: boolean }) {
-  const { facturas, proveedor, catalogos, usuario, contabilizarPago, marcarRalpharma, abrirArchivo, anularPago, liberarPagoXubio, guardarNumeroOp } = useStore()
+  const { hojaActiva, facturas, proveedor, catalogos, usuario, contabilizarPago, marcarRalpharma, abrirArchivo, anularPago, liberarPagoXubio, guardarNumeroOp } = useStore()
   // Envío a Xubio sin confirmar: se reservó para enviar y nunca quedó contabilizado. No se sabe si Xubio lo creó.
   const trabado = !!p.envioXubioEn && (p.estado === 'CARGADO' || p.estado === 'REVISADO')
   // Hasta que pase el plazo que define la base, el envío puede estar todavía saliendo: no se ofrece resolverlo
@@ -125,7 +125,7 @@ function TarjetaPago({ p, empresaNombre, erp, nueva }: { p: Pago; empresaNombre:
   const [nroOp, setNroOp] = useState('')
   const [guardandoOp, setGuardandoOp] = useState(false)
   const [confirmandoLiberar, setConfirmandoLiberar] = useState(false)
-  const puedeAnular = puede(usuario.rol, 'ANULAR_PAGO') && p.gestion !== 'HOJA' && !trabado && ['CARGADO', 'REVISADO', 'PENDIENTE_RALPHARMA', 'CONTABILIZADO'].includes(p.estado)
+  const puedeAnular = puede(usuario.rol, 'ANULAR_PAGO') && (p.gestion !== 'HOJA' || !hojaActiva) && !trabado && ['CARGADO', 'REVISADO', 'PENDIENTE_RALPHARMA', 'CONTABILIZADO'].includes(p.estado)
   const [anulando, setAnulando] = useState(false)
   const [motivoAnular, setMotivoAnular] = useState('')
   const puedeContabilizar = puede(usuario.rol, 'CONTABILIZAR')
@@ -185,7 +185,7 @@ function TarjetaPago({ p, empresaNombre, erp, nueva }: { p: Pago; empresaNombre:
             <Badge tone="dorado">{empresaNombre}</Badge>
             <Badge>{p.medio}</Badge>
             <Badge tone={facts.length ? 'azul' : 'naranja'}>{facts.length ? `${facts.length} factura(s)` : 'Sin factura'}</Badge>
-            {p.gestion === 'HOJA' && <Badge title="Copiado del dashboard de producción. Una prueba en seco no lo cambia de dueño; si lo contabilizás acá en real, la copia ya no lo pisa.">De la hoja</Badge>}
+            {p.gestion === 'HOJA' && (hojaActiva ? <Badge title="Copiado del dashboard de producción. Una prueba en seco no lo cambia de dueño; si lo contabilizás acá en real, la copia ya no lo pisa.">De la hoja</Badge> : <Badge title="Venía del sistema anterior (la hoja del Apps Script). Acá se trabaja como cualquier otro pago.">Venía del sistema anterior</Badge>)}
             {hecho && <Badge tone="verde">{p.xubioId === 'RALPHARMA' ? 'Cargado en Ralpharma' : `Xubio ${p.xubioId}`}</Badge>}
             {p.estado === 'REVISADO' && <Badge tone="verde">Revisado en seco</Badge>}
             {p.mailProveedorEnviado && <Badge tone="azul">Mail al proveedor</Badge>}
