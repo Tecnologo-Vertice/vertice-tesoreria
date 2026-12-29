@@ -1169,6 +1169,7 @@ export class FuenteSupabase implements Fuente {
       real: r.real === true,
       envioRealHabilitado: r.envioRealHabilitado === true,
       omitido: s(r.omitido),
+      aviso: s(r.aviso),
       items: Array.isArray(r.items) ? (r.items as ResultadoCorridaBancos['items']) : [],
     }
   }

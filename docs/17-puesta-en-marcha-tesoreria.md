@@ -96,6 +96,7 @@ Leídas de cada `.mts` y de `netlify/functions/lib/`. Las claves van solo a Netl
 | Interruptor | Qué prende | Cuándo | Firma |
 |---|---|---|---|
 | `XUBIO_BANCOS_ENVIO_REAL=true` | Sube comprobantes "Extracto Bancario" y asientos del banco; procesa anulaciones; prende el programado de 15 min | Paso 6, después de ver una corrida en seco limpia | `[FIRMA SANTIAGO]` |
+| `XUBIO_BANCOS_DESDE=AAAA-MM-DD` | Desde qué día se suben asientos del banco y comprobantes "Extracto Bancario". Lo anterior ya lo contabilizó el Apps Script y la app no lo puede reconocer. **Sin esta fecha el envío real no sube ninguno** (las anulaciones van por `XUBIO_ANULAR_DESDE`). En seco se ve todo | Junto con el interruptor de arriba: el primer día que el Apps Script no contabilizó bancos | `[FIRMA SANTIAGO]` |
 | `XUBIO_BORRAR_ASIENTO_CONFIRMADO=true` | Borrar asientos en Xubio por API (`DELETE asientoContableManualBean/{id}`) | Recién después de probarlo con un asiento de $1 en Xubio real | `[FIRMA SANTIAGO]` |
 | `CONTROL_DIARIO_ENVIO_REAL=true` | Mail del control diario | Cuando haya proveedor de mail | `[FIRMA SANTIAGO]` |
 | `XUBIO_FACTURAS_ENVIO_REAL=true` | Facturas de proveedores a Xubio | Ya documentado en [11](historico/11-puesta-en-marcha-hoy.md) | `[FIRMA SANTIAGO]` |

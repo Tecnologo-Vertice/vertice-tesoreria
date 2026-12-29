@@ -951,6 +951,7 @@ function PendientesXubioTab({ empresaId }: { empresaId: string }) {
             <p className="font-bold">
               {corrida.omitido ? `No se corrió: ${corrida.omitido}` : corrida.real ? `Envío real · ${corrida.items.length} procesado(s)` : `En seco · ${corrida.items.length} procesado(s), sin cambiar nada`}
             </p>
+            {corrida.aviso && <p className="text-xs text-seco" data-testid="aviso-corrida">{corrida.aviso}</p>}
             {!corrida.real && !corrida.envioRealHabilitado && <p className="text-xs text-seco">El servidor está en seco (XUBIO_BANCOS_ENVIO_REAL apagado): aunque pidas enviar, no se manda nada a Xubio.</p>}
             {corrida.items.length > 0 && (
               <ul className="space-y-1">

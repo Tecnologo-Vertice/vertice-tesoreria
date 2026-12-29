@@ -5,6 +5,7 @@ import { cerrar, check, json, noResponde, simular, ORG_PRUEBA, type Externo, typ
 
 delete process.env.XUBIO_ANULAR_ENVIO_REAL
 delete process.env.XUBIO_BANCOS_ENVIO_REAL
+process.env.XUBIO_BANCOS_DESDE = '2026-11-01' // el envío real de bancos solo sube lo fechado desde ese día
 delete process.env.XUBIO_CREDS_JSON
 process.env.XUBIO_CREDS_JSON = JSON.stringify({ beratung: { clientId: 'id-prueba', secret: 'secreto-prueba' } })
 

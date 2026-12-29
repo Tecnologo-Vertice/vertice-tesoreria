@@ -21,6 +21,16 @@ import { anularDesde, anularEnXubioAuto, anularOpReal } from './xubio-anular'
 import { subirFacturaAXubio } from './xubio-facturas'
 
 export const envioRealBancos = () => env('XUBIO_BANCOS_ENVIO_REAL', false) === 'true'
+
+/**
+ * Desde qué día se suben a Xubio los asientos del banco y los comprobantes "Extracto Bancario" (XUBIO_BANCOS_DESDE: "2026-12-30").
+ * Lo anterior ya lo contabilizó el Apps Script, que no deja rastro en esta base: la app no lo puede reconocer y lo duplicaría.
+ * Sin esa variable el envío real no sube ninguno (las anulaciones tienen su propia fecha, XUBIO_ANULAR_DESDE). En seco se ve todo.
+ */
+export function bancosDesde(): string | null {
+  const v = env('XUBIO_BANCOS_DESDE', false).trim()
+  return /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(new Date(`${v}T00:00:00-03:00`).getTime()) ? v : null
+}
 /** Recién con el endpoint de borrado confirmado contra Xubio real (prueba con un asiento de $1). */
 export const borradoAsientoConfirmado = () => env('XUBIO_BORRAR_ASIENTO_CONFIRMADO', false) === 'true'
 
@@ -172,6 +182,8 @@ export interface ResumenBancos {
   organizacionId: string
   real: boolean
   omitido?: string
+  /** Algo que no frenó la corrida pero conviene saber (por ejemplo, falta XUBIO_BANCOS_DESDE). */
+  aviso?: string
   items: Item[]
 }
 
@@ -201,9 +213,14 @@ export async function procesarPendientesBancos(db: SupabaseClient, o: OpcionesBa
     await registrarProceso(db, { organizacionId: o.organizacionId, empresaId: it.empresaId, proceso: it.proceso, real: o.real, entidad: it.entidad, entidadId: it.id, estado: it.estado, detalle: it.detalle, datos: it.datos })
   }
 
+  // En real solo sube lo fechado desde XUBIO_BANCOS_DESDE; sin la variable, nada (ver bancosDesde).
+  const desdeBancos = o.real ? bancosDesde() : null
+  const subir = !o.real || desdeBancos !== null
+  if (!subir) resumen.aviso = 'Falta XUBIO_BANCOS_DESDE: no se subió ningún asiento ni comprobante del banco'
+
   try {
     // ------------------------------------------------ a) Comprobantes "Extracto Bancario"
-    {
+    if (subir) {
       const { data, error } = await db
         .from('facturas')
         .select('id, empresa_id, cuenta_origen_extracto_id, punto_venta, numero')
@@ -212,6 +229,7 @@ export async function procesarPendientesBancos(db: SupabaseClient, o: OpcionesBa
         .eq('estado_xubio', 'PENDIENTE')
         .in('estado', ['PARA_PAGAR', 'PAGADA_PARCIAL', 'PAGADA'])
         .is('xubio_envio_en', null)
+        .gte('fecha', desdeBancos ?? '1900-01-01')
         .order('fecha')
         .limit(max)
       if (error) throw new Error(`No se pudieron leer los comprobantes: ${error.message}`)
@@ -229,7 +247,7 @@ export async function procesarPendientesBancos(db: SupabaseClient, o: OpcionesBa
     }
 
     // ------------------------------------------------ b) Asientos
-    {
+    if (subir) {
       const { data, error } = await db
         .from('asientos')
         .select('id, empresa_id, fecha, descripcion, tipo, xubio_id')
@@ -237,6 +255,7 @@ export async function procesarPendientesBancos(db: SupabaseClient, o: OpcionesBa
         .eq('estado_xubio', 'PENDIENTE')
         .is('anulado_en', null)
         .is('envio_xubio_en', null)
+        .gte('fecha', desdeBancos ?? '1900-01-01')
         .order('fecha')
         .limit(max)
       if (error) throw new Error(`No se pudieron leer los asientos: ${error.message}`)

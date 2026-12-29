@@ -3,6 +3,7 @@
 import { cerrar, check, json, noResponde, pedido, simular, ORG_PRUEBA, type Externo, type Fila, type Mundo, type Pedido } from './simulador.mts'
 
 delete process.env.XUBIO_BANCOS_ENVIO_REAL
+process.env.XUBIO_BANCOS_DESDE = '2026-11-01' // el envío real de bancos solo sube lo fechado desde ese día
 delete process.env.XUBIO_BORRAR_ASIENTO_CONFIRMADO
 delete process.env.XUBIO_FACTURAS_ENVIO_REAL
 delete process.env.CONTROL_DIARIO_ENVIO_REAL
@@ -252,6 +253,24 @@ check('Xubio no encuentra el asiento al borrar: ERROR con el detalle', m.tablas.
 delete process.env.XUBIO_BORRAR_ASIENTO_CONFIRMADO
 
 // ================================================================ Corrida manual (POST /api/xubio/bancos)
+// XUBIO_BANCOS_DESDE: lo anterior a esa fecha ya lo contabilizó el Apps Script, en real no se sube. Sin la variable, nada.
+m = mundo({ asientos: [asiento()], asiento_lineas: lineas() })
+process.env.XUBIO_BANCOS_DESDE = '2026-11-26'
+let rd = await correr(m, true)
+check('XUBIO_BANCOS_DESDE posterior al asiento: en real no se sube y queda PENDIENTE', aXubio(m, 'POST', 'asientoContableManualBean').length === 0 && m.tablas.asientos[0].estado_xubio === 'PENDIENTE' && !rd.aviso)
+delete process.env.XUBIO_BANCOS_DESDE
+rd = await correr(m, true)
+check('sin XUBIO_BANCOS_DESDE: en real no sube ningún asiento y lo avisa', aXubio(m, 'POST', 'asientoContableManualBean').length === 0 && m.tablas.asientos[0].estado_xubio === 'PENDIENTE' && /XUBIO_BANCOS_DESDE/.test(String(rd.aviso)))
+process.env.XUBIO_BANCOS_DESDE = 'mañana'
+rd = await correr(m, true)
+check('XUBIO_BANCOS_DESDE mal escrita vale como si faltara', aXubio(m, 'POST', 'asientoContableManualBean').length === 0 && /XUBIO_BANCOS_DESDE/.test(String(rd.aviso)))
+rd = await correr(m, false)
+check('en seco la fecha no filtra: el asiento se ve en la prueba', rd.items.some((i) => i.entidad === 'ASIENTO') && !rd.aviso, JSON.stringify(rd.items))
+process.env.XUBIO_BANCOS_DESDE = '2026-11-25'
+rd = await correr(m, true)
+check('XUBIO_BANCOS_DESDE igual al día del asiento: se sube', aXubio(m, 'POST', 'asientoContableManualBean').length === 1, JSON.stringify(rd.items))
+process.env.XUBIO_BANCOS_DESDE = '2026-11-01'
+
 m = mundo({ asientos: [asiento()], asiento_lineas: lineas() })
 let resp = await manual(pedido('vivi'))
 check('corrida manual: Tesorería no puede (rol)', resp.status === 403)

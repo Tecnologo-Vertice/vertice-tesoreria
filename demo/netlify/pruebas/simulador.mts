@@ -55,6 +55,7 @@ function cumple(fila: Fila, filtros: [string, string][]): boolean {
     if (cond === 'is.null') return v == null
     if (cond === 'not.is.null') return v != null
     if (cond.startsWith('neq.')) return String(v) !== cond.slice(4)
+    if (cond.startsWith('gte.')) return v != null && String(v) >= cond.slice(4)
     throw new Error(`El simulador no entiende el filtro ${col}=${cond}`)
   })
 }

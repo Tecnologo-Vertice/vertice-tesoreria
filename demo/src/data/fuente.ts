@@ -276,6 +276,8 @@ export interface ResultadoCorridaBancos {
   /** El servidor tiene XUBIO_BANCOS_ENVIO_REAL=true (si no, toda corrida es en seco). */
   envioRealHabilitado: boolean
   omitido?: string
+  /** La corrida siguió, pero algo no se envió (por ejemplo, falta XUBIO_BANCOS_DESDE). */
+  aviso?: string
   items: { entidad: string; id: string; estado: 'OK' | 'PRUEBA_OK' | 'ERROR' | 'OMITIDO'; detalle: string }[]
 }
 
