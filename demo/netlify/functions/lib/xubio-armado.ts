@@ -115,7 +115,9 @@ export function facturaCompra(f: FacturaParaXubio, proveedor: Ref, producto: Ref
         producto,
         descripcion: producto.nombre,
         cantidad: 1,
-        precio: neto,
+        // Factura toda exenta: el neto es 0 y Xubio rechaza un renglón sin precio ("Debe especificar el precio para el producto").
+        // El Apps Script mandaba el precio leído del comprobante; acá, el importe exento.
+        precio: neto > 0 ? neto : Number(f.exento) || 0,
         iva: Number(f.iva),
         importe: neto,
         total: Math.round((neto + Number(f.iva)) * 100) / 100,

@@ -23,6 +23,16 @@ check('un rango de un solo día es un tramo', JSON.stringify(tramosDeFechas('202
 check('31 días son dos tramos', tramosDeFechas('2026-12-01', '2027-01-01', 30).length === 2)
 check('cruza el cambio de año sin saltearse días', JSON.stringify(tramosDeFechas('2026-12-20', '2027-01-10', 15)) === '[["2026-12-20","2027-01-04"],["2027-01-04","2027-01-10"]]')
 
+// ================================================================ factura toda exenta: el renglón lleva precio
+const { facturaCompra } = await import('../functions/lib/xubio-armado.ts')
+const refP = { ID: 501, id: 501, nombre: 'Proveedor', codigo: '' }
+const refQ = { ID: 77, id: 77, nombre: 'Gastos', codigo: 'GG' }
+const baseF = { id: 'fx', tipo: 'Factura B', letra: 'B', punto_venta: 5, numero: 1912, fecha: '2026-12-30', vencimiento: null, cotizacion: 1, iva: 0, percepciones_json: [] }
+const exenta = facturaCompra({ ...baseF, neto: 0, exento: 151232.88, total: 153879.46 }, refP, refQ).transaccionProductoItems[0]
+check('factura toda exenta: el precio del renglón es el importe exento (Xubio rechaza precio 0)', exenta.precio === 151232.88 && exenta.importe === 0 && exenta.montoExento === 151232.88, JSON.stringify(exenta))
+const gravada = facturaCompra({ ...baseF, neto: 1000, exento: 50, iva: 210, total: 1260 }, refP, refQ).transaccionProductoItems[0]
+check('factura gravada: el precio sigue siendo el neto', gravada.precio === 1000 && gravada.importe === 1000 && gravada.total === 1210 && gravada.montoExento === 50)
+
 // ================================================================ qué error es pasajero
 check('pasajero: Xubio no respondió a tiempo', esPasajero(new ErrorHttp(504, 'Xubio no respondió en 8 s (GET comprobanteCompraBean)')))
 check('pasajero: no se pudo conectar', esPasajero(new ErrorHttp(502, 'No se pudo conectar con Xubio (token): fetch failed')))

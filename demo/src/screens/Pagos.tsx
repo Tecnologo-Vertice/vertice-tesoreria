@@ -99,6 +99,8 @@ export function Pagos({ tab }: { tab: TabPagos }) {
   const pagadasVista = useMemo(() => {
     const vivo = (f: Factura) => pagos.find((x) => x.facturaIds.includes(f.id) && x.estado !== 'ANULADO')
     const estadoReal = (f: Factura) => {
+      // La factura que Xubio rechazó no está contabilizada, aunque su pago sí lo esté (por ejemplo, aprobada como ya pagada).
+      if (f.estadoXubio === 'ERROR' && empresa(f.empresaId).erp === 'XUBIO') return 'NO_CONTABILIZADA'
       const pg = vivo(f)
       if (!pg) return 'CONTABILIZADA' // tarjeta de crédito: no pasa por Xubio como pago
       if (pg.estado === 'CONTABILIZADO' || pg.estado === 'CONCILIADO') return 'CONTABILIZADA'
@@ -429,7 +431,8 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                   <div className="flex flex-wrap items-center gap-2 mb-0.5">
                     <Badge tone="dorado">{empresa(f.empresaId).corto}</Badge>
                     <Badge tone="verde">Pagada</Badge>
-                    {!pg ? <Badge tone="azul">Tarjeta de crédito</Badge> : pg.estado === 'CONTABILIZADO' ? <Badge tone="verde">Contabilizada {pg.xubioId}</Badge> : <Badge tone="naranja">Para contabilizar</Badge>}
+                    {!pg ? <Badge tone="azul">Tarjeta de crédito</Badge> : pg.estado === 'CONTABILIZADO' ? <Badge tone="verde">{pg.xubioId === 'CARGADO_A_MANO' ? 'Pago cargado a mano en Xubio' : `Pago contabilizado ${pg.xubioId ?? ''}`}</Badge> : <Badge tone="naranja">Para contabilizar</Badge>}
+                    {f.estadoXubio === 'ERROR' && empresa(f.empresaId).erp === 'XUBIO' && <Badge tone="rojo">La factura no subió a Xubio</Badge>}
                     {f.mailEnviado ? <Badge tone="azul" title={f.mailEnviado}>Mail preparado</Badge> : pg?.mailProveedorEnviado && <Badge tone="azul">Mail al proveedor</Badge>}
                   </div>
                   <p className="font-semibold truncate">{p?.nombre ?? f.proveedorId}</p>
@@ -437,6 +440,22 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                     {f.tipo} {nroComprobante(f.puntoVenta, f.numero)} ·{' '}
                     {pg ? `pagada el ${fecha(pg.fecha)} por ${pg.cargadoPor} · ${pg.medio}` : `Tarjeta de crédito · pagada el ${fecha(f.fechaPago)}`}
                   </p>
+                  {f.estadoXubio === 'ERROR' && empresa(f.empresaId).erp === 'XUBIO' && (
+                    <>
+                      {f.xubioError && <p className="text-[0.6875rem] text-error mt-0.5">Xubio: {f.xubioError}</p>}
+                      {puedeXubio && (
+                        <button
+                          onClick={(ev) => {
+                            ev.stopPropagation()
+                            void subirFacturaXubio(f.id)
+                          }}
+                          className={`${claseBtn('discreto', true)} mt-1 mb-1`}
+                        >
+                          Reintentar subida a Xubio
+                        </button>
+                      )}
+                    </>
+                  )}
                   {puedePagar && (
                     <div className="flex flex-wrap gap-3 mt-0.5 text-[0.6875rem]">
                       <button
@@ -619,7 +638,8 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                   <Badge tone="dorado">{empresa(p.empresaId).corto}</Badge>
                   <Badge tone="naranja">{p.cuentaOrigen ? 'Falta el comprobante' : 'Falta el banco y el comprobante'}</Badge>
                   <Badge>{p.medio}</Badge>
-                  {p.estado === 'CONTABILIZADO' && <Badge tone="verde">Ya en Xubio</Badge>}
+                  {p.estado === 'CONTABILIZADO' && <Badge tone="verde">Pago ya cargado en Xubio</Badge>}
+                  {facturas.some((f) => p.facturaIds.includes(f.id) && f.estadoXubio === 'ERROR' && empresa(f.empresaId).erp === 'XUBIO') && <Badge tone="rojo">La factura no subió a Xubio: reintentala en «3. Pagadas»</Badge>}
                 </div>
                 <p className="font-semibold truncate">{proveedor(p.proveedorId)?.nombre ?? p.proveedorDestino ?? 'Sin proveedor'}</p>
                 <p className="text-xs text-seco">
