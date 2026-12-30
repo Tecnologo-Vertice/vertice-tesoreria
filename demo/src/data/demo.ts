@@ -214,6 +214,7 @@ function buildFacturas(): Factura[] {
       origen: s.origen ?? pick<Factura['origen']>(['GMAIL', 'GMAIL', 'DRIVE', 'MANUAL']),
       estado: s.estado,
       estadoXubio: s.xubio ?? 'PENDIENTE',
+      xubioError: s.xubio === 'ERROR' ? 'Xubio rechazó la factura (400): la fecha es anterior al cierre contable' : undefined,
       validacionOk: !s.valid,
       motivoValidacion: s.valid,
       categoriaVertice: prov.categoriaVertice,

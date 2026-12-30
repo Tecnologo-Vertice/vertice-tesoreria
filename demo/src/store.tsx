@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AprobacionDia, Auditoria, ComprobanteEjemplo, Documento, Empresa, EstadoConvivencia, EstadoEspejo, Factura, LecturaComprobante, Pago, Proveedor, Usuario } from './types'
-import type { AlcanceProyeccion, Bucket, CambioLinea, Catalogos, DatosAprobacion, DatosContabilizacion, DatosEdicion, DatosLiberacion, DatosTesoreria, DatosYaPagada, Fuente, NuevaProyeccion, NuevoCheque, NuevoPago, OpcionesExtracto, ProyeccionParaPago, ResultadoCorridaBancos, ResultadoExtracto, ResultadoXubio } from './data/fuente'
+import type { AlcanceProyeccion, Bucket, CambioLinea, Catalogos, DatosAprobacion, DatosContabilizacion, DatosCorreccionXubio, DatosEdicion, DatosLiberacion, DatosTesoreria, DatosYaPagada, Fuente, NuevaProyeccion, NuevoCheque, NuevoPago, OpcionesExtracto, ProyeccionParaPago, ResultadoCorridaBancos, ResultadoExtracto, ResultadoXubio } from './data/fuente'
 import type { CategoriaMovimiento, MetodoPagoLinea, OrigenSaldo, RefLinea, TipoPagoFactura } from './types'
 import { fecha as fmtFecha, money } from './lib/format'
 import type { LineaPlanilla } from './lib/gastosMes'
@@ -62,6 +62,8 @@ interface Store {
   leerAhora: () => Promise<void>
   reintentarDocumento: (id: string) => Promise<void>
   subirFacturaXubio: (id: string) => Promise<void>
+  /** Corrige una factura que Xubio rechazó y la vuelve a subir. false si no se pudo corregir (0073). */
+  corregirFacturaXubio: (id: string, datos: DatosCorreccionXubio) => Promise<boolean>
   marcarFacturaRalpharma: (id: string) => Promise<void>
   descartarDocumento: (id: string, motivo: string) => Promise<void>
   reiniciar: () => Promise<void>
@@ -469,6 +471,11 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
         await accion(() => fuente.leerAhora(), (n) => (n ? `Se leyeron ${n} documento(s)` : 'No había nada esperando lectura'))
       },
       subirFacturaXubio: subirXubio,
+      corregirFacturaXubio: async (id, datos) => {
+        const ok = await accion(() => fuente.corregirFacturaXubio(id, datos, usuario).then(() => true))
+        if (ok) await subirXubio(id)
+        return !!ok
+      },
       marcarFacturaRalpharma: async (id) => {
         await accion(() => fuente.marcarFacturaRalpharma(id, usuario), 'Factura marcada como cargada en Ralpharma, con tu nombre')
       },

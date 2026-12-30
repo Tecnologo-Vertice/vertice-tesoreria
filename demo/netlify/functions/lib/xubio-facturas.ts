@@ -160,18 +160,39 @@ export async function subirFacturaAXubio(db: SupabaseClient, facturaId: string, 
     if (presupuesto < xubio.topeXubioMs()) return SIN_TIEMPO
   }
   let existentes: Record<string, unknown>[]
+  // Con fecha contable (0073) el rango cubre las dos fechas.
+  const [primera, ultima] = [f.fecha, f.fecha_contable || f.fecha].sort()
   try {
-    existentes = await xubio.listarFacturasCompraPorTramos(t, masDias(f.fecha, -60), masDias(f.fecha, 60), { presupuestoMs: presupuesto })
+    existentes = await xubio.listarFacturasCompraPorTramos(t, masDias(primera, -60), masDias(ultima, 60), { presupuestoMs: presupuesto })
   } catch (e) {
     return (esPasajero(e) ? sinRespuesta : fallo)(`No se pudo verificar duplicados en Xubio: ${e instanceof Error ? e.message : e}`)
   }
   try {
-    const yaEsta = facturaYaExiste(existentes, nroDoc, proveedor.ID)
+    let yaEsta = facturaYaExiste(existentes, nroDoc, proveedor.ID)
+    // (0073) Si se corrigió el número, Xubio puede tenerla con uno anterior (cargada a mano o por el sistema viejo).
+    let anterior = ''
+    for (const a of (f.numeros_anteriores ?? []) as { letra: string | null; punto_venta: number; numero: number }[]) {
+      if (yaEsta) break
+      const n = numeroDocumento(a.letra, a.punto_venta, a.numero)
+      yaEsta = facturaYaExiste(existentes, n, proveedor.ID)
+      if (yaEsta && yaEsta !== 'EXISTENTE') {
+        // El número que estaba mal cargado puede ser el de OTRA factura real del proveedor, que ya está en Xubio y en la app:
+        // ese comprobante es de la otra; no se le vincula a esta.
+        const { data: otra, error: eO } = await db.from('facturas').select('id').eq('empresa_id', f.empresas.id).eq('xubio_id', yaEsta).neq('id', f.id).limit(1)
+        if (eO) return fallo(`No se pudo verificar duplicados en Xubio: ${eO.message}`)
+        if (otra?.length) {
+          yaEsta = null
+          continue
+        }
+      }
+      if (yaEsta) anterior = n
+    }
     if (yaEsta) {
       if (yaEsta === 'EXISTENTE') return fallo(`La factura ${nroDoc} ya está en Xubio pero no se pudo leer su id: cargarlo a mano`)
       const { error: eV } = await db.rpc('resultado_factura_xubio', { p_id: f.id, p_estado: 'SUBIDA', p_xubio_id: yaEsta, p_error: null, p_usuario: usuario, p_liberar: true })
       if (eV) return fallo(`La factura ${nroDoc} ya está en Xubio (id ${yaEsta}) pero no se pudo vincular: ${eV.message}`)
-      return { estado: 'SUBIDA', xubioId: yaEsta, detalle: `Ya estaba en Xubio (id ${yaEsta}); se vinculó sin volver a subirla` }
+      const conNumero = anterior ? ` con el número anterior ${anterior}` : ''
+      return { estado: 'SUBIDA', xubioId: yaEsta, detalle: `Ya estaba en Xubio${conNumero} (id ${yaEsta}); se vinculó sin volver a subirla` }
     }
   } catch (e) {
     return fallo(`No se pudo verificar duplicados en Xubio: ${e instanceof Error ? e.message : e}`)

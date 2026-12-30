@@ -51,6 +51,8 @@ export interface FacturaParaXubio {
   punto_venta: number
   numero: number
   fecha: string
+  /** (0073) La cargada al corregir una factura que Xubio rechazó por el cierre contable: va como fecha fiscal. */
+  fecha_contable?: string | null
   vencimiento: string | null
   /** El vencimiento que traía la factura (0041): al aprobar con fecha de pago, `vencimiento` pasa a ser la fecha de pago. */
   vencimiento_factura?: string | null
@@ -82,17 +84,19 @@ export function facturaCompra(f: FacturaParaXubio, proveedor: Ref, producto: Ref
   const totalPercepciones = percepciones.reduce((a, p) => a + p.importe, 0)
   const importeImpuestos = Math.round((Number(f.iva) + totalPercepciones) * 100) / 100
   const neto = Number(f.neto)
+  const vto = f.vencimiento_factura || f.vencimiento || f.fecha
   return {
     circuitoContable: CIRCUITO,
     comprobante: 0,
-    fechaFiscal: f.fecha,
+    // Como el Apps Script (construirFacturaCompraBase_): la fecha fiscal va aparte; fecha y fechaComprobante son las del papel.
+    fechaFiscal: f.fecha_contable || f.fecha,
     cuentaBancaria: extracto && cuentaBancaria ? { ID: cuentaBancaria.ID, nombre: cuentaBancaria.nombre, codigo: cuentaBancaria.codigo, id: cuentaBancaria.ID } : VACIO,
     transaccionid: 0,
     externalId: f.id, // MEJORA: Code.gs dejaba "". Con el id propio, la factura se encuentra en Xubio sin adivinar.
     tipo: tipoComprobante(f.tipo),
     nombre: '',
     fecha: f.fecha,
-    fechaVto: f.vencimiento_factura || f.vencimiento || f.fecha,
+    fechaVto: vto < f.fecha ? f.fecha : vto,
     puntoVenta: String(f.punto_venta).padStart(5, '0'),
     numeroDocumento: numeroDocumento(f.letra, f.punto_venta, f.numero),
     condicionDePago: 1, // cuenta corriente: se paga después

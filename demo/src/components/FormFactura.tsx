@@ -11,7 +11,7 @@ import type { DatosEdicion } from '../data/fuente'
 import type { Factura } from '../types'
 import { Aviso, Btn, BtnIcono, Combo, Desplegable, Field, inputCls, SelectorCuenta } from './ui'
 
-const TIPOS = ['Factura A', 'Factura B', 'Factura C', 'Factura M', 'Factura E', 'Nota de Crédito A', 'Nota de Crédito B', 'Nota de Crédito C', 'Nota de Débito A', 'Nota de Débito B', 'Recibo C', 'Sin tipo']
+export const TIPOS = ['Factura A', 'Factura B', 'Factura C', 'Factura M', 'Factura E', 'Nota de Crédito A', 'Nota de Crédito B', 'Nota de Crédito C', 'Nota de Débito A', 'Nota de Débito B', 'Recibo C', 'Sin tipo']
 
 const num = (v: string) => {
   const n = parseFloat(v.replace(',', '.'))

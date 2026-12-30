@@ -348,9 +348,9 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
                 {pagosEsperando.map((x) => `${money(x.importe)} del ${fecha(x.fecha)}, cargado por ${x.cargadoPor}`).join('; ')}.{' '}
                 {esperandoDeLaHoja
                   ? 'Viene del Apps Script: se vincula a la factura ahí.'
-                  : pagosEsperando.length === 1
-                    ? 'Al aprobar se vincula solo a esta factura.'
-                    : 'Después de aprobar, elegí cuál corresponde desde la factura en «2. Para pagar».'}
+                  : puede(usuario.rol, 'PAGAR')
+                    ? 'Después de aprobar, si corresponde, vinculalo desde la factura en «2. Para pagar».'
+                    : 'Después de aprobar, avisale a Tesorería para que lo vincule desde «2. Para pagar».'}
               </Aviso>
             )}
             {duplicado && modo !== 'HISTORIAL' && (

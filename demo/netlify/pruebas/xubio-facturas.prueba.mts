@@ -33,6 +33,13 @@ check('factura toda exenta: el precio del renglón es el importe exento (Xubio r
 const gravada = facturaCompra({ ...baseF, neto: 1000, exento: 50, iva: 210, total: 1260 }, refP, refQ).transaccionProductoItems[0]
 check('factura gravada: el precio sigue siendo el neto', gravada.precio === 1000 && gravada.importe === 1000 && gravada.total === 1210 && gravada.montoExento === 50)
 
+// ================================================================ fecha contable (0073): solo cambia la fecha fiscal, como el Apps Script
+const sinContable = facturaCompra({ ...baseF, fecha_contable: null, vencimiento: '2027-01-15', neto: 1000, exento: 0, iva: 210, total: 1210 }, refP, refQ)
+check('sin fecha contable: fiscal, fecha y comprobante son la del papel', sinContable.fechaFiscal === '2026-12-30' && sinContable.fecha === '2026-12-30' && sinContable.fechaComprobante === '2026-12-30' && sinContable.fechaVto === '2027-01-15')
+const conContable = facturaCompra({ ...baseF, fecha_contable: '2027-01-05', vencimiento: '2027-01-15', neto: 1000, exento: 0, iva: 210, total: 1210 }, refP, refQ)
+check('con fecha contable: va en fechaFiscal y no cambia fecha, fechaComprobante ni vencimiento', conContable.fechaFiscal === '2027-01-05' && conContable.fecha === '2026-12-30' && conContable.fechaComprobante === '2026-12-30' && conContable.fechaVto === '2027-01-15', JSON.stringify(conContable))
+check('el vencimiento nunca es anterior a la fecha que se manda', facturaCompra({ ...baseF, vencimiento: '2026-12-01', neto: 1000, exento: 0, total: 1000 }, refP, refQ).fechaVto === '2026-12-30')
+
 // ================================================================ qué error es pasajero
 check('pasajero: Xubio no respondió a tiempo', esPasajero(new ErrorHttp(504, 'Xubio no respondió en 8 s (GET comprobanteCompraBean)')))
 check('pasajero: no se pudo conectar', esPasajero(new ErrorHttp(502, 'No se pudo conectar con Xubio (token): fetch failed')))
@@ -110,6 +117,31 @@ check('ese tramo se pidió dos veces y los demás una', listados(m).length === 5
 m = mundo((_d, hasta) => json(hasta === '2027-02-27' ? [{ transaccionid: 4242, numeroDocumento: NRO, proveedor: { ID: 501 } }] : []))
 r = await subir()
 check('ya estaba en Xubio: toma su id y no manda nada', r.estado === 'SUBIDA' && r.xubioId === '4242' && factura(m).xubio_id === '4242' && envios(m).length === 0, r.detalle)
+
+// ---- 3b) Con fecha contable, el control de duplicados cubre las dos fechas y la factura sale con la fiscal
+m = mundo(() => json([]), { fecha_contable: '2027-03-15' })
+r = await subir()
+check('con fecha contable: cubre desde 60 días antes de la factura hasta 60 días después de la fecha contable', r.estado === 'SUBIDA' && listados(m).some((p) => p.url.includes('fechaDesde=2026-10-30')) && listados(m).some((p) => p.url.includes('fechaHasta=2027-05-14')), listados(m).map((p) => p.url.split('?')[1]).join(' '))
+const enviado = m.tablas.xubio_log[0]?.request as { payload: { fechaFiscal: string; fecha: string } } | undefined
+check('…y lo enviado lleva la fecha contable como fiscal y la del comprobante como fecha', enviado?.payload.fechaFiscal === '2027-03-15' && enviado?.payload.fecha === '2026-12-29', JSON.stringify(enviado?.payload))
+
+// ---- 3c) Factura corregida de 123 a 1234 que en Xubio quedó como 123: se vincula y no se crea otra
+const corregida: Fila = { numero: 1234, numeros_anteriores: [{ letra: 'A', punto_venta: 4, numero: 123 }] }
+const enXubio = (nro: string, id: number) => ({ transaccionid: id, numeroDocumento: nro, proveedor: { ID: 501 } })
+m = mundo((_d, hasta) => json(hasta === '2027-02-27' ? [enXubio('A-00004-00000123', 6161)] : []), corregida)
+r = await subir()
+check('corregida: la encuentra con el número anterior, la vincula y no manda nada', r.estado === 'SUBIDA' && r.xubioId === '6161' && factura(m).xubio_id === '6161' && envios(m).length === 0, r.detalle)
+check('…y el detalle lo dice', r.detalle === 'Ya estaba en Xubio con el número anterior A-00004-00000123 (id 6161); se vinculó sin volver a subirla', r.detalle)
+m = mundo((_d, hasta) => json(hasta === '2027-02-27' ? [enXubio('A-00004-00000123', 6161)] : []), corregida)
+m.tablas.facturas.push({ id: 'f2', empresa_id: 'beratung', xubio_id: '6161', numero: 123 })
+r = await subir()
+check('el número anterior era el de OTRA factura que ya está vinculada en la app: no se le vincula a esta; se sube', r.estado === 'SUBIDA' && r.xubioId === '777' && factura(m).xubio_id === '777' && envios(m).length === 1, r.detalle)
+m = mundo((_d, hasta) => json(hasta === '2027-02-27' ? [enXubio('A-00004-00000123', 6161), enXubio('A-00004-00001234', 7171)] : []), corregida)
+r = await subir()
+check('si está con el número actual, vale ese', r.xubioId === '7171' && !/número anterior/.test(r.detalle), r.detalle)
+m = mundo((_d, hasta) => json(hasta === '2027-02-27' ? [enXubio('A-00004-00000123', 6161)] : []), { numero: 1234, numeros_anteriores: [] })
+r = await subir()
+check('sin números anteriores: todo como antes (se sube)', r.estado === 'SUBIDA' && r.xubioId === '777' && envios(m).length === 1, r.detalle)
 
 // ---- 4) Lista muy larga: el tramo se vuelve a pedir en mitades y el duplicado que la lista larga no traía aparece
 const relleno = Array.from({ length: 200 }, (_x, i) => ({ transaccionid: 9000 + i, numeroDocumento: `A-00001-${String(i).padStart(8, '0')}`, proveedor: { ID: 1 } }))

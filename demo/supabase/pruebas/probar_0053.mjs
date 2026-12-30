@@ -198,7 +198,7 @@ const fPend = await factura('beratung', pDvMalo, 400, 'A', 'PENDIENTE_APROBACION
 await db.query(`update facturas set validacion_ok = true where id = $1`, [fPend])
 let ap
 try { ap = (await T(APR, `select aprobar_factura_y_vincular($1, 'GASTOS', 'TRANSFERENCIA', null::integer, $2::date) r`, [fPend, dia(5)])).r } catch (x) { ap = { error: x.message } }
-check('[3] aprobar_factura_y_vincular: aprueba pero no vincula sola (avisa el control)', !ap.error && /Control de CUIT/.test(ap.mensaje ?? '') && (await cuantos(`pagos_facturas where pago_id = '${pagoSinFcMalo}'`)) === 0 && (await val(`select estado::text e from facturas where id = $1`, [fPend])).e === 'PARA_PAGAR', JSON.stringify(ap))
+check('[3] aprobar_factura_y_vincular: aprueba pero no vincula sola (0073: solo avisa que hay un pago sin factura)', !ap.error && /pago sin factura/.test(ap.mensaje ?? '') && (await cuantos(`pagos_facturas where pago_id = '${pagoSinFcMalo}'`)) === 0 && (await val(`select estado::text e from facturas where id = $1`, [fPend])).e === 'PARA_PAGAR', JSON.stringify(ap))
 
 // Corregir el proveedor de un pago
 e = await TError(TESO, `select corregir_proveedor_pago($1, $2)`, [pagoSinFcMalo, pNubeIndia])

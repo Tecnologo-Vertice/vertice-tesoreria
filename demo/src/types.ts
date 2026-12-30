@@ -114,6 +114,8 @@ export interface Factura {
   moneda?: string
   cotizacion?: number
   codigoProducto?: string
+  /** Fecha que va a Xubio como fiscal cuando la del comprobante cae antes del cierre contable (0073). */
+  fechaContable?: string
   /** Cuándo entró al sistema: marca de "Nueva" y orden "más nuevo primero". */
   creadoEn?: string
   /** Notas de crédito: lo que queda por aplicar a facturas del mismo proveedor y empresa. */

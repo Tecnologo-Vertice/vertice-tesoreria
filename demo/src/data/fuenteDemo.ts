@@ -8,7 +8,7 @@ import { pendientesXubioDemo, reglaPara, renglonGastoMes, tesoreriaInicial, vist
 import { limpiarMetodos, validarMetodos } from '../lib/metodosPago'
 import { clasificarImporte, type LineaPlanilla } from '../lib/gastosMes'
 import { alDiaHabil, diaHabilAnterior, diaHabilDesde, diasDelMes, estadoSinRegla, ocurrenciasProyeccion, patronEnTexto, resumenDias, textoBanco, textoParaRegla } from '../lib/tesoreria'
-import type { Datos, DatosAprobacion, ResultadoAprobacion, ResultadoVinculo, DatosContabilizacion, DatosEdicion, DatosLiberacion, DatosYaPagada, Fuente, ResultadoLiberacion, ResultadoYaPagada, ResultadoEdicion, NuevoPago, ProyeccionParaPago, ResultadoSubida, ResultadoXubio, ResultadoXubioFactura } from './fuente'
+import type { Datos, DatosAprobacion, ResultadoAprobacion, ResultadoVinculo, DatosCorreccionXubio, DatosContabilizacion, DatosEdicion, DatosLiberacion, DatosYaPagada, Fuente, ResultadoLiberacion, ResultadoYaPagada, ResultadoEdicion, NuevoPago, ProyeccionParaPago, ResultadoSubida, ResultadoXubio, ResultadoXubioFactura } from './fuente'
 import {
   auditoriaInicial,
   comprobantesEjemplo,
@@ -119,7 +119,7 @@ export class FuenteDemo implements Fuente {
     return this.estadoDemo()
   }
 
-  /** Mismas reglas que aprobar_factura_y_vincular en SQL (0036). En la demo ningún proveedor está marcado "no va a Xubio". */
+  /** Mismas reglas que aprobar_factura_y_vincular en SQL (0073). En la demo ningún proveedor está marcado "no va a Xubio". */
   async aprobarFactura(id: string, d: DatosAprobacion, u: Usuario): Promise<ResultadoAprobacion> {
     // Mismas reglas de fecha de pago que aprobar_factura_interna en SQL (0041): obligatoria salvo cheque y notas de crédito, no pasada.
     const fac = this.e.facturas.find((x) => x.id === id)
@@ -131,18 +131,14 @@ export class FuenteDemo implements Fuente {
     }
     const tarjeta = this.aprobar(id, d, u, true)
     const f = this.e.facturas.find((x) => x.id === id)!
+    // La factura no se vincula sola: se avisa y lo hace una persona.
     let mensaje: string | undefined
-    let vinculado = false
     if ((f.estado === 'PARA_PAGAR' || f.estado === 'PAGADA_PARCIAL') && !f.tipo.startsWith('Nota de Cr')) {
-      const candidatos = this.e.pagos.filter((p) => esperaFactura(p) && p.empresaId === f.empresaId && p.proveedorId === f.proveedorId)
-      if (candidatos.length > 1) mensaje = `Hay ${candidatos.length} pagos sin factura de este proveedor: vinculá el que corresponda desde la factura en Para pagar.`
-      else if (candidatos.length === 1) {
-        const v = await this.vincularPagoSinFactura(candidatos[0].id, id, u)
-        vinculado = true
-        mensaje = 'Se vinculó sola con el pago sin factura de este proveedor.' + (v.sobra >= 1 ? ` Ojo: el pago es $ ${v.sobra} mayor que el saldo de la factura.` : '')
-      }
+      const n = this.e.pagos.filter((p) => esperaFactura(p) && p.empresaId === f.empresaId && p.proveedorId === f.proveedorId).length
+      const quien = puede(u.rol, 'PAGAR') ? 'si corresponde, vinculalo desde la factura en Para pagar.' : 'avisale a Tesorería para que lo vincule desde Para pagar.'
+      if (n > 0) mensaje = `${n === 1 ? 'Hay un pago sin factura de este proveedor' : `Hay ${n} pagos sin factura de este proveedor`}: ${quien}`
     }
-    return { estado: this.e.facturas.find((x) => x.id === id)!.estado, tarjeta, vinculado, mensaje }
+    return { estado: f.estado, tarjeta, vinculado: false, mensaje }
   }
 
   /** Mismas reglas que vincular_pago_sin_factura en SQL. */
@@ -623,6 +619,35 @@ export class FuenteDemo implements Fuente {
     this.log(u, { accion: 'XUBIO_FACTURA', entidad: 'FACTURA', entidadId: id, detalle: `Subida a Xubio, id ${xubioId} (simulado)` })
     this.commit()
     return { estado: 'SUBIDA', xubioId, detalle: `Subida a Xubio con id ${xubioId} (simulado en la demo)` }
+  }
+
+  /** Mismas reglas que corregir_factura_xubio en SQL (0073). */
+  async corregirFacturaXubio(id: string, d: DatosCorreccionXubio, u: Usuario) {
+    if (u.rol !== 'ADMINISTRACION' && u.rol !== 'ADMIN') throw new Error(`Tu rol (${u.rol}) no puede hacer esta acción`)
+    const f = this.e.facturas.find((x) => x.id === id)
+    if (!f) throw new Error('Factura inexistente')
+    if (!['PARA_PAGAR', 'PAGADA_PARCIAL', 'PAGADA'].includes(f.estado) || f.estadoXubio !== 'ERROR' || f.xubioId)
+      throw new Error('Solo se corrige una factura aprobada que Xubio rechazó y sin envío pendiente de confirmar')
+    if (EMPRESAS.find((e) => e.id === f.empresaId)?.erp !== 'XUBIO') throw new Error('La empresa de la factura no usa Xubio')
+    const tipo = (d.tipo || f.tipo) as Factura['tipo']
+    if (tipo.startsWith('Nota de Cr') !== f.tipo.startsWith('Nota de Cr')) throw new Error('No se puede cambiar entre factura y nota de crédito una vez aprobada')
+    const letra = d.letra ?? (tipo !== f.tipo ? (/ ([A-EM])$/.exec(tipo)?.[1] ?? f.letra) : f.letra)
+    const puntoVenta = d.puntoVenta ?? f.puntoVenta
+    const numero = d.numero ?? f.numero
+    const fechaContable = d.fechaContable ?? f.fechaContable
+    if (!(numero > 0)) throw new Error('Falta el número del comprobante')
+    if (d.fechaContable && d.fechaContable < f.fecha) throw new Error('La fecha contable no puede ser anterior a la fecha del comprobante')
+    if (d.fechaContable && d.fechaContable > iso(new Date())) throw new Error('La fecha contable no puede ser posterior a hoy')
+    if (this.e.facturas.some((x) => x.id !== id && x.empresaId === f.empresaId && x.proveedorId === f.proveedorId && x.tipo === tipo && x.puntoVenta === puntoVenta && x.numero === numero))
+      throw new Error('Ya hay otra factura de ese proveedor con el mismo tipo y número en esa empresa')
+    const cuentaContable = d.cuentaContable || f.cuentaContable
+    this.e.facturas = this.e.facturas.map((x): Factura =>
+      x.id === id
+        ? { ...x, cuentaContable, codigoProducto: cuentaContable !== f.cuentaContable ? undefined : x.codigoProducto, tipo, letra, puntoVenta, numero, fechaContable: fechaContable || undefined, estadoXubio: 'PENDIENTE', xubioError: undefined }
+        : x,
+    )
+    this.log(u, { accion: 'CORRECCION_XUBIO', entidad: 'FACTURA', entidadId: id, detalle: `Corregida para reintentar. Error anterior: ${f.xubioError ?? ''}` })
+    this.commit()
   }
 
   async marcarFacturaRalpharma(id: string, u: Usuario) {

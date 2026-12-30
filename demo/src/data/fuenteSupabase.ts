@@ -35,7 +35,7 @@ import type {
 import { addDays, iso, parseIso } from '../lib/format'
 import { FACTURA_ABIERTA, PAGO_CERRADO, facturaAbierta, idsQueSalieron, mezclar, ordenarFacturas, ordenarPagos, pagoAbierto, sumarAuditoria } from '../lib/recargaCorta'
 import { lineasParaBase, type LineaPlanilla } from '../lib/gastosMes'
-import type { Bucket, Datos, DatosAprobacion, ResultadoAprobacion, ResultadoVinculo, DatosContabilizacion, DatosEdicion, DatosLiberacion, DatosYaPagada, DuplicadoXubio, Fuente, ResultadoLiberacion, ResultadoYaPagada, ResultadoEdicion, NuevoPago, ProyeccionParaPago, ResultadoSubida, ResultadoXubio, ResultadoXubioFactura } from './fuente'
+import type { Bucket, Datos, DatosAprobacion, DatosCorreccionXubio, ResultadoAprobacion, ResultadoVinculo, DatosContabilizacion, DatosEdicion, DatosLiberacion, DatosYaPagada, DuplicadoXubio, Fuente, ResultadoLiberacion, ResultadoYaPagada, ResultadoEdicion, NuevoPago, ProyeccionParaPago, ResultadoSubida, ResultadoXubio, ResultadoXubioFactura } from './fuente'
 import { archivoABase64, ErrorFuncion, llamarFuncion, tipoDeArchivo } from '../lib/supabase'
 import { rutaComprobante } from '../lib/rutas'
 
@@ -139,6 +139,7 @@ function mapFactura(r: Row): Factura {
     moneda: s(r.moneda),
     cotizacion: r.cotizacion == null ? undefined : n(r.cotizacion),
     codigoProducto: s(r.codigo_producto),
+    fechaContable: s(r.fecha_contable),
     creadoEn: s(r.creado_en),
     saldoNc: r.saldo_nc == null ? undefined : n(r.saldo_nc),
     yaPagadaSegunAdmin: s(r.ya_pagada_segun_admin),
@@ -627,6 +628,14 @@ export class FuenteSupabase implements Fuente {
 
   async subirFacturaXubio(id: string): Promise<ResultadoXubioFactura> {
     return llamarFuncion<ResultadoXubioFactura>('xubio/factura', { facturaId: id })
+  }
+
+  async corregirFacturaXubio(id: string, d: DatosCorreccionXubio) {
+    // Lo que no cambió queda undefined y no viaja en el JSON.
+    await this.rpc('corregir_factura_xubio', {
+      p_id: id,
+      p: { cuenta_contable: d.cuentaContable, tipo: d.tipo, letra: d.letra, punto_venta: d.puntoVenta, numero: d.numero, fecha_contable: d.fechaContable },
+    })
   }
 
   async marcarFacturaRalpharma(id: string) {

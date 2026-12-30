@@ -3,7 +3,7 @@
 
 import type { Rol } from '../types'
 
-export type Accion = 'APROBAR' | 'PAGAR' | 'CONTABILIZAR' | 'ANULAR_PAGO' | 'EDITAR_FLUJO' | 'CAMBIAR_FECHAS' | 'CARGAR_SALDOS' | 'CONFIRMAR_CUIT' | 'EDITAR_METODOS_PAGO' | 'APROBAR_DIA_FLUJO'
+export type Accion = 'APROBAR' | 'PAGAR' | 'CONTABILIZAR' | 'ANULAR_PAGO' | 'EDITAR_FLUJO' | 'CAMBIAR_FECHAS' | 'CARGAR_SALDOS' | 'CONFIRMAR_CUIT' | 'EDITAR_METODOS_PAGO' | 'APROBAR_DIA_FLUJO' | 'CORREGIR_FACTURA_XUBIO'
 
 const PERMISOS: Record<Accion, Rol[]> = {
   APROBAR: ['APROBADOR', 'ADMINISTRACION', 'ADMIN'],
@@ -23,6 +23,8 @@ const PERMISOS: Record<Accion, Rol[]> = {
   EDITAR_METODOS_PAGO: ['APROBADOR', 'TESORERIA', 'ADMINISTRACION', 'ADMIN'],
   // Aprobar los egresos del día de una unidad en Consulta diaria (0072).
   APROBAR_DIA_FLUJO: ['RESPONSABLE_UNIDAD', 'ADMIN'],
+  // Corregir una factura aprobada que Xubio rechazó, para volver a subirla (0073).
+  CORREGIR_FACTURA_XUBIO: ['ADMINISTRACION', 'ADMIN'],
 }
 
 export function puede(rol: Rol, accion: Accion): boolean {

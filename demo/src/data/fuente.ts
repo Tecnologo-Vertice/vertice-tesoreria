@@ -118,6 +118,17 @@ export type DatosAprobacion = { cuentaContable: string; metodoPago: MetodoPago; 
 /** Una ocurrencia de proyección de egreso que un pago puede cubrir (proyecciones_para_pago, 0041): de hoy a 30 días. */
 export interface ProyeccionParaPago { proyeccionId: string; ocurrencia: string; fecha: string; importe: number; concepto: string; proveedor?: string; fila: string; recurrencia: string }
 /** Cómo quedó una factura al aprobarla: pagada sola (tarjeta), sin subir a Xubio, o vinculada a un pago sin factura. */
+/** Lo que se puede cambiar de una factura aprobada que Xubio rechazó (0073). Solo se manda lo que cambió. */
+export interface DatosCorreccionXubio {
+  cuentaContable?: string
+  tipo?: string
+  letra?: string
+  puntoVenta?: number
+  numero?: number
+  /** ISO, o '' para no usar ninguna. */
+  fechaContable?: string
+}
+
 export interface ResultadoAprobacion {
   estado?: string
   estadoXubio?: string
@@ -368,6 +379,8 @@ export interface Fuente {
   reintentarDocumento(id: string, u: Usuario): Promise<void>
   /** Sube a Xubio una factura aprobada (en seco o real según la configuración del servidor). */
   subirFacturaXubio(id: string, u: Usuario): Promise<ResultadoXubioFactura>
+  /** Corrige una factura aprobada que Xubio rechazó y la deja pendiente para volver a subirla (0073). */
+  corregirFacturaXubio(id: string, datos: DatosCorreccionXubio, u: Usuario): Promise<void>
   /** Guido confirma que cargó en Ralpharma una factura de una empresa sin Xubio. */
   marcarFacturaRalpharma(id: string, u: Usuario): Promise<void>
   descartarDocumento(id: string, motivo: string, u: Usuario): Promise<void>

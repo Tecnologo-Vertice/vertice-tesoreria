@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { Aviso, Badge, BadgeVencimiento, Btn, Combo, Desplegable, Empty, Field, inputCls, Modal, SelectorCuenta, claseBtn } from '../components/ui'
-import { cuentasImpuestos, cuentasOrigenDe, cuentasPara, enLista, esVep } from '../lib/cuentas'
+import { cuentasFactura, cuentasImpuestos, cuentasOrigenDe, cuentasPara, enLista, esVep } from '../lib/cuentas'
 import { SelectorEmpresa, useFiltro } from '../components/Filtros'
 import { ModalFormaPago, etiquetaFormaPago } from '../components/Tesoreria'
+import { TIPOS } from '../components/FormFactura'
 import { addDays, diasHasta, fecha, fmtCuit, hoy, iso, money, nroComprobante, parseIso, pendiente } from '../lib/format'
 import { CATEGORIAS } from '../data/demo'
 import { formaDeCarga, sugerirCuenta, type Sugerencia } from '../lib/ia'
@@ -35,6 +36,20 @@ export function Pagos({ tab }: { tab: TabPagos }) {
   const puedeEditarMetodos = puede(usuario.rol, 'EDITAR_METODOS_PAGO')
   const [metodosModal, setMetodosModal] = useState<Factura | null>(null)
   const puedeXubio = puede(usuario.rol, 'APROBAR')
+  const puedeCorregirXubio = puede(usuario.rol, 'CORREGIR_FACTURA_XUBIO')
+  const [corregirXubio, setCorregirXubio] = useState<Factura | null>(null)
+  const botonCorregirXubio = (f: Factura, clase: string) =>
+    puedeCorregirXubio && empresa(f.empresaId).erp === 'XUBIO' && f.estadoXubio === 'ERROR' && !f.xubioId && (
+      <button
+        onClick={(ev) => {
+          ev.stopPropagation()
+          setCorregirXubio(f)
+        }}
+        className={`${claseBtn('discreto', true)} ${clase}`}
+      >
+        Corregir y reintentar
+      </button>
+    )
   const { quitarComprobantePago } = useStore()
   // Selector de empresa de las dos pestañas que no usan la barra de filtros (Pagos sin factura y Falta comprobante).
   const [empresaLista, setEmpresaLista] = useState('')
@@ -228,6 +243,11 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                     <Badge tone="dorado">{e.corto}</Badge>
                     <BadgeVencimiento vencimiento={f.vencimiento} />
                     <Badge tone={xubio.tone}>{xubio.label}</Badge>
+                    {!esNc && sinFactura.some((x) => x.empresaId === f.empresaId && x.proveedorId === f.proveedorId) && (
+                      <Badge tone="naranja" title="Puede ser el pago de esta factura: antes de pagarla, revisalo con «Vincular pago sin factura»">
+                        Hay un pago sin factura de este proveedor
+                      </Badge>
+                    )}
                     {f.pagadoPct > 0 && !esNc && <Badge tone="azul">{f.pagadoPct}% pagado</Badge>}
                     {esNc && <Badge tone="verde">Nota de crédito · saldo {money(f.saldoNc ?? f.total)}</Badge>}
                     {f.yaPagadaSegunAdmin && <Badge tone="naranja" title={f.yaPagadaSegunAdmin}>Ya pagada: falta el comprobante</Badge>}
@@ -337,6 +357,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                       {f.estadoXubio === 'ERROR' ? 'Reintentar subida a Xubio' : modo === 'demo' ? 'Subir a Xubio (simulado)' : 'Subir a Xubio'}
                     </button>
                   )}
+                  {botonCorregirXubio(f, 'mt-2 ml-2')}
                 </div>
                 <div className="text-right">
                   {!esNc && <BotonVerFactura factura={f} />}
@@ -454,6 +475,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                           Reintentar subida a Xubio
                         </button>
                       )}
+                      {botonCorregirXubio(f, 'mt-1 mb-1 ml-2')}
                     </>
                   )}
                   {puedePagar && (
@@ -540,6 +562,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                       {f.estadoXubio === 'ERROR' ? 'Reintentar subida a Xubio' : modo === 'demo' ? 'Subir a Xubio (simulado)' : 'Subir a Xubio'}
                     </button>
                   )}
+                  {botonCorregirXubio(f, 'mt-2 ml-2')}
                 </div>
                 <div className="text-right">
                   <p className="cifra text-xl">{money(saldo)}</p>
@@ -555,7 +578,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-seco max-w-3xl">
-              Pagos que Tesorería cargó sabiendo que la factura va a llegar. Cuando llega la factura se vinculan solos al aprobarla (si hay uno solo) o desde acá: la factura baja por lo pagado.
+              Pagos que Tesorería cargó sabiendo que la factura va a llegar. Cuando la factura llega y se aprueba, se vinculan a mano (desde acá o desde la factura en «2. Para pagar»): la factura baja por lo pagado.
             </p>
             <SelectorEmpresa value={empresaLista} onChange={setEmpresaLista} ids={sinFactura.map((p) => p.empresaId)} />
           </div>
@@ -659,6 +682,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
       )}
 
       {confirmarCuit && <ModalConfirmarCuit factura={confirmarCuit} onClose={() => setConfirmarCuit(null)} />}
+      {corregirXubio && <ModalCorregirXubio factura={corregirXubio} onClose={() => setCorregirXubio(null)} />}
       {vincular && <ModalVincular pagoId={vincular.pagoId} facturaId={vincular.facturaId} onClose={() => setVincular(null)} />}
       {corregir && <ModalCorregirProveedor pago={corregir} onClose={() => setCorregir(null)} />}
       {adjuntar && <ModalAdjuntarComprobante pago={adjuntar} onClose={() => setAdjuntar(null)} />}
@@ -930,6 +954,94 @@ function ModalAplicarNc({ ncId, onClose }: { ncId: string; onClose: () => void }
             }}
           >
             Aplicar
+          </Btn>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+/** Corregir una factura aprobada que Xubio rechazó y volver a subirla (0073). La fecha y los importes no se tocan. */
+function ModalCorregirXubio({ factura, onClose }: { factura: Factura; onClose: () => void }) {
+  const { proveedor, empresa, catalogos, corregirFacturaXubio } = useStore()
+  const [cuenta, setCuenta] = useState(factura.cuentaContable ?? '')
+  const [tipo, setTipo] = useState<string>(factura.tipo)
+  const letraInicial = factura.letra ?? (/ ([A-EM])$/.exec(factura.tipo)?.[1] ?? '')
+  const [letra, setLetra] = useState(letraInicial)
+  const [puntoVenta, setPuntoVenta] = useState(String(factura.puntoVenta))
+  const [numero, setNumero] = useState(String(factura.numero))
+  const [fechaContable, setFechaContable] = useState(factura.fechaContable ?? '')
+  const [enviando, setEnviando] = useState(false)
+  // Una factura no pasa a nota de crédito ni al revés.
+  const esNc = esNotaCredito(factura)
+  const tipos = [...new Set([factura.tipo, ...TIPOS])].filter((t) => /^nota de cr/i.test(t) === esNc)
+  const fueraDeRango = fechaContable !== '' && (fechaContable < factura.fecha.slice(0, 10) || fechaContable > iso(new Date()))
+  return (
+    <Modal titulo="Corregir y reintentar" onClose={onClose} ancho="max-w-xl">
+      <div className="space-y-4">
+        <p className="text-sm">
+          {proveedor(factura.proveedorId)?.nombre} · {empresa(factura.empresaId).nombre} · del {fecha(factura.fecha)} · {money(factura.total)}
+        </p>
+        <Aviso tipo="error" compacto>
+          Xubio: {factura.xubioError ?? 'no la aceptó (sin detalle)'}
+        </Aviso>
+        <Field label="Cuenta contable" comoDiv marcado={!cuenta ? 'falta' : undefined}>
+          <SelectorCuenta value={cuenta} onChange={setCuenta} opciones={cuentasFactura(catalogos, factura.empresaId)} placeholder="Buscar la cuenta…" />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Tipo" comoDiv>
+            <Desplegable
+              value={tipo}
+              onChange={(t) => {
+                setTipo(t)
+                // Al cambiar el tipo, la letra acompaña si el tipo termina en una letra suelta.
+                const l = / ([A-EM])$/.exec(t)?.[1]
+                if (l) setLetra(l)
+              }}
+              opciones={tipos.map((t) => ({ value: t, label: t }))}
+            />
+          </Field>
+          <Field label="Letra">
+            <input value={letra} maxLength={1} onChange={(ev) => setLetra(ev.target.value.toUpperCase())} className={inputCls} />
+          </Field>
+          <Field label="Punto de venta">
+            <input inputMode="numeric" value={puntoVenta} onChange={(ev) => setPuntoVenta(ev.target.value.replace(/\D/g, ''))} className={inputCls} />
+          </Field>
+          <Field label="Número" marcado={!(Number(numero) > 0) ? 'falta' : undefined}>
+            <input inputMode="numeric" value={numero} onChange={(ev) => setNumero(ev.target.value.replace(/\D/g, ''))} className={inputCls} />
+          </Field>
+        </div>
+        <Field label="Fecha contable" hint="Solo si Xubio la rechazó por el cierre contable. La fecha del comprobante no cambia.">
+          <input type="date" value={fechaContable} min={factura.fecha.slice(0, 10)} max={iso(new Date())} onChange={(ev) => setFechaContable(ev.target.value)} className={inputCls} />
+        </Field>
+        {fueraDeRango && (
+          <Aviso tipo="error" compacto>
+            La fecha contable tiene que estar entre la fecha del comprobante y hoy.
+          </Aviso>
+        )}
+        <div className="flex justify-end gap-2">
+          <Btn variant="secundario" onClick={onClose}>
+            Cancelar
+          </Btn>
+          <Btn
+            cargando={enviando}
+            disabled={!cuenta || !(Number(numero) > 0) || fueraDeRango || enviando}
+            onClick={async () => {
+              setEnviando(true)
+              // Solo lo que cambió: sin cambios, igual se reintenta.
+              const ok = await corregirFacturaXubio(factura.id, {
+                ...(cuenta !== (factura.cuentaContable ?? '') && { cuentaContable: cuenta }),
+                ...(tipo !== factura.tipo && { tipo }),
+                ...(letra !== letraInicial && { letra }),
+                ...(puntoVenta !== '' && Number(puntoVenta) !== factura.puntoVenta && { puntoVenta: Number(puntoVenta) }),
+                ...(Number(numero) !== factura.numero && { numero: Number(numero) }),
+                ...(fechaContable !== (factura.fechaContable ?? '') && { fechaContable }),
+              })
+              setEnviando(false)
+              if (ok) onClose()
+            }}
+          >
+            Guardar y reintentar
           </Btn>
         </div>
       </div>
@@ -1214,6 +1326,8 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
   const [vinculadas, setVinculadas] = useState<string[]>(facturaIds)
   const totalVinculado = facturasEmpresa.filter((f) => vinculadas.includes(f.id)).reduce((a, f) => a + pendiente(f), 0)
   const excede = vinculadas.length > 0 && importe > totalVinculado + 1
+  // Contra el pago doble: el proveedor de lo que se está pagando ya tiene un pago cargado que espera factura (0073: no se vincula solo).
+  const yaCargados = pagos.filter((p) => esperaFactura(p) && facturasEmpresa.some((f) => vinculadas.includes(f.id) && f.empresaId === p.empresaId && f.proveedorId === p.proveedorId))
 
   const marcar = (campo: string) => setEditados((s) => new Set(s).add(campo))
   // VEP de ARCA (VBI+ v163 y v164): la carga ofrece las cuentas de impuestos de la empresa para elegir con un toque.
@@ -1403,6 +1517,14 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
 
   return (
     <Modal titulo={facturaIds.length ? 'Confirmar pago' : 'Cargar pago sin factura'} onClose={onClose} ancho="max-w-4xl">
+      {yaCargados.length > 0 && (
+        <div className="mb-4">
+          <Aviso tipo="advertencia">
+            Este proveedor ya tiene un pago cargado sin factura ({yaCargados.slice(0, 3).map((p) => `${money(p.importe)} del ${fecha(p.fecha)}`).join('; ')}
+            {yaCargados.length > 3 && ` y ${yaCargados.length - 3} más`}). Si es el pago de esta factura, no la pagues de nuevo: cerrá y usá «Vincular pago sin factura».
+          </Aviso>
+        </div>
+      )}
       <div className="grid md:grid-cols-5 gap-6">
         <div className="md:col-span-2 space-y-3">
           <p className="text-[0.625rem] uppercase tracking-widest text-seco">1 · Comprobante</p>

@@ -133,7 +133,12 @@ const fC = await factura('india', pC, 1000)
 await como('aprob@prueba.com')
 let ap = (await val(`select aprobar_factura_y_vincular($1, 'GASTOS VARIOS', 'TRANSFERENCIA', null::integer, greatest(hoy_ar(), (select vencimiento from facturas where id = $1))) r`, [fC])).r
 f = await fac(fC)
-check('[1] al aprobar, el único pago sin factura del proveedor se vincula solo', ap.vinculado === true && ap.pago === antUno && /vinculó sola/.test(ap.mensaje), JSON.stringify(ap))
+// (0073) La factura ya no se vincula sola: se avisa y lo hace una persona.
+check('[1] al aprobar, aunque haya un solo pago sin factura, no se vincula solo y se avisa', !ap.vinculado && /^Hay un pago sin factura de este proveedor/.test(ap.mensaje) && f.estado === 'PARA_PAGAR' && f.pagado === 0
+  && (await val(`select count(*)::int n from pagos_facturas where pago_id = $1`, [antUno])).n === 0, JSON.stringify(ap))
+await como('teso@prueba.com')
+await db.query(`select vincular_pago_sin_factura($1, $2)`, [antUno, fC])
+f = await fac(fC)
 check('[1] la factura baja por lo pagado: PAGADA_PARCIAL con 300 pagados', f.estado === 'PAGADA_PARCIAL' && f.pagado === 300, JSON.stringify(f))
 let p1 = await pagoDe(antUno)
 check('[1] el pago pasa a ser el pago de esa factura (tipo FACTURA, factura asociada, descripción)',
@@ -153,14 +158,14 @@ ap = (await val(`select aprobar_factura_y_vincular($1, 'GASTOS VARIOS', 'TRANSFE
 check('[1] con dos pagos sin factura del proveedor: no vincula y avisa cuántos hay', !ap.vinculado && /Hay 2 pagos sin factura/.test(ap.mensaje), JSON.stringify(ap))
 check('[1] la factura queda aprobada y sin pagar', (await fac(fA2)).pagado === 0 && (await fac(fA2)).estado === 'PARA_PAGAR')
 
-// Otra empresa o un pago de la hoja: no se vinculan solos.
+// Otra empresa no cuenta para el aviso; tampoco se vincula solo un pago de la hoja.
 await servidor()
 await pagoSF('beratung', pB, 50)
 const antHoja = await pagoSF('india', pB, 60, { gestion: 'HOJA' })
 const fB = await factura('india', pB, 400)
 await como('aprob@prueba.com')
 ap = (await val(`select aprobar_factura_y_vincular($1, 'GASTOS VARIOS', 'TRANSFERENCIA', null::integer, greatest(hoy_ar(), (select vencimiento from facturas where id = $1))) r`, [fB])).r
-check('[1] un pago de la hoja del Apps Script no se vincula solo (se avisa) y el de otra empresa no cuenta', !ap.vinculado && /no se pudo vincular solo/.test(ap.mensaje), JSON.stringify(ap))
+check('[1] un pago de la hoja del Apps Script no se vincula solo (se avisa) y el de otra empresa no cuenta', !ap.vinculado && /^Hay un pago sin factura/.test(ap.mensaje), JSON.stringify(ap))
 
 // ================================================================ 1. Vincular a mano
 await como('teso@prueba.com')
