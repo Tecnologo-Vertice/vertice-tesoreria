@@ -1,10 +1,11 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { useStore, useEmpresaLocal } from '../store'
-import type { Factura, FilaFlujo, LineaFlujo, Proyeccion, RefLinea } from '../types'
+import type { Factura, FilaFlujo, LineaFlujo, Proyeccion, RefLinea, Unidad } from '../types'
 import { Badge, Btn, Card, Desplegable, Field, inputCls, Kpi, Modal, Tabs, claseBtn } from '../components/ui'
 import { AvisoTesoreria, CampoMonto, ModalFormaPago, ModalMotivo, etiquetaFormaPago } from '../components/Tesoreria'
-import { fecha, money } from '../lib/format'
+import { fecha, money, nroComprobante } from '../lib/format'
 import { puede as tienePermiso } from '../lib/permisos'
+import { alcanzaParaBuscar, buscarLineas, coincide, corrimientoPara, motivoFueraDelFlujo } from '../lib/buscarFlujo'
 import {
   armarGrilla,
   bloqueDetalle,
@@ -95,11 +96,11 @@ export function Flujo() {
   const [plegado, setPlegado] = useState<Record<string, string[]>>({})
   const cerradas = useMemo(() => new Set(plegado[unidadId] ?? leerCerradas(unidadId)), [plegado, unidadId])
   const bancosCerrado = cerradas.has(ID_BANCOS)
-  const guardarPlegado = (ids: Set<string>) => {
+  const guardarPlegado = (ids: Set<string>, unidad = unidadId) => {
     const lista = [...ids]
-    setPlegado((p) => ({ ...p, [unidadId]: lista }))
+    setPlegado((p) => ({ ...p, [unidad]: lista }))
     try {
-      localStorage.setItem(claveCerradas(unidadId), JSON.stringify(lista))
+      localStorage.setItem(claveCerradas(unidad), JSON.stringify(lista))
     } catch {
       /* sin almacenamiento: no se recuerda */
     }
@@ -198,6 +199,12 @@ export function Flujo() {
     resaltadaRef.current = null
   }
 
+  // Al elegir un resultado del buscador: la grilla corre hasta la celda (queda a la vista al cerrar el detalle).
+  const [irACelda, setIrACelda] = useState(0)
+  useEffect(() => {
+    if (irACelda) bloqueRef.current?.querySelector('td[data-elegida]')?.scrollIntoView({ block: 'center', inline: 'center' })
+  }, [irACelda])
+
   if (!tesoreria || !tesoreria.disponible || !grilla) return <AvisoTesoreria />
   const t = tesoreria
   const hoy = t.hoy
@@ -211,6 +218,20 @@ export function Flujo() {
   const minimo = futuras.reduce<{ d: string; v: number } | null>((m, d) => (!m || grilla.cajaFinal[d] < m.v ? { d, v: grilla.cajaFinal[d] } : m), null)
   const efes = dias.filter((d) => grilla.control[d]?.estado === 'F').length
   const nombreUnidad = (u: (typeof unidades)[number]) => (todasUnidades.filter((x) => x.nombre === u.nombre).length > 1 ? `${empresa(u.empresaId).corto} · ${u.nombre}` : u.nombre)
+
+  /** Lleva la grilla a la línea encontrada (empresa, unidad, sección abierta y días) y abre el detalle de su celda. */
+  function irALinea(l: LineaFlujo) {
+    const u = todasUnidades.find((x) => x.id === l.unidadId)!
+    if (empresaFlujo && u.empresaId !== empresaFlujo) setEmpresaFlujo(u.empresaId)
+    setUnidadSel(u.id)
+    if (!dias.includes(l.fecha)) setCorrimiento(corrimientoPara(hoy, l.fecha, fer))
+    const fila = t.filas.find((f) => f.id === l.filaId)
+    const seccion = fila && t.filas.find((f) => f.unidadId === u.id && f.tipo === 'SECCION' && f.seccion === fila.seccion)
+    const plegadas = new Set(plegado[u.id] ?? leerCerradas(u.id))
+    if (seccion && plegadas.delete(seccion.id)) guardarPlegado(plegadas, u.id)
+    setCelda({ filaId: l.filaId, dia: l.fecha })
+    setIrACelda((n) => n + 1)
+  }
 
   // Exportar la grilla que se ve (como fbExportar del Apps Script): un CSV con la misma estructura, para abrir en una planilla.
   function exportar() {
@@ -285,6 +306,7 @@ export function Flujo() {
               key={d}
               data-fila={fg.fila.etiqueta}
               data-dia={d}
+              data-elegida={sel || undefined}
               data-movible={mov ? mov.length : undefined}
               // Una celda vacía de hoy en adelante también se abre (para cargar un importe a mano, el "+" de la grilla).
               onClick={() => (v !== undefined || (puede && d >= hoy && nivel === 'cuenta') ? setCelda({ filaId: fg.fila.id, dia: d }) : setCelda(null))}
@@ -387,6 +409,7 @@ export function Flujo() {
             />
           )}
           <Tabs value={unidadId} onChange={(v) => (setUnidadSel(v), setCelda(null))} tabs={unidades.map((u) => ({ id: u.id, label: nombreUnidad(u) }))} />
+          <BuscadorFlujo nombreUnidad={nombreUnidad} onElegir={irALinea} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2 text-xs text-seco mr-2">
@@ -721,6 +744,116 @@ export function Flujo() {
 }
 
 const ID_BANCOS = '__BANCOS__'
+
+const MAX_RESULTADOS = 20
+const MAX_FUERA = 5
+const nroCorto = (f: Factura) => `${String(f.puntoVenta).padStart(4, '0')}-${String(f.numero).padStart(8, '0')}`
+
+/**
+ * "Buscar en el Flujo": por proveedor, concepto, número de comprobante o importe, en las líneas de todas las unidades que ve la
+ * persona (no solo en los días de la grilla). Si no hay ninguna, dice por qué no están las facturas que coinciden.
+ */
+function BuscadorFlujo({ nombreUnidad, onElegir }: { nombreUnidad: (u: Unidad) => string; onElegir: (l: LineaFlujo) => void }) {
+  const { tesoreria, facturas, pagos, catalogos, usuario } = useStore()
+  const t = tesoreria!
+  const [texto, setTexto] = useState('')
+  const [abierto, setAbierto] = useState(false)
+
+  const lineas = useMemo(() => {
+    const unidades = new Set(t.unidades.map((u) => u.id))
+    const filas = new Set(t.filas.map((f) => f.id))
+    // El mismo corrimiento al día hábil que hace la grilla: el día del resultado es el de su columna.
+    return alDiaHabil(t.lineas.filter((l) => unidades.has(l.unidadId) && filas.has(l.filaId)), new Set(t.feriados))
+  }, [t])
+
+  const porId = new Map(facturas.map((f) => [f.id, f]))
+  const resultados = buscarLineas(texto, lineas, (l) => {
+    const ids = l.origenTipo === 'FACTURA' ? [l.origenId] : l.origenTipo === 'PAGO' ? (pagos.find((p) => p.id === l.origenId)?.facturaIds ?? []) : []
+    return ids.flatMap((id) => {
+      const f = porId.get(id)
+      return f ? [nroComprobante(f.puntoVenta, f.numero), nroCorto(f)] : []
+    })
+  })
+
+  const proveedor = (id: string) => catalogos.proveedores.find((p) => p.id === id)?.nombre ?? 'proveedor sin nombre'
+  // Las facturas no son de una unidad: al responsable de unidad no se le muestran las que están fuera del Flujo.
+  const fuera =
+    resultados.length || usuario.rol === 'RESPONSABLE_UNIDAD'
+      ? []
+      : facturas.flatMap((f) => {
+          const motivo = motivoFueraDelFlujo(f.estado)
+          return motivo && coincide(texto, [proveedor(f.proveedorId), nroComprobante(f.puntoVenta, f.numero), nroCorto(f)], f.total) ? [{ f, motivo }] : []
+        })
+
+  return (
+    <div
+      className="relative w-64 max-w-full"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setAbierto(false)
+      }}
+      onKeyDown={(e) => {
+        // Esc cierra la lista (sin salir de la pantalla completa superpuesta).
+        if (e.key === 'Escape' && abierto) {
+          e.stopPropagation()
+          e.preventDefault()
+          setAbierto(false)
+        }
+      }}
+    >
+      <input
+        type="search"
+        className={inputCls}
+        value={texto}
+        onChange={(e) => (setTexto(e.target.value), setAbierto(true))}
+        onFocus={() => setAbierto(true)}
+        onClick={() => setAbierto(true)}
+        placeholder="Buscar en el Flujo"
+        aria-label="Buscar en el Flujo"
+        title="Proveedor, concepto, número de comprobante o importe"
+      />
+      {abierto && alcanzaParaBuscar(texto) && (
+        // preventDefault: tocar la lista no le saca el foco al campo (si no, se cierra antes del clic).
+        <div className="absolute left-0 top-full mt-1 z-40 w-[32rem] max-w-[90vw] max-h-[60vh] overflow-y-auto bg-pino border border-borde rounded-tarjeta shadow-2xl text-sm" data-testid="resultados-busqueda" onMouseDown={(e) => e.preventDefault()}>
+          {resultados.slice(0, MAX_RESULTADOS).map((l) => {
+            const u = t.unidades.find((x) => x.id === l.unidadId)!
+            return (
+              <button
+                key={`${l.unidadId}|${l.filaId}|${claveLinea(l)}`}
+                type="button"
+                className="block w-full text-left px-4 py-2.5 border-b border-borde/40 hover:bg-dorado/10 focus:bg-dorado/10"
+                onClick={() => {
+                  setAbierto(false)
+                  onElegir(l)
+                }}
+              >
+                <span className="flex items-center justify-between gap-3">
+                  <span className="font-semibold truncate">{l.contraparte || l.concepto}</span>
+                  <span className={`tabular whitespace-nowrap ${l.importe < 0 ? 'text-error' : 'text-ok'}`}>{money(l.importe)}</span>
+                </span>
+                {l.contraparte && l.concepto && <span className="block text-xs text-seco truncate">{l.concepto}</span>}
+                <span className="flex flex-wrap items-center gap-2 mt-1 text-xs text-seco">
+                  {l.naturaleza === 'REAL' ? <Badge tone="verde">Real</Badge> : <Badge tone="dorado">Proyectado</Badge>}
+                  {nombreUnidad(u)} · {t.filas.find((f) => f.id === l.filaId)?.etiqueta} · {fecha(l.fecha)}
+                </span>
+              </button>
+            )
+          })}
+          {resultados.length > MAX_RESULTADOS && <p className="px-4 py-2.5 text-xs text-seco">y {resultados.length - MAX_RESULTADOS} más: afiná la búsqueda</p>}
+          {resultados.length === 0 && (
+            <div className="px-4 py-3 space-y-1.5">
+              <p className="text-seco italic">No hay ninguna línea del Flujo que coincida</p>
+              {fuera.slice(0, MAX_FUERA).map(({ f, motivo }) => (
+                <p key={f.id} className="text-xs">
+                  La factura {nroCorto(f)} de {proveedor(f.proveedorId)} ({money(f.total)}) no está en el Flujo: {motivo}.
+                </p>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
 
 /** Chevron de las secciones que se despliegan: apunta a la derecha contraída y hacia abajo desplegada. */
 function Chevron({ abierto }: { abierto: boolean }) {
