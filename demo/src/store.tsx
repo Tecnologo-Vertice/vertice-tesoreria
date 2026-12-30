@@ -85,6 +85,8 @@ interface Store {
   marcarAnulacionXubioManual: (tipo: 'PAGO' | 'CHEQUE' | 'ASIENTO', id: string, nota: string) => Promise<boolean>
   correrEnviosBancos: (enSeco: boolean) => Promise<ResultadoCorridaBancos | null>
   ajustarLineaFlujo: (ref: RefLinea, cambio: CambioLinea, motivo: string) => Promise<boolean>
+  /** Mueve de día varias líneas proyectadas de una vez (arrastre de una celda entera): un solo aviso y una sola recarga. */
+  moverLineasFlujo: (refs: RefLinea[], fecha: string, motivo: string) => Promise<boolean>
   restaurarLineaFlujo: (ref: RefLinea) => Promise<boolean>
   crearProyeccion: (p: NuevaProyeccion) => Promise<boolean>
   /** "Esta y las siguientes" (0038): cambia o borra una ocurrencia de una proyección recurrente. */
@@ -515,6 +517,22 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
         ),
       ajustarLineaFlujo: async (ref, c, m) =>
         (await accion(() => fuente.ajustarLineaFlujo(ref, c, m, usuario).then(() => true), c.eliminar ? 'Línea eliminada del Flujo (se puede restaurar)' : c.fecha ? `Línea movida al ${fmtFecha(c.fecha)}` : 'Importe cambiado')) === true,
+      moverLineasFlujo: async (refs, f, m) => {
+        let hechas = 0
+        try {
+          for (const ref of refs) {
+            await fuente.ajustarLineaFlujo(ref, { fecha: f }, m, usuario)
+            hechas++
+          }
+          await recargarTrasAccion()
+          toast(`${hechas} líneas movidas al ${fmtFecha(f)}`)
+          return true
+        } catch (e) {
+          await recargarTrasAccion()
+          toast(`Se movieron ${hechas} de ${refs.length} líneas. La siguiente no se pudo mover: ${e instanceof Error ? e.message : String(e)}`, 'error')
+          return false
+        }
+      },
       restaurarLineaFlujo: async (ref) => (await accion(() => fuente.restaurarLineaFlujo(ref, usuario).then(() => true), 'Línea restaurada: vuelve a como la calcula el sistema')) === true,
       crearProyeccion: async (p) => (await accion(() => fuente.crearProyeccion(p, usuario), 'Proyección creada')) !== null,
       cambiarProyeccion: async (id, oc, alcance, acc, cambio, m) =>

@@ -41,6 +41,7 @@ export function ModalMotivo({
   peligro,
   children,
   listo = true,
+  motivoInicial = '',
   onConfirmar,
   onClose,
 }: {
@@ -51,10 +52,12 @@ export function ModalMotivo({
   children?: ReactNode
   /** Los campos extra están completos. */
   listo?: boolean
+  /** Motivo ya escrito, que la persona puede cambiar: para confirmar con un solo clic. */
+  motivoInicial?: string
   onConfirmar: (motivo: string) => Promise<boolean>
   onClose: () => void
 }) {
-  const [motivo, setMotivo] = useState('')
+  const [motivo, setMotivo] = useState(motivoInicial)
   const [enviando, setEnviando] = useState(false)
   return (
     <Modal titulo={titulo} onClose={onClose} ancho="max-w-lg">

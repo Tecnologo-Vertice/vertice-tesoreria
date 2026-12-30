@@ -68,6 +68,8 @@ export function Flujo() {
   const [ocultarVacias, setOcultarVacias] = useState(true)
   const [celda, setCelda] = useState<{ filaId: string; dia: string } | null>(null)
   const [accion, setAccion] = useState<Accion | null>(null)
+  // Arrastre de una celda con varias líneas proyectadas: se mueven todas juntas, con una sola confirmación.
+  const [moverVarias, setMoverVarias] = useState<{ lineas: LineaFlujo[]; fecha: string } | null>(null)
   const [nueva, setNueva] = useState(false)
   const [verProyecciones, setVerProyecciones] = useState(false)
   const [cargaManual, setCargaManual] = useState(false)
@@ -242,9 +244,8 @@ export function Flujo() {
       if (dia === od) return
       if (dia < hoy) return toast('No se proyecta en el pasado', 'error')
       if (lista.length > 1) {
-        // Varias líneas: se abre el detalle para elegir cuál mover (cada una pide su motivo).
-        setCelda({ filaId: of, dia: od })
-        return toast('Hay varias líneas en esa celda: elegí cuál mover desde el detalle', 'error')
+        // Varias líneas: se mueven todas juntas al día donde se soltó, con una sola confirmación.
+        return setMoverVarias({ lineas: lista, fecha: dia })
       }
       l = lista[0]
     } else l = t.lineas.find((x) => claveLinea(x) === k && x.unidadId === unidadId)
@@ -707,6 +708,7 @@ export function Flujo() {
           onClose={() => setAccion(null)}
         />
       )}
+      {moverVarias && <ModalMoverVarias lineas={moverVarias.lineas} fecha={moverVarias.fecha} hoy={hoy} feriados={fer} onClose={() => setMoverVarias(null)} />}
       {cargaManual && celda && filaCelda && unidad && <ModalCargaManual fila={filaCelda} dia={celda.dia} unidadId={unidad.id} onClose={() => setCargaManual(false)} />}
       {configFila && <ModalConfigFila fila={t.filas.find((f) => f.id === configFila.id) ?? configFila} onClose={() => setConfigFila(null)} />}
       {verFotos && unidad && <ModalFotos unidadId={unidad.id} onClose={() => setVerFotos(false)} />}
@@ -737,6 +739,44 @@ function leerCerradas(unidadId: string): string[] {
   } catch {
     return []
   }
+}
+
+/** Confirmación para mover de día todas las líneas proyectadas de una celda (arrastre en la grilla). */
+function ModalMoverVarias({ lineas, fecha: destino, hoy, feriados, onClose }: { lineas: LineaFlujo[]; fecha: string; hoy: string; feriados: Set<string>; onClose: () => void }) {
+  const { moverLineasFlujo } = useStore()
+  const [f, setF] = useState(destino)
+  const fechaOk = f >= hoy && esDiaHabil(f, feriados)
+  const total = lineas.reduce((a, l) => a + l.importe, 0)
+  const hayFacturas = lineas.some((l) => l.origenTipo === 'FACTURA' && l.ocurrencia === 'SALDO')
+  const hayRecurrentes = lineas.some((l) => l.origenTipo === 'PROYECCION')
+  return (
+    <ModalMotivo
+      titulo={`Mover ${lineas.length} líneas proyectadas`}
+      texto={
+        <>
+          ¿Movés las <span className="text-crema font-semibold">{lineas.length} líneas</span> de esta celda ({money(total)}), que hoy están en el {fecha(lineas[0].fecha)}?
+          <span className="block mt-2 max-h-40 overflow-y-auto">
+            {lineas.map((l) => (
+              <span key={claveLinea(l)} className="block">
+                {l.contraparte} · {money(l.importe)}
+              </span>
+            ))}
+          </span>
+          {hayFacturas && <span className="block mt-2">Mover una factura cambia su fecha de pago programada, no el vencimiento.</span>}
+          {hayRecurrentes && <span className="block mt-1">De las proyecciones que se repiten se mueve solo esta vez.</span>}
+        </>
+      }
+      confirmar={`Mover todas al ${fecha(f)}`}
+      listo={fechaOk && f !== lineas[0].fecha}
+      motivoInicial="Reprogramado desde la grilla"
+      onConfirmar={(motivo) => moverLineasFlujo(lineas.map(refDe), f, motivo)}
+      onClose={onClose}
+    >
+      <Field label="Nueva fecha" hint={fechaOk ? undefined : f < hoy ? 'No se proyecta en el pasado' : 'Elegí un día hábil'} marcado={fechaOk ? undefined : 'falta'}>
+        <input type="date" className={inputCls} value={f} min={hoy} onChange={(e) => setF(e.target.value)} aria-label="Nueva fecha" />
+      </Field>
+    </ModalMotivo>
+  )
 }
 
 function ModalAccion({ accion, hoy, feriados, proyeccion, onClose }: { accion: Accion; hoy: string; feriados: Set<string>; proyeccion?: Proyeccion; onClose: () => void }) {
