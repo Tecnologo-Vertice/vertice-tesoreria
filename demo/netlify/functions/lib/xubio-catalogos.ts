@@ -42,7 +42,8 @@ export async function cargarCatalogosXubio(db: SupabaseClient, organizacion: str
     } catch (err) { log.push(`${e.nombre}: no se pudieron leer los pagos (${String(err instanceof Error ? err.message : err).slice(0, 120)})`) }
   }
   if (cuentas.length || origen.length) {
-    const { error: e2 } = await db.rpc('espejar_catalogos', { p: { cuentas, origen }, p_organizacion: organizacion })
+    // desde_xubio: lo leyó la app de Xubio, no es la copia de la hoja (que después del pase se rechaza; ver 0070).
+    const { error: e2 } = await db.rpc('espejar_catalogos', { p: { cuentas, origen, desde_xubio: true }, p_organizacion: organizacion })
     if (e2) throw new Error(e2.message)
   }
   return log

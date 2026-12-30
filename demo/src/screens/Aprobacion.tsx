@@ -193,7 +193,9 @@ function TarjetaDocumento({ d }: { d: Documento }) {
 }
 
 function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | 'ERRORES' | 'HISTORIAL'; nueva?: boolean }) {
-  const { hojaActiva, modo: modoApp, facturas, pagos, proveedor, empresa, catalogos, usuario, aprobarFactura, aprobarYaPagada, rechazarFactura, abrirArchivo } = useStore()
+  const { hojaActiva, modo: modoApp, facturas, pagos, proveedor, empresa, catalogos, usuario, aprobarFactura, aprobarYaPagada, rechazarFactura, abrirArchivo, catalogosXubio } = useStore()
+  const [trayendoPlan, setTrayendoPlan] = useState(false)
+  const puedeTraerPlan = usuario.rol === 'ADMINISTRACION' || usuario.rol === 'ADMIN'
   const opcionesCuenta = cuentasFactura(catalogos, f.empresaId)
   const p = proveedor(f.proveedorId) ?? { nombre: f.proveedorId, cuit: '', cuentaHabitual: undefined }
   const e = empresa(f.empresaId)
@@ -405,6 +407,25 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
                     >
                       <SelectorCuenta value={cuenta} onChange={setCuenta} opciones={opcionesCuenta} />
                     </Field>
+                    {/* Una cuenta creada recién en Xubio no está en la lista hasta que se vuelve a leer el plan. */}
+                    {puedeTraerPlan && (
+                      <p className="text-xs text-seco -mt-1">
+                        ¿No encontrás la cuenta porque la creaste recién en Xubio?{' '}
+                        <button
+                          type="button"
+                          className={claseBtn('discreto', true)}
+                          disabled={trayendoPlan}
+                          data-testid="traer-plan-xubio"
+                          onClick={async () => {
+                            setTrayendoPlan(true)
+                            await catalogosXubio()
+                            setTrayendoPlan(false)
+                          }}
+                        >
+                          {trayendoPlan ? 'Leyendo Xubio…' : 'Traer las cuentas de Xubio'}
+                        </button>
+                      </p>
+                    )}
                     <Field comoDiv label="Con qué se paga" hint="Opcional. Podés indicar más de un método (por ejemplo, parte por transferencia y parte con e-cheq). Tesorería lo ve al pagar.">
                       <EditorMetodosPago lineas={lineas} onChange={setLineas} total={f.total} />
                     </Field>

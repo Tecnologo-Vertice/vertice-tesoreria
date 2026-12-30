@@ -189,6 +189,24 @@ for (const [nombre, r] of [['espejar_pagos', await espPag('PAGO-0067-C')], ['esp
 }
 const despues = (await val(`select count(*)::int n, coalesce(sum(importe), 0)::float s from pagos`))
 check('[3] la copia rechazada no escribió ni pisó nada', antes.n === despues.n && antes.s === despues.s)
+
+// 0070: lo que la app lee de Xubio (plan de cuentas) se guarda aunque la convivencia haya terminado; la copia de la hoja sigue rechazada.
+const f70 = migraciones.find((x) => x.startsWith('0070'))
+check('existe la migración 0070', !!f70)
+try { await db.exec(sqlDe(f70)); await db.exec(sqlDe(f70)); check('[0070] aplica y se puede correr dos veces', true) } catch (e) { check('[0070] aplica', false, e.message) }
+{
+  await servidor()
+  const hoja = await espCat()
+  check('[0070] la copia de la hoja (sin marca) se sigue rechazando con VH409', hoja.e?.code === 'VH409', JSON.stringify(hoja.e?.message ?? hoja.r))
+  let deXubio
+  try { deXubio = { r: (await val(`select espejar_catalogos($1, $2) r`, [JSON.stringify({ desde_xubio: true, cuentas: [], origen: [] }), ORG])).r } } catch (e) { deXubio = { e } }
+  check('[0070] lo leído de Xubio por la app se guarda con la convivencia terminada', !deXubio.e, JSON.stringify(deXubio.e?.message ?? ''))
+  let otraMarca
+  try { otraMarca = { r: (await val(`select espejar_catalogos($1, $2) r`, [JSON.stringify({ desde_xubio: 'si' }), ORG])).r } } catch (e) { otraMarca = { e } }
+  check('[0070] una marca que no es true no alcanza', otraMarca.e?.code === 'VH409')
+  const g = await filas(`select grantee from information_schema.routine_privileges where routine_name='espejar_catalogos' and specific_name in (select specific_name from information_schema.parameters where parameter_name='p_organizacion') and grantee in ('anon','authenticated','PUBLIC')`)
+  check('[0070] espejar_catalogos con organización sigue siendo solo del servidor', g.length === 0, JSON.stringify(g))
+}
 check('[3] y el pago que había llegado de la hoja antes sigue como estaba', (await val(`select count(*)::int n from pagos where hoja_id in ('PAGO-0067-A', 'PAGO-0067-B')`)).n === 2 && (await val(`select count(*)::int n from pagos where hoja_id = 'PAGO-0067-C'`)).n === 0)
 
 // anular
