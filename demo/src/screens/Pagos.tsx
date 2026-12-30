@@ -167,11 +167,10 @@ export function Pagos({ tab }: { tab: TabPagos }) {
         <p className="text-sm text-seco">Se sube el comprobante, la IA lo lee y el pago queda vinculado a su factura.</p>
         {puedePagar ? (
           <div className="flex gap-2">
-            {(tab === 'PARA_PAGAR' || tab === 'SIN_FACTURA') && (
-              <Btn variant="secundario" onClick={() => setModal({ facturaIds: [] })}>
-                Pago sin factura
-              </Btn>
-            )}
+            {/* Cargar un pago suelto (sin factura todavía): a la vista en todas las pestañas, como el botón del sistema anterior. */}
+            <Btn variant={tab === 'PARA_PAGAR' ? 'secundario' : undefined} onClick={() => setModal({ facturaIds: [] })} data-testid="cargar-pago">
+              Cargar pago
+            </Btn>
             {tab === 'PARA_PAGAR' && (
               <Btn disabled={sel.length === 0} onClick={() => setModal({ facturaIds: sel })}>
                 Pagar {sel.length > 1 ? `${sel.length} seleccionadas` : 'seleccionada'}
