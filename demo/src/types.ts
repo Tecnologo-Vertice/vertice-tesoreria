@@ -542,7 +542,7 @@ export interface FilaFlujo {
   personaFisica?: boolean
 }
 
-export type OrigenLinea = 'PAGO' | 'CHEQUE' | 'COBRO' | 'MOVIMIENTO' | 'RENDIMIENTO' | 'FACTURA' | 'PROYECCION'
+export type OrigenLinea = 'PAGO' | 'CHEQUE' | 'COBRO' | 'MOVIMIENTO' | 'RENDIMIENTO' | 'FACTURA' | 'PROYECCION' | 'HISTORICO'
 
 /** Una línea de la vista flujo_lineas. Cada celda de la grilla es la suma de sus líneas. */
 export interface LineaFlujo {

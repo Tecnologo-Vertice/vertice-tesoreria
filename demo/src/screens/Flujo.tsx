@@ -33,6 +33,7 @@ const ORIGEN: Record<LineaFlujo['origenTipo'], string> = {
   RENDIMIENTO: 'Rendimiento',
   FACTURA: 'Factura',
   PROYECCION: 'Proyección',
+  HISTORICO: 'Historial',
 }
 
 const ESTADO_ITEM: Record<EstadoItemBloque, { label: string; tone: 'neutro' | 'dorado' | 'rojo' | 'verde' | 'azul' | 'naranja' }> = {
@@ -45,6 +46,7 @@ const ESTADO_ITEM: Record<EstadoItemBloque, { label: string; tone: 'neutro' | 'd
   PROYECTADO: { label: 'Proyectado', tone: 'dorado' },
   MANUAL: { label: 'Carga manual', tone: 'azul' },
   PLANILLA: { label: 'Planilla de gastos', tone: 'azul' },
+  HISTORIAL: { label: 'De la planilla', tone: 'verde' },
 }
 
 type Accion = { tipo: 'mover' | 'importe' | 'eliminar'; linea: LineaFlujo; fecha?: string }
@@ -635,11 +637,13 @@ export function Flujo() {
                     </div>
                     <p className="font-semibold truncate">{l.contraparte}</p>
                     <p className="text-xs text-seco truncate">{l.concepto}</p>
-                    <p className="text-xs text-seco" data-testid="linea-vence">
-                      {f && <>Comprobante {f.tipo} {String(f.puntoVenta).padStart(4, '0')}-{String(f.numero).padStart(8, '0')} · </>}
-                      Vence {fecha(f?.vencimiento ?? l.fechaCalculada)}
-                      {l.fecha !== (f?.vencimiento ?? l.fechaCalculada) && <> · va el {fecha(l.fecha)}</>}
-                    </p>
+                    {l.origenTipo !== 'HISTORICO' && (
+                      <p className="text-xs text-seco" data-testid="linea-vence">
+                        {f && <>Comprobante {f.tipo} {String(f.puntoVenta).padStart(4, '0')}-{String(f.numero).padStart(8, '0')} · </>}
+                        Vence {fecha(f?.vencimiento ?? l.fechaCalculada)}
+                        {l.fecha !== (f?.vencimiento ?? l.fechaCalculada) && <> · va el {fecha(l.fecha)}</>}
+                      </p>
+                    )}
                     {it.detalle.length > 0 && (
                       <ul className="mt-1 space-y-0.5 text-[0.6875rem] text-seco" data-testid="detalle-linea">
                         {it.detalle.map((x) => (

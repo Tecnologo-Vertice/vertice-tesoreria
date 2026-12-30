@@ -445,10 +445,10 @@ export function grillaACsv(g: Grilla): string {
 
 // ---------------------------------------------------------------- Bloques con detalle (flujoBloquesDatos / fbItem_)
 
-export type EstadoItemBloque = 'PAGADO' | 'BANCO' | 'DEBITADO' | 'A DEBITAR' | 'PROGRAMADO' | 'PARCIAL' | 'PROYECTADO' | 'MANUAL' | 'PLANILLA'
+export type EstadoItemBloque = 'PAGADO' | 'BANCO' | 'DEBITADO' | 'A DEBITAR' | 'PROGRAMADO' | 'PARCIAL' | 'PROYECTADO' | 'MANUAL' | 'PLANILLA' | 'HISTORIAL'
 export interface ItemBloque {
   linea: LineaFlujo
-  tipo: 'PAGO' | 'CHEQUE' | 'COBRO' | 'BANCO' | 'FACTURA' | 'PROYECCION' | 'MANUAL' | 'PLANILLA'
+  tipo: 'PAGO' | 'CHEQUE' | 'COBRO' | 'BANCO' | 'FACTURA' | 'PROYECCION' | 'MANUAL' | 'PLANILLA' | 'HISTORICO'
   estado: EstadoItemBloque
   /** Lo que se sabe de ese renglón: número, vencimiento, cheque, comprobante. */
   detalle: string[]
@@ -519,6 +519,7 @@ export function bloqueDetalle(
       estado = f && f.pagadoPct > 0 && f.pagadoPct < 100 ? 'PARCIAL' : 'PROGRAMADO'
     } else if (l.origenTipo === 'CHEQUE') estado = real ? 'DEBITADO' : 'A DEBITAR'
     else if (l.origenTipo === 'MOVIMIENTO' || l.origenTipo === 'RENDIMIENTO') estado = 'BANCO'
+    else if (l.origenTipo === 'HISTORICO') estado = 'HISTORIAL'
     else estado = 'PAGADO'
     if (l.ajustada) detalle.push(`Ajustada a mano (la calculada era el ${fechaLarga(l.fechaCalculada)})`)
     return { linea: l, tipo, estado, detalle, editable: l.editable }

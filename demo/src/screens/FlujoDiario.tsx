@@ -43,6 +43,7 @@ const ORIGEN: Record<LineaFlujo['origenTipo'], string> = {
   RENDIMIENTO: 'Rendimiento',
   FACTURA: 'Factura aprobada',
   PROYECCION: 'Carga del Flujo',
+  HISTORICO: 'Historial de la planilla',
 }
 const origenTexto = (l: LineaFlujo) => `${ORIGEN[l.origenTipo]} · ${l.naturaleza === 'REAL' ? 'real' : 'proyectado'}`
 

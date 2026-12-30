@@ -458,3 +458,9 @@ where (p_unidad is null or f.unidad_id = p_unidad)
 $$;
 revoke execute on function flujo_lineas_entre(date, date, uuid, boolean) from public, anon;
 grant execute on function flujo_lineas_entre(date, date, uuid, boolean) to authenticated, service_role;
+
+-- Si la 0068 (historial de la planilla) ya está aplicada, el "create or replace" de arriba le pisó la envoltura: se vuelve a armar.
+-- Antes de la 0068 no hace nada.
+do $$ begin
+  if to_regprocedure('public.envolver_flujo_historico()') is not null then perform public.envolver_flujo_historico(); end if;
+end $$;
