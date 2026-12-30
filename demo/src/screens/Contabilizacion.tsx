@@ -5,6 +5,7 @@ import { cuentasOrigenDe, cuentasPara, enLista, sugerirCuentaOrigen } from '../l
 import { useFiltro } from '../components/Filtros'
 import { fecha, fechaHora, fmtCuit, money, nroComprobante } from '../lib/format'
 import { puede } from '../lib/permisos'
+import { BotonCargarPago } from './Pagos'
 import { estaContabilizado, faltaNumeroOp } from '../lib/pagos'
 import type { ResultadoXubio } from '../data/fuente'
 import type { FormaCargaXubio, Pago } from '../types'
@@ -55,6 +56,7 @@ export function Contabilizacion({ tab }: { tab: TabContabilizacion }) {
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <p className="text-sm text-seco">Cada pago llega con la cuenta sugerida y la forma de carga en Xubio. Nada pasa a "contabilizado" sin un id de Xubio o un responsable en Ralpharma.</p>
+        <BotonCargarPago className="md:ml-auto shrink-0" />
         {puede(usuario.rol, 'CONTABILIZAR') && (
           <Btn
             variant="secundario"

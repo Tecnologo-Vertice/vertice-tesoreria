@@ -10,6 +10,7 @@ import { puede } from '../lib/permisos'
 import { posibleDuplicadoLocal } from '../lib/duplicados'
 import { esperaFactura } from '../lib/pagos'
 import { EditorMetodosPago, VistaMetodosPago } from '../components/MetodosPago'
+import { BotonCargarPago } from './Pagos'
 import { limpiarMetodos, metodosDeFactura, validarMetodos } from '../lib/metodosPago'
 import type { Documento, Factura, MetodoPago, MetodoPagoLinea } from '../types'
 
@@ -54,6 +55,7 @@ export function Aprobacion() {
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <p className="text-sm text-seco">Las facturas llegan por mail o se suben a mano; la IA las lee y acá se decide cuenta contable y método de pago.</p>
+        <BotonCargarPago variant="secundario" className="md:ml-auto shrink-0" />
         {puedeSubir && (
           <div className="flex gap-2 shrink-0">
             <input

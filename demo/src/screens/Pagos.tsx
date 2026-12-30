@@ -1102,6 +1102,21 @@ function ModalAdjuntarComprobante({ pago, onClose }: { pago: Pago; onClose: () =
 
 const MEDIOS: MetodoPago[] = ['TRANSFERENCIA', 'CHEQUE', 'ECHEQ', 'DEBITO', 'TARJETA', 'CAJA']
 
+/** "Cargar pago" suelto (sin factura todavía), para ponerlo en cualquier pantalla: lo ve quien puede pagar. */
+export function BotonCargarPago({ variant, className }: { variant?: 'primario' | 'secundario'; className?: string }) {
+  const { usuario } = useStore()
+  const [abierto, setAbierto] = useState(false)
+  if (!puede(usuario.rol, 'PAGAR')) return null
+  return (
+    <>
+      <Btn variant={variant} className={className} onClick={() => setAbierto(true)} data-testid="cargar-pago">
+        Cargar pago
+      </Btn>
+      {abierto && <ModalCargarPago facturaIds={[]} onClose={() => setAbierto(false)} />}
+    </>
+  )
+}
+
 function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClose: () => void }) {
   const { modo, facturas, pagos, catalogos, proveedor, registrarPago, proyeccionesParaPago, leerComprobante, comprobantesEjemplo, subirComprobante, toast } = useStore()
   const ejemplos = useMemo(() => comprobantesEjemplo(), [comprobantesEjemplo])
