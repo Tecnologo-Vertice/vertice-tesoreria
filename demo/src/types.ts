@@ -247,6 +247,9 @@ export interface CuentaOrigen {
   tipoCuenta?: number
   /** Cuántas veces se usó en los últimos 180 días: ordena la lista. */
   usos?: number
+  /** Banco y número de la cuenta, si están cargados: ayudan a reconocerla en un comprobante. */
+  banco?: string
+  numero?: string
 }
 
 export interface Auditoria {
@@ -344,6 +347,13 @@ export interface LecturaComprobante {
   numeroCheque?: string
   bancoDestino?: string
   beneficiario?: string
+  /** CUIT o CUIL de quien cobra, solo dígitos, si el comprobante lo trae. */
+  cuitBeneficiario?: string
+  /** Quien hizo el pago (una empresa del grupo) y su CUIT: con esto se elige la empresa. */
+  pagador?: string
+  cuitPagador?: string
+  /** Número de cuenta o CBU del que salió la plata: desempata entre dos cuentas del mismo banco. */
+  cuentaOrigenNumero?: string
   referencia?: string
   confianza: number
   /** Solo en la demo: no hubo lectura de IA (se subió un archivo propio sin servidor). */

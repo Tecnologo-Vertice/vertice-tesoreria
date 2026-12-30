@@ -12,6 +12,7 @@ import { cuitConfirmable } from '../lib/controlCuit'
 import { ModalMetodosPago, VistaMetodosPago } from '../components/MetodosPago'
 import { armarMails, linkGmail, type MailProveedor } from '../lib/mails'
 import { esperaFactura, faltaComprobante } from '../lib/pagos'
+import { cuentaDeLectura, empresaDeLectura, proveedorDeLectura } from '../lib/lecturaPago'
 import type { ProyeccionParaPago } from '../data/fuente'
 import type { CategoriaVertice, ComprobanteEjemplo, EstadoXubio, Factura, LecturaComprobante, MetodoPago, Pago } from '../types'
 
@@ -24,14 +25,6 @@ const ESTADO_XUBIO: Record<EstadoXubio, { label: string; tone: 'verde' | 'rojo' 
   CARGADA_RALPHARMA: { label: 'En Ralpharma', tone: 'verde' },
 }
 
-/** Nombre de banco comparable: sin tildes, mayúsculas ni signos. */
-const normal = (s: string) =>
-  s
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
 
 /** Pestaña de Facturas de compra que muestra esta pantalla (la elige la barra de pestañas de Layout). */
 export type TabPagos = 'PARA_PAGAR' | 'PAGADAS' | 'NOTAS_CREDITO' | 'SIN_FACTURA' | 'FALTA_COMPROBANTE'
@@ -1175,6 +1168,14 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
   const [cuenta, setCuenta] = useState(facts[0]?.cuentaContable ?? '')
   const [sug, setSug] = useState<Sugerencia | null>(null)
   const [editados, setEditados] = useState<Set<string>>(new Set())
+  // Empresa y proveedor que se completaron solos desde el comprobante (para marcarlos como leídos por la IA).
+  const [iaPuso, setIaPuso] = useState<Set<string>>(new Set())
+  // Facturas que se vincularon solas por el comprobante: si se cambia el comprobante, se desvinculan (las que tildó la persona, no).
+  const vinculoIA = useRef<string[]>([])
+  // El proveedor salió de la factura del mismo importe y no del nombre leído: se avisa para que lo revisen.
+  const [provPorImporte, setProvPorImporte] = useState(false)
+  // La empresa que estaba antes de que el comprobante la cambiara: vuelve si se cambia el comprobante.
+  const empresaAntesIA = useRef<string | null>(null)
   const [guardando, setGuardando] = useState(false)
   // Proyección del Flujo que cubre este pago (solo pagos sin factura): egresos de la empresa, de hoy a 30 días.
   const [proyecciones, setProyecciones] = useState<ProyeccionParaPago[]>([])
@@ -1200,38 +1201,62 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
   const vep = vinculadas.length === 0 && esVep(textoPago)
   const impuestosEmpresa = vep ? cuentasImpuestos(catalogos, empresaId) : []
 
-  /** La IA lee "Banco Galicia"; Xubio necesita el nombre exacto de la cuenta ("Banco Galicia CC $").
-   *  Solo se completa si hay una única cuenta de la empresa que coincide; si no, elige la persona. */
-  function cuentaParaBanco(banco: string): string {
-    const b = normal(banco)
-    if (!b) return ''
-    const exacta = cuentasEmpresa.find((c) => normal(c.nombre) === b)
-    if (exacta) return exacta.nombre
-    const parecidas = cuentasEmpresa.filter((c) => normal(c.nombre).includes(b.replace(/^banco /, '')))
-    return parecidas.length === 1 ? parecidas[0].nombre : ''
-  }
-
-  function aplicarLectura(r: LecturaComprobante) {
+  /**
+   * Completa el formulario con lo que la IA leyó y devuelve la empresa del pago (la del comprobante si se reconoció; si no,
+   * la que estaba). Empresa, proveedor y cuenta de origen se completan solo con una coincidencia única (lib/lecturaPago):
+   * la IA lee "Banco Galicia" y Xubio necesita el nombre exacto de la cuenta; si hay dos posibles, elige la persona.
+   */
+  function aplicarLectura(r: LecturaComprobante): string {
     setLectura(r)
-    if (r.simulada) return
+    if (r.simulada) return empresaId
     if (!editados.has('importe') && r.importe) setImporte(r.importe)
     if (!editados.has('fecha') && r.fecha) setFechaPago(r.fecha)
     if (!editados.has('medio') && r.medio) setMedio(r.medio)
+    const puso = new Set<string>()
+    let porImporte = false
+    // Empresa: la que hizo el pago. Si el pago sale de facturas elegidas o la persona ya la cambió, no se toca.
+    const leida = facts.length === 0 && !editados.has('empresa') ? empresaDeLectura(catalogos.empresas, r) : null
+    const emp = leida?.id ?? empresaId
+    if (leida) puso.add('empresa')
+    let vinc = vinculadas
+    const cambioEmpresa = emp !== empresaId
+    if (cambioEmpresa) {
+      empresaAntesIA.current = empresaId
+      setEmpresaId(emp)
+      setVinculadas([])
+      vinc = []
+      // Las cuentas son de cada empresa: las que estaban elegidas ya no valen.
+      setCuentaDestino('')
+    }
     setBancoLeido(r.banco)
-    if (!editados.has('cuentaOrigen') && r.banco) setCuentaOrigen(cuentaParaBanco(r.banco))
+    if (cambioEmpresa || (!editados.has('cuentaOrigen') && r.banco)) setCuentaOrigen(cuentaDeLectura(cuentasOrigenDe(catalogos.cuentasOrigen, emp), r))
     if (r.bancoDestino && !editados.has('bancoDestino')) setBancoDestino(r.bancoDestino)
     if (r.numeroCheque) setNroCheque(r.numeroCheque)
     if (r.referencia && !obs) setObs(r.referencia)
-    if (vinculadas.length === 0 && r.importe) {
-      const match = facturasEmpresa.find((f) => Math.abs(pendiente(f) - r.importe) < 1)
-      if (match) {
-        setVinculadas([match.id])
-        setProveedorId(match.proveedorId)
-      } else if (r.beneficiario) {
-        const p = catalogos.proveedores.find((x) => x.nombre === r.beneficiario)
-        if (p) setProveedorId(p.id)
+    if (vinc.length === 0 && !editados.has('proveedor')) {
+      const abiertas = facturas.filter((f) => f.empresaId === emp && (f.estado === 'PARA_PAGAR' || f.estado === 'PAGADA_PARCIAL'))
+      const delImporte = r.importe ? abiertas.filter((f) => Math.abs(pendiente(f) - r.importe) < 1) : []
+      const prov = proveedorDeLectura(catalogos.proveedores, r)
+      if (prov) {
+        // Proveedor reconocido: se vincula su factura de ese importe solo si es una sola. Nunca la de otro proveedor.
+        setProveedorId(prov.id)
+        puso.add('proveedor')
+        const suyas = delImporte.filter((f) => f.proveedorId === prov.id)
+        if (suyas.length === 1) {
+          setVinculadas([suyas[0].id])
+          vinculoIA.current = [suyas[0].id]
+        }
+      } else if (delImporte.length === 1) {
+        // No se reconoció a quién se le pagó, pero hay una sola factura abierta de ese importe: se propone esa, avisando.
+        setVinculadas([delImporte[0].id])
+        vinculoIA.current = [delImporte[0].id]
+        setProveedorId(delImporte[0].proveedorId)
+        porImporte = true
       }
     }
+    setProvPorImporte(porImporte)
+    setIaPuso(puso)
+    return emp
   }
 
   async function elegir(origen: File | ComprobanteEjemplo) {
@@ -1242,19 +1267,27 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
     setArchivo({ nombre: origen instanceof File ? origen.name : origen.nombre })
     setLeyendo(true)
     setLectura(null)
+    setIaPuso(new Set())
+    subido.current = null
+    let emp = empresaId
     try {
-      subido.current = null
-      if (origen instanceof File) {
-        const path = await subirComprobante(origen, empresaId)
-        subido.current = { archivo: origen, empresaId }
-        setArchivo({ nombre: path })
-      }
-      aplicarLectura(await leerComprobante(origen))
+      emp = aplicarLectura(await leerComprobante(origen))
     } catch (e) {
       toast(`La IA no pudo leer el comprobante: ${e instanceof Error ? e.message : e}. Completá los datos a mano.`, 'error')
-    } finally {
-      setLeyendo(false)
     }
+    // Se guarda después de leer: así va directo a la carpeta de la empresa que pagó y no a la que estaba elegida.
+    if (origen instanceof File) {
+      try {
+        const path = await subirComprobante(origen, emp)
+        subido.current = { archivo: origen, empresaId: emp }
+        setArchivo({ nombre: path })
+      } catch (e) {
+        toast(`No se pudo guardar el comprobante: ${e instanceof Error ? e.message : e}. Probá de nuevo.`, 'error')
+        setArchivo(null)
+        setLectura(null)
+      }
+    }
+    setLeyendo(false)
   }
 
   useEffect(() => {
@@ -1291,8 +1324,10 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
   const cuentaFuera = !!cuenta && !enLista(cuentasPara(catalogos, empresaId), cuenta)
   const entreActivo = entreCuentas && vinculadas.length === 0
   const proveedoresVinculados = new Set(facturasEmpresa.filter((f) => vinculadas.includes(f.id)).map((f) => f.proveedorId))
-  const falta = !archivo || !importe || !cuentaOrigen || (esCheque && !nroCheque) || cuentaFuera || (entreActivo && (!cuentaDestino || cuentaDestino === cuentaOrigen))
-  const motivoFalta = !archivo ? 'Falta el comprobante' : !importe ? 'Falta el importe' : !cuentaOrigen ? 'Falta la cuenta de origen' : esCheque && !nroCheque ? 'Falta el número de cheque' : cuentaFuera ? 'La cuenta contable no está en el plan de la empresa' : entreActivo && !cuentaDestino ? 'Falta la cuenta de destino' : entreActivo && cuentaDestino === cuentaOrigen ? 'El origen y el destino no pueden ser la misma cuenta' : ''
+  // La cuenta elegida tiene que ser de la empresa del pago (al cambiar la empresa podría quedar la de otra, sin verse en el desplegable).
+  const cuentaAjena = !!cuentaOrigen && !cuentasEmpresa.some((c) => c.nombre === cuentaOrigen)
+  const falta = !archivo || !importe || !cuentaOrigen || cuentaAjena || (esCheque && !nroCheque) || cuentaFuera || (entreActivo && (!cuentaDestino || cuentaDestino === cuentaOrigen))
+  const motivoFalta = !archivo ? 'Falta el comprobante' : !importe ? 'Falta el importe' : !cuentaOrigen ? 'Falta la cuenta de origen' : cuentaAjena ? 'La cuenta de origen no es de esta empresa: elegila de nuevo' : esCheque && !nroCheque ? 'Falta el número de cheque' : cuentaFuera ? 'La cuenta contable no está en el plan de la empresa' : entreActivo && !cuentaDestino ? 'Falta la cuenta de destino' : entreActivo && cuentaDestino === cuentaOrigen ? 'El origen y el destino no pueden ser la misma cuenta' : ''
   const marcado = (campo: string, valorIA: unknown) => (lectura && valorIA && !editados.has(campo) ? 'ia' : undefined)
 
   async function confirmar() {
@@ -1380,9 +1415,29 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
                 <p className="text-sm font-semibold truncate">{archivo.nombre}</p>
                 <button
                   className={claseBtn('discreto', true)}
+                  disabled={leyendo}
                   onClick={() => {
                     setArchivo(null)
                     setLectura(null)
+                    setIaPuso(new Set())
+                    setProvPorImporte(false)
+                    // La empresa que había puesto el comprobante anterior vuelve a la que estaba.
+                    if (empresaAntesIA.current && !editados.has('empresa') && facts.length === 0) {
+                      setEmpresaId(empresaAntesIA.current)
+                      setCuentaOrigen('')
+                      setCuentaDestino('')
+                    }
+                    empresaAntesIA.current = null
+                    // Lo que había salido del comprobante anterior se limpia, para que el nuevo se lea de cero.
+                    if (facts.length === 0) {
+                      if (vinculoIA.current.length && vinculoIA.current.join() === vinculadas.join()) setVinculadas([])
+                      if (!editados.has('proveedor')) setProveedorId('')
+                      if (!editados.has('cuentaOrigen')) setCuentaOrigen('')
+                    }
+                    vinculoIA.current = []
+                    setBancoLeido('')
+                    if (lectura?.referencia && obs === lectura.referencia) setObs('')
+                    if (lectura?.numeroCheque && nroCheque === lectura.numeroCheque) setNroCheque('')
                   }}
                 >
                   cambiar
@@ -1419,21 +1474,44 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
         <div className="md:col-span-3 space-y-3">
           <p className="text-[0.625rem] uppercase tracking-widest text-seco">2 · Datos del pago</p>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Empresa">
+            <Field
+              label="Empresa"
+              marcado={iaPuso.has('empresa') && !editados.has('empresa') ? 'ia' : undefined}
+              hint={lectura && !lectura.simulada && lectura.pagador && facts.length === 0 && !iaPuso.has('empresa') && !editados.has('empresa') ? `La IA leyó que paga "${lectura.pagador}" y no la reconoció: elegí la empresa` : undefined}
+            >
               <Desplegable
                 value={empresaId}
-                disabled={facts.length > 0}
+                disabled={facts.length > 0 || leyendo}
                 onChange={(v) => {
+                  if (v !== empresaId) {
+                    setCuentaOrigen('')
+                    setCuentaDestino('')
+                  }
                   setEmpresaId(v)
                   setVinculadas([])
+                  marcar('empresa')
                 }}
                 opciones={catalogos.empresas.map((e) => ({ value: e.id, label: e.nombre }))}
               />
             </Field>
-            <Field label="Proveedor / destinatario">
+            <Field
+              label="Proveedor / destinatario"
+              marcado={iaPuso.has('proveedor') && !editados.has('proveedor') ? 'ia' : undefined}
+              hint={
+                provPorImporte && !editados.has('proveedor')
+                  ? `Tomado de la única factura abierta de ese importe${lectura?.beneficiario ? `. La IA leyó "${lectura.beneficiario}"` : ''}: revisá que sea a quien se le pagó`
+                  : lectura && !lectura.simulada && lectura.beneficiario && !proveedorId && vinculadas.length === 0
+                    ? `La IA leyó "${lectura.beneficiario}" y no está entre los proveedores: elegilo o dejalo sin proveedor`
+                    : undefined
+              }
+            >
               <Desplegable
                 value={proveedorId}
-                onChange={setProveedorId}
+                disabled={leyendo}
+                onChange={(v) => {
+                  setProveedorId(v)
+                  marcar('proveedor')
+                }}
                 anchoMenu={320}
                 opciones={[{ value: '', label: 'Sin proveedor (banco, impuestos)' }, ...catalogos.proveedores.map((p) => ({ value: p.id, label: p.nombre, detalle: p.cuit ? fmtCuit(p.cuit) : undefined }))]}
               />
@@ -1446,6 +1524,7 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
                   setImporte(Number(e.target.value))
                   marcar('importe')
                 }}
+                disabled={leyendo}
                 className={inputCls}
               />
               {importe > 0 && <span className="text-xs text-seco mt-1 block tabular">{money(importe)}</span>}
@@ -1458,6 +1537,7 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
                   setFechaPago(e.target.value)
                   marcar('fecha')
                 }}
+                disabled={leyendo}
                 className={inputCls}
               />
             </Field>
@@ -1468,13 +1548,14 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
                   setMedio(v as MetodoPago)
                   marcar('medio')
                 }}
+                disabled={leyendo}
                 opciones={MEDIOS.map((m) => ({ value: m, label: m }))}
               />
             </Field>
             <Field
               label="Cuenta de origen"
-              hint={bancoLeido && !cuentaOrigen ? `La IA leyó "${bancoLeido}": elegí la cuenta exacta` : 'Nombre exacto de la cuenta en Xubio'}
-              marcado={!cuentaOrigen ? 'falta' : marcado('cuentaOrigen', lectura?.banco)}
+              hint={bancoLeido && !cuentaOrigen ? `La IA leyó "${bancoLeido}"${lectura?.cuentaOrigenNumero ? ` (cuenta ${lectura.cuentaOrigenNumero})` : ''}: elegí la cuenta, podés escribir para buscarla` : 'Nombre exacto de la cuenta en Xubio. Podés escribir para buscarla.'}
+              marcado={!cuentaOrigen || cuentaAjena ? 'falta' : marcado('cuentaOrigen', lectura?.banco)}
             >
               <Desplegable
                 value={cuentaOrigen}
@@ -1482,6 +1563,8 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
                   setCuentaOrigen(v)
                   marcar('cuentaOrigen')
                 }}
+                buscar
+                disabled={leyendo}
                 anchoMenu={300}
                 opciones={cuentasEmpresa.map((c) => ({ value: c.nombre, label: c.nombre }))}
               />
@@ -1536,7 +1619,7 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
               const on = vinculadas.includes(f.id)
               return (
                 <label key={f.id} className={`flex items-center gap-3 px-3 py-2 text-xs cursor-pointer ${on ? 'bg-dorado/10' : 'hover:bg-suave/60'}`}>
-                  <input type="checkbox" checked={on} onChange={() => setVinculadas((v) => (on ? v.filter((x) => x !== f.id) : [...v, f.id]))} className="accent-dorado" />
+                  <input type="checkbox" checked={on} disabled={leyendo} onChange={() => setVinculadas((v) => (on ? v.filter((x) => x !== f.id) : [...v, f.id]))} className="accent-dorado" />
                   <span className="flex-1 truncate">
                     {proveedor(f.proveedorId)?.nombre} · {f.tipo} {nroComprobante(f.puntoVenta, f.numero)}
                   </span>

@@ -12,6 +12,10 @@ export interface LecturaComprobante {
   numeroCheque?: string
   bancoDestino?: string
   beneficiario?: string
+  cuitBeneficiario?: string
+  pagador?: string
+  cuitPagador?: string
+  cuentaOrigenNumero?: string
   referencia?: string
   confianza: number
 }
@@ -21,6 +25,8 @@ Extraé la siguiente información en formato JSON estricto:
 - BENEFICIARIO: nombre o razón social de quien RECIBE el pago.
 - OJO VEP: si es un comprobante de pago de VEP (Volante Electrónico de Pago de ARCA/AFIP), BENEFICIARIO = "ARCA - VEP" (el "CUIT contribuyente" es quien PAGA, nunca el destino) y en DESCRIPCION poné el detalle del VEP (ej. "Convenio Multilateral") y el número de VEP.
 - PAGADOR: nombre o razón social de quien REALIZA el pago.
+- CUIT_BENEFICIARIO: CUIT o CUIL de quien RECIBE el pago, solo los 11 dígitos, si aparece; si no, vacío.
+- CUIT_PAGADOR: CUIT o CUIL de quien REALIZA el pago (en un VEP, el "CUIT contribuyente"), solo los 11 dígitos, si aparece; si no, vacío.
 - DESCRIPCION: concepto o motivo del pago.
 - BANCO_ORIGEN: banco desde donde SALE el dinero.
 - NUMERO_CUENTA_ORIGEN: número de cuenta o CBU emisor, si aparece.
@@ -41,6 +47,8 @@ const SCHEMA = {
   properties: {
     BENEFICIARIO: { type: 'STRING' },
     PAGADOR: { type: 'STRING' },
+    CUIT_BENEFICIARIO: { type: 'STRING' },
+    CUIT_PAGADOR: { type: 'STRING' },
     DESCRIPCION: { type: 'STRING' },
     BANCO_ORIGEN: { type: 'STRING' },
     NUMERO_CUENTA_ORIGEN: { type: 'STRING' },
@@ -125,6 +133,8 @@ export function cierrePrompt(nombre: string): string {
 export async function leerComprobanteConGemini(args: { nombre: string; mimeType: string; data: string }): Promise<LecturaComprobante> {
   const raw = await llamarGemini({ prompt: PROMPT + cierrePrompt(args.nombre), schema: SCHEMA, mimeType: args.mimeType, data: args.data })
   const s = (k: string) => String(raw[k] ?? '').trim()
+  // Un CUIT vale solo si trae sus 11 dígitos: uno a medias podría coincidir con otra empresa o proveedor.
+  const cuit = (k: string) => (s(k).replace(/\D/g, '').length === 11 ? s(k).replace(/\D/g, '') : undefined)
   const medio = MEDIOS.has(s('MEDIO').toUpperCase()) ? (s('MEDIO').toUpperCase() as LecturaComprobante['medio']) : s('NUMERO_CHEQUE') ? 'CHEQUE' : 'TRANSFERENCIA'
   const confianzaIA = Number(raw.CONFIANZA)
   const presentes = ['IMPORTE', 'FECHA', 'BANCO_ORIGEN', 'BENEFICIARIO'].filter((k) => raw[k] && raw[k] !== 0).length / 4
@@ -137,6 +147,10 @@ export async function leerComprobanteConGemini(args: { nombre: string; mimeType:
     numeroCheque: s('NUMERO_CHEQUE') || undefined,
     bancoDestino: s('BANCO_DESTINO') || undefined,
     beneficiario: s('BENEFICIARIO') || undefined,
+    cuitBeneficiario: cuit('CUIT_BENEFICIARIO'),
+    pagador: s('PAGADOR') || undefined,
+    cuitPagador: cuit('CUIT_PAGADOR'),
+    cuentaOrigenNumero: s('NUMERO_CUENTA_ORIGEN').slice(0, 40) || undefined,
     referencia: [s('REFERENCIA'), s('DESCRIPCION')].filter(Boolean).join(' · ') || undefined,
     confianza: Math.max(0, Math.min(1, Number.isFinite(confianzaIA) ? confianzaIA * 0.7 + presentes * 0.3 : presentes)),
   }

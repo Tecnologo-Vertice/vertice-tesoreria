@@ -257,6 +257,8 @@ export class FuenteSupabase implements Fuente {
         xubioId: s(r.xubio_id),
         tipoCuenta: r.tipo_cuenta == null ? undefined : n(r.tipo_cuenta),
         usos: n(r.usos),
+        banco: s(r.banco),
+        numero: s(r.numero),
       })),
       this.lista<{ empresa: string | undefined; nombre: string; activa: boolean }>('cuentas_contables', (r) => ({ empresa: s(r.empresa_id), nombre: String(r.nombre), activa: r.activa !== false })),
       this.lista<Factura>('facturas', mapFactura),
