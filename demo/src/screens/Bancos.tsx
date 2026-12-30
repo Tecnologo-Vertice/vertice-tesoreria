@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useStore, useEmpresaLocal } from '../store'
 import type { CategoriaMovimiento, Conciliacion, CuentaBancaria, MovimientoBancario } from '../types'
+import { llevaExtracto } from '../types'
 import type { OpcionesExtracto, PendienteXubio, ResultadoCorridaBancos, ResultadoExtracto } from '../data/fuente'
 import { Aviso, Badge, Btn, Card, Desplegable, Empty, Field, inputCls, Kpi, Modal, SelectorCuenta, Table, Tabs, claseBtn } from '../components/ui'
 import { puede as tienePermiso } from '../lib/permisos'
@@ -33,8 +34,10 @@ export function Bancos({ tab }: { tab: TabBancos }) {
 
   if (!tesoreria || !tesoreria.disponible) return <AvisoTesoreria />
 
-  const empresas = [...new Set(tesoreria.cuentas.map((c) => c.empresaId))]
-  const cuentas = tesoreria.cuentas.filter((c) => empresaId === 'TODAS' || c.empresaId === empresaId)
+  // Bancos trabaja sobre extractos: la caja y las chequeras de cheques emitidos no tienen, así que acá no van.
+  const conExtracto = tesoreria.cuentas.filter(llevaExtracto)
+  const empresas = [...new Set(conExtracto.map((c) => c.empresaId))]
+  const cuentas = conExtracto.filter((c) => empresaId === 'TODAS' || c.empresaId === empresaId)
   const opcionesDia = diasHabiles(sumarHabiles(tesoreria.hoy, -15, fer), 16, fer).reverse()
   const puede = PUEDE_OPERAR.includes(usuario.rol)
 

@@ -708,6 +708,7 @@ export class FuenteSupabase implements Fuente {
             requiereExtracto: r.requiere_extracto !== false,
             cuentaMadreId: s(r.cuenta_madre_id),
             orden: n(r.orden),
+            tipoCuenta: r.tipo_cuenta == null ? undefined : n(r.tipo_cuenta),
           }),
           (q) => q.eq('activa', true),
           [['orden', 'asc'], ['id', 'asc']],

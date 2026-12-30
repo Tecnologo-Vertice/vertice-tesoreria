@@ -342,7 +342,12 @@ export interface CuentaBancaria {
   requiereExtracto: boolean
   cuentaMadreId?: string
   orden: number
+  /** Tipo de cuenta de Xubio (1 caja, 2 banco, 4 cheques emitidos). Las que vinieron del catálogo de Xubio no tienen bien la clase. */
+  tipoCuenta?: number
 }
+
+/** Cuentas de las que se sube extracto: bancos, billeteras y fondos. La caja y las chequeras de cheques emitidos no tienen extracto. */
+export const llevaExtracto = (c: Pick<CuentaBancaria, 'clase' | 'tipoCuenta'>) => c.clase !== 'CAJA' && c.clase !== 'ECHEQ' && c.tipoCuenta !== 1 && c.tipoCuenta !== 4
 
 export type CategoriaMovimiento =
   | 'SIN_CLASIFICAR'
