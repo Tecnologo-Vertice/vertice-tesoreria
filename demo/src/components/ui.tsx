@@ -406,7 +406,7 @@ export function Desplegable({
  * Campo de texto con sugerencias propias (en lugar del <datalist> del navegador). Muestra hasta 80 coincidencias.
  * `soloLista`: lo escrito tiene que ser una de las opciones; si no, queda marcado en rojo con ese mensaje.
  */
-export function Combo({ value, onChange, opciones, placeholder = 'Escribí para buscar…', soloLista }: { value: string; onChange: (v: string) => void; opciones: string[]; placeholder?: string; soloLista?: string }) {
+export function Combo({ value, onChange, opciones, placeholder = 'Escribí para buscar…', soloLista, disabled }: { value: string; onChange: (v: string) => void; opciones: string[]; placeholder?: string; soloLista?: string; disabled?: boolean }) {
   const [abierto, setAbierto] = useState(false)
   const [activo, setActivo] = useState(0)
   const caja = useRef<HTMLDivElement>(null)
@@ -435,6 +435,7 @@ export function Combo({ value, onChange, opciones, placeholder = 'Escribí para 
         <input
           ref={input}
           value={value}
+          disabled={disabled}
           role="combobox"
           aria-expanded={abierto}
           onFocus={() => {

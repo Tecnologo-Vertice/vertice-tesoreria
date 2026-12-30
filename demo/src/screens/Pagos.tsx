@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../store'
-import { Aviso, Badge, BadgeVencimiento, Btn, Desplegable, Empty, Field, inputCls, Modal, SelectorCuenta, claseBtn } from '../components/ui'
+import { Aviso, Badge, BadgeVencimiento, Btn, Combo, Desplegable, Empty, Field, inputCls, Modal, SelectorCuenta, claseBtn } from '../components/ui'
 import { cuentasImpuestos, cuentasOrigenDe, cuentasPara, enLista, esVep } from '../lib/cuentas'
 import { SelectorEmpresa, useFiltro } from '../components/Filtros'
 import { ModalFormaPago, etiquetaFormaPago } from '../components/Tesoreria'
@@ -1298,7 +1298,8 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
       pagosPrevios: pagos,
     })
     setSug(s)
-    if (!editados.has('cuenta') && s.cuenta) setCuenta(s.cuenta)
+    // Una sugerencia que no está en el plan no se pone sola en un pago sin factura: quedaría trabando la carga. Vacía, la define Guido.
+    if (!editados.has('cuenta') && s.cuenta) setCuenta(vinculadas.length > 0 || enLista(cuentasPara(catalogos, empresaId), s.cuenta) ? s.cuenta : '')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [proveedorId, vinculadas, obs, lectura])
 
@@ -1321,13 +1322,17 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
 
   // Control de CUIT (0053): una factura vinculada que no pasa frena el pago.
   const frenadasCuit = facturasEmpresa.filter((f) => vinculadas.includes(f.id) && f.controlCuit?.bloquea)
-  const cuentaFuera = !!cuenta && !enLista(cuentasPara(catalogos, empresaId), cuenta)
+  // Cuentas contables que valen para este pago: el plan de la empresa y, además, la cuenta con la que Administración aprobó cada factura
+  // vinculada (es el producto de compra de Xubio, que muchas veces no figura con ese nombre en el plan): no se le pide a Tesorería que la cambie.
+  const planEmpresa = cuentasPara(catalogos, empresaId)
+  const cuentasValidas = [...planEmpresa, ...new Set(facturasEmpresa.filter((f) => vinculadas.includes(f.id) && f.cuentaContable && !enLista(planEmpresa, f.cuentaContable)).map((f) => f.cuentaContable as string))]
   const entreActivo = entreCuentas && vinculadas.length === 0
+  const cuentaFuera = !entreActivo && !!cuenta && !enLista(cuentasValidas, cuenta)
   const proveedoresVinculados = new Set(facturasEmpresa.filter((f) => vinculadas.includes(f.id)).map((f) => f.proveedorId))
-  // La cuenta elegida tiene que ser de la empresa del pago (al cambiar la empresa podría quedar la de otra, sin verse en el desplegable).
+  // La cuenta de origen escrita no está entre las cargadas de la empresa: se deja pasar con un aviso (Tesorería puede escribir una que falta).
   const cuentaAjena = !!cuentaOrigen && !cuentasEmpresa.some((c) => c.nombre === cuentaOrigen)
-  const falta = !archivo || !importe || !cuentaOrigen || cuentaAjena || (esCheque && !nroCheque) || cuentaFuera || (entreActivo && (!cuentaDestino || cuentaDestino === cuentaOrigen))
-  const motivoFalta = !archivo ? 'Falta el comprobante' : !importe ? 'Falta el importe' : !cuentaOrigen ? 'Falta la cuenta de origen' : cuentaAjena ? 'La cuenta de origen no es de esta empresa: elegila de nuevo' : esCheque && !nroCheque ? 'Falta el número de cheque' : cuentaFuera ? 'La cuenta contable no está en el plan de la empresa' : entreActivo && !cuentaDestino ? 'Falta la cuenta de destino' : entreActivo && cuentaDestino === cuentaOrigen ? 'El origen y el destino no pueden ser la misma cuenta' : ''
+  const falta = !archivo || !importe || !cuentaOrigen || (entreActivo && cuentaAjena) || (esCheque && !nroCheque) || cuentaFuera || (entreActivo && (!cuentaDestino || cuentaDestino === cuentaOrigen))
+  const motivoFalta = !archivo ? 'Falta el comprobante' : !importe ? 'Falta el importe' : !cuentaOrigen ? 'Falta la cuenta de origen' : entreActivo && cuentaAjena ? 'Entre cuentas propias: la cuenta de origen tiene que ser una de la lista' : esCheque && !nroCheque ? 'Falta el número de cheque' : cuentaFuera ? 'La cuenta contable no está en el plan de la empresa' : entreActivo && !cuentaDestino ? 'Falta la cuenta de destino' : entreActivo && cuentaDestino === cuentaOrigen ? 'El origen y el destino no pueden ser la misma cuenta' : ''
   const marcado = (campo: string, valorIA: unknown) => (lectura && valorIA && !editados.has(campo) ? 'ia' : undefined)
 
   async function confirmar() {
@@ -1554,19 +1559,24 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
             </Field>
             <Field
               label="Cuenta de origen"
-              hint={bancoLeido && !cuentaOrigen ? `La IA leyó "${bancoLeido}"${lectura?.cuentaOrigenNumero ? ` (cuenta ${lectura.cuentaOrigenNumero})` : ''}: elegí la cuenta, podés escribir para buscarla` : 'Nombre exacto de la cuenta en Xubio. Podés escribir para buscarla.'}
-              marcado={!cuentaOrigen || cuentaAjena ? 'falta' : marcado('cuentaOrigen', lectura?.banco)}
+              hint={
+                cuentaAjena
+                  ? `No está entre las cuentas cargadas de esta empresa: se guarda como la escribiste${catalogos.empresas.find((e) => e.id === empresaId)?.erp === 'XUBIO' ? ' y Guido elige la de Xubio al contabilizar' : ''}`
+                  : bancoLeido && !cuentaOrigen
+                    ? `La IA leyó "${bancoLeido}"${lectura?.cuentaOrigenNumero ? ` (cuenta ${lectura.cuentaOrigenNumero})` : ''}: elegí la cuenta o escribila`
+                    : 'Elegí la cuenta de la lista o, si no está, escribila.'
+              }
+              marcado={!cuentaOrigen ? 'falta' : marcado('cuentaOrigen', lectura?.banco)}
             >
-              <Desplegable
+              <Combo
                 value={cuentaOrigen}
                 onChange={(v) => {
                   setCuentaOrigen(v)
                   marcar('cuentaOrigen')
                 }}
-                buscar
                 disabled={leyendo}
-                anchoMenu={300}
-                opciones={cuentasEmpresa.map((c) => ({ value: c.nombre, label: c.nombre }))}
+                placeholder="Elegí o escribí la cuenta…"
+                opciones={cuentasEmpresa.map((c) => c.nombre)}
               />
             </Field>
             {esCheque ? (
@@ -1690,7 +1700,7 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
                 setCuenta(v)
                 marcar('cuenta')
               }}
-              opciones={cuentasPara(catalogos, empresaId)}
+              opciones={cuentasValidas}
               placeholder="Vacío: Guido la define al contabilizar"
             />
           </Field>
