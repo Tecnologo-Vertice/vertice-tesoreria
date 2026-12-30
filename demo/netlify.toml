@@ -6,6 +6,8 @@
   # git diff --quiet sale 0 sin cambios (= no publicar); sin commit anterior falla y se publica igual.
   ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ':(exclude)supabase' ':(exclude)netlify/pruebas' ':(exclude)scripts' ':(exclude)*.md'"
 
+# 30/12/2026: pase al sistema nuevo. Las variables de Netlify se toman recién con una publicación nueva.
+
 # Misma versión de Node con la que se prueba (Vite 8 necesita 20.19 o más).
 [build.environment]
   NODE_VERSION = "22"
