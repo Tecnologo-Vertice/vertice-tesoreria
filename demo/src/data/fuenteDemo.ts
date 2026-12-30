@@ -1,14 +1,14 @@
 // Modo demo: datos ficticios en memoria, persistidos en localStorage del navegador.
 // Toda la lógica de negocio de acá tiene su equivalente en supabase/migrations/0003_funciones.sql.
 
-import type { AprobacionDia, AprobacionFlujo, Auditoria, ComprobanteEjemplo, EgresoHoy, Documento, EstadoConvivencia, Factura, LecturaComprobante, Pago, Usuario } from '../types'
+import type { CategoriaVertice, AprobacionDia, AprobacionFlujo, Auditoria, ComprobanteEjemplo, EgresoHoy, Documento, EstadoConvivencia, Factura, LecturaComprobante, Pago, Usuario } from '../types'
 import type { AlcanceProyeccion, CambioLinea, DatosTesoreria, NuevaProyeccion, NuevoCheque, OpcionesExtracto, ResultadoCorridaBancos, ResultadoExtracto } from './fuente'
 import type { CategoriaMovimiento, Cheque, MetodoPagoLinea, MovimientoBancario, OrigenSaldo, Proyeccion, RefLinea, TipoPagoFactura } from '../types'
 import { pendientesXubioDemo, reglaPara, renglonGastoMes, tesoreriaInicial, vistaTesoreria, type EstadoTesoreria } from './tesoreriaDemo'
 import { limpiarMetodos, validarMetodos } from '../lib/metodosPago'
 import { clasificarImporte, type LineaPlanilla } from '../lib/gastosMes'
 import { alDiaHabil, diaHabilAnterior, diaHabilDesde, diasDelMes, estadoSinRegla, ocurrenciasProyeccion, patronEnTexto, resumenDias, textoBanco, textoParaRegla } from '../lib/tesoreria'
-import type { Datos, DatosAprobacion, ResultadoAprobacion, ResultadoVinculo, DatosCorreccionXubio, DatosContabilizacion, DatosEdicion, DatosLiberacion, DatosYaPagada, Fuente, ResultadoLiberacion, ResultadoYaPagada, ResultadoEdicion, NuevoPago, ProyeccionParaPago, ResultadoSubida, ResultadoXubio, ResultadoXubioFactura } from './fuente'
+import type { Datos, DatosAprobacion, ResultadoAprobacion, ResultadoVinculo, DatosCorreccionXubio, DatosMarcarPagada, DatosContabilizacion, DatosEdicion, DatosLiberacion, DatosYaPagada, Fuente, ResultadoLiberacion, ResultadoYaPagada, ResultadoEdicion, NuevoPago, ProyeccionParaPago, ResultadoSubida, ResultadoXubio, ResultadoXubioFactura } from './fuente'
 import {
   auditoriaInicial,
   comprobantesEjemplo,
@@ -648,6 +648,50 @@ export class FuenteDemo implements Fuente {
     )
     this.log(u, { accion: 'CORRECCION_XUBIO', entidad: 'FACTURA', entidadId: id, detalle: `Corregida para reintentar. Error anterior: ${f.xubioError ?? ''}` })
     this.commit()
+  }
+
+  /** Mismas reglas que definir_categoria_factura en SQL (0074). Los proveedores de la demo son fijos: solo cambia la factura. */
+  async definirCategoriaFactura(id: string, categoria: CategoriaVertice, u: Usuario) {
+    if (!puede(u.rol, 'CAMBIAR_CATEGORIA')) throw new Error(`Tu rol (${u.rol}) no puede hacer esta acción`)
+    const f = this.e.facturas.find((x) => x.id === id)
+    if (!f) throw new Error('Factura inexistente')
+    if (f.estado === 'RECHAZADA') throw new Error('La factura está rechazada')
+    this.e.facturas = this.e.facturas.map((x): Factura => (x.id === id ? { ...x, categoriaVertice: categoria } : x))
+    this.log(u, { accion: 'CATEGORIA_VERTICE', entidad: 'FACTURA', entidadId: id, detalle: `Categoría Vértice: ${f.categoriaVertice} → ${categoria}` })
+    this.commit()
+  }
+
+  /** Mismas reglas que marcar_factura_ya_pagada en SQL (0074). */
+  async marcarFacturaYaPagada(id: string, p: DatosMarcarPagada, u: Usuario): Promise<ResultadoYaPagada> {
+    if (!puede(u.rol, 'MARCAR_YA_PAGADA')) throw new Error(`Tu rol (${u.rol}) no puede hacer esta acción`)
+    const f = this.e.facturas.find((x) => x.id === id)
+    if (!f) throw new Error('Factura inexistente')
+    if (f.tipo.startsWith('Nota de Cr')) throw new Error('Una nota de crédito no se paga: se aplica a una factura')
+    if (f.estado !== 'PARA_PAGAR' && f.estado !== 'PAGADA_PARCIAL') throw new Error(`La factura no está para pagar (estado ${f.estado})`)
+    if (!p.fecha) throw new Error('Falta la fecha de pago')
+    if (p.fecha > iso(new Date())) throw new Error('La fecha de pago no puede ser posterior a hoy')
+    if (p.fecha < iso(addDays(new Date(f.fecha + 'T12:00:00'), -90))) throw new Error('La fecha de pago es demasiado anterior a la factura')
+    if (p.medio === 'CHEQUE' || p.medio === 'ECHEQ') throw new Error('Un pago con cheque no se marca desde acá: cargalo con Cargar pago o desde Cheques')
+    if (p.yaEnXubio && EMPRESAS.find((x) => x.id === f.empresaId)?.erp !== 'XUBIO') throw new Error('En una empresa de Ralpharma el pago se confirma desde Ralpharma')
+    const sinFc = this.e.pagos.filter((x) => esperaFactura(x) && x.empresaId === f.empresaId && x.proveedorId === f.proveedorId).length
+    if (sinFc && !p.confirmarPagoSinFactura) throw new Error(`Este proveedor tiene ${sinFc} pago(s) cargado(s) sin factura: si es el pago de esta factura, vinculalo en vez de marcarla. Si es otro pago, confirmalo.`)
+    this.exigirControlCuit([f], 'marcar como pagada la factura')
+    const erp = EMPRESAS.find((x) => x.id === f.empresaId)?.erp
+    const ahora = new Date().toISOString()
+    const nuevo: Pago = {
+      id: `pg${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 1000)}`, empresaId: f.empresaId, proveedorId: f.proveedorId, fecha: p.fecha,
+      importe: pendiente(f), medio: p.medio, cuentaOrigen: p.cuentaOrigen?.trim() || (p.medio === 'CAJA' ? 'Caja' : ''),
+      facturaIds: [id], descripcion: `Factura ${f.puntoVenta}-${f.numero} marcada como pagada`, observaciones: p.observaciones, cuentaContable: f.cuentaContable,
+      formaCargaXubio: 'ORDEN_PAGO', estado: p.yaEnXubio ? 'CONTABILIZADO' : erp === 'RALPHARMA' ? 'PENDIENTE_RALPHARMA' : 'CARGADO', comprobante: '',
+      faltaComprobante: p.medio !== 'CAJA' && p.medio !== 'TARJETA',
+      cargadoPor: u.nombre, cargadoEn: ahora,
+      ...(p.yaEnXubio ? { xubioId: 'CARGADO_A_MANO', contabilizadoPor: u.nombre, contabilizadoEn: ahora } : {}),
+    }
+    this.e.pagos.push(nuevo)
+    this.e.facturas = this.e.facturas.map((x): Factura => (x.id === id ? { ...x, pagado: x.total, pagadoPct: 100, estado: 'PAGADA', yaPagadaSegunAdmin: undefined } : x))
+    this.log(u, { accion: 'MARCADA_YA_PAGADA', entidad: 'PAGO', entidadId: nuevo.id, detalle: (p.yaEnXubio ? 'Ya cargado a mano en Xubio: queda contabilizado sin enviar nada' : 'Factura marcada como pagada: va a Contabilización') + (sinFc ? ` · confirmado aunque hay ${sinFc} pago(s) sin factura del proveedor` : '') })
+    this.commit()
+    return p.yaEnXubio ? 'CONTABILIZADO' : 'PARA_CONTABILIZAR'
   }
 
   async marcarFacturaRalpharma(id: string, u: Usuario) {

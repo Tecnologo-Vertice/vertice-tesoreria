@@ -5,6 +5,7 @@
 
 import type { LineaPlanilla } from '../lib/gastosMes'
 import type {
+  CategoriaVertice,
   AlertaFlujo,
   Auditoria,
   AvisoFci,
@@ -155,6 +156,12 @@ export interface DatosYaPagada {
   numeroCheque?: string
   fechaAcreditacion?: string
   observaciones?: string
+}
+/** Una factura ya aprobada que se marca como pagada (0074): además, con qué se pagó. */
+export type DatosMarcarPagada = DatosYaPagada & {
+  medio: MetodoPago
+  /** El proveedor tiene un pago sin factura y la persona confirmó que es otro. */
+  confirmarPagoSinFactura?: boolean
 }
 /** Cómo quedó: el pago ya contabilizado, el pago en Contabilización, o la factura en Para pagar. */
 export type ResultadoYaPagada = 'CONTABILIZADO' | 'PARA_CONTABILIZAR' | 'PARA_PAGAR'
@@ -381,6 +388,10 @@ export interface Fuente {
   subirFacturaXubio(id: string, u: Usuario): Promise<ResultadoXubioFactura>
   /** Corrige una factura aprobada que Xubio rechazó y la deja pendiente para volver a subirla (0073). */
   corregirFacturaXubio(id: string, datos: DatosCorreccionXubio, u: Usuario): Promise<void>
+  /** Cambia la Categoría Vértice de la factura y de su proveedor (0074). */
+  definirCategoriaFactura(id: string, categoria: CategoriaVertice, u: Usuario): Promise<void>
+  /** Registra como pagada, por su saldo y sin comprobante, una factura ya aprobada (0074). */
+  marcarFacturaYaPagada(id: string, pago: DatosMarcarPagada, u: Usuario): Promise<ResultadoYaPagada>
   /** Guido confirma que cargó en Ralpharma una factura de una empresa sin Xubio. */
   marcarFacturaRalpharma(id: string, u: Usuario): Promise<void>
   descartarDocumento(id: string, motivo: string, u: Usuario): Promise<void>

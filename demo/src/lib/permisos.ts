@@ -3,7 +3,7 @@
 
 import type { Rol } from '../types'
 
-export type Accion = 'APROBAR' | 'PAGAR' | 'CONTABILIZAR' | 'ANULAR_PAGO' | 'EDITAR_FLUJO' | 'CAMBIAR_FECHAS' | 'CARGAR_SALDOS' | 'CONFIRMAR_CUIT' | 'EDITAR_METODOS_PAGO' | 'APROBAR_DIA_FLUJO' | 'CORREGIR_FACTURA_XUBIO'
+export type Accion = 'APROBAR' | 'PAGAR' | 'CONTABILIZAR' | 'ANULAR_PAGO' | 'EDITAR_FLUJO' | 'CAMBIAR_FECHAS' | 'CARGAR_SALDOS' | 'CONFIRMAR_CUIT' | 'EDITAR_METODOS_PAGO' | 'APROBAR_DIA_FLUJO' | 'CORREGIR_FACTURA_XUBIO' | 'CAMBIAR_CATEGORIA' | 'MARCAR_YA_PAGADA'
 
 const PERMISOS: Record<Accion, Rol[]> = {
   APROBAR: ['APROBADOR', 'ADMINISTRACION', 'ADMIN'],
@@ -25,6 +25,10 @@ const PERMISOS: Record<Accion, Rol[]> = {
   APROBAR_DIA_FLUJO: ['RESPONSABLE_UNIDAD', 'ADMIN'],
   // Corregir una factura aprobada que Xubio rechazó, para volver a subirla (0073).
   CORREGIR_FACTURA_XUBIO: ['ADMINISTRACION', 'ADMIN'],
+  // Categoría Vértice de una factura, pendiente o aprobada (0074). Tesorería la ve y filtra, no la cambia.
+  CAMBIAR_CATEGORIA: ['APROBADOR', 'ADMINISTRACION', 'ADMIN'],
+  // Registrar como pagada una factura ya aprobada, sin comprobante (0074).
+  MARCAR_YA_PAGADA: ['ADMINISTRACION', 'ADMIN'],
 }
 
 export function puede(rol: Rol, accion: Accion): boolean {

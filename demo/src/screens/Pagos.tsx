@@ -5,6 +5,7 @@ import { cuentasFactura, cuentasImpuestos, cuentasOrigenDe, cuentasPara, enLista
 import { SelectorEmpresa, useFiltro } from '../components/Filtros'
 import { ModalFormaPago, etiquetaFormaPago } from '../components/Tesoreria'
 import { TIPOS } from '../components/FormFactura'
+import { SelectorCategoria } from '../components/SelectorCategoria'
 import { addDays, diasHasta, fecha, fmtCuit, hoy, iso, money, nroComprobante, parseIso, pendiente } from '../lib/format'
 import { CATEGORIAS } from '../data/demo'
 import { formaDeCarga, sugerirCuenta, type Sugerencia } from '../lib/ia'
@@ -31,12 +32,15 @@ const ESTADO_XUBIO: Record<EstadoXubio, { label: string; tone: 'verde' | 'rojo' 
 export type TabPagos = 'PARA_PAGAR' | 'PAGADAS' | 'NOTAS_CREDITO' | 'SIN_FACTURA' | 'FALTA_COMPROBANTE'
 
 export function Pagos({ tab }: { tab: TabPagos }) {
-  const { modo, facturas, pagos, proveedor, empresa, usuario, subirFacturaXubio, hojaActiva } = useStore()
+  const { modo, facturas, pagos, proveedor, empresa, usuario, subirFacturaXubio, definirCategoriaFactura, hojaActiva } = useStore()
   const puedePagar = puede(usuario.rol, 'PAGAR')
   const puedeEditarMetodos = puede(usuario.rol, 'EDITAR_METODOS_PAGO')
   const [metodosModal, setMetodosModal] = useState<Factura | null>(null)
   const puedeXubio = puede(usuario.rol, 'APROBAR')
   const puedeCorregirXubio = puede(usuario.rol, 'CORREGIR_FACTURA_XUBIO')
+  const puedeCambiarCategoria = puede(usuario.rol, 'CAMBIAR_CATEGORIA')
+  const puedeMarcarPagada = puede(usuario.rol, 'MARCAR_YA_PAGADA')
+  const [marcarPagadas, setMarcarPagadas] = useState<string[] | null>(null)
   const [corregirXubio, setCorregirXubio] = useState<Factura | null>(null)
   const botonCorregirXubio = (f: Factura, clase: string) =>
     puedeCorregirXubio && empresa(f.empresaId).erp === 'XUBIO' && f.estadoXubio === 'ERROR' && !f.xubioId && (
@@ -185,6 +189,11 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                 Pagar {sel.length > 1 ? `${sel.length} seleccionadas` : 'seleccionada'}
               </Btn>
             )}
+            {tab === 'PARA_PAGAR' && puedeMarcarPagada && (
+              <Btn variant="secundario" disabled={sel.length === 0} onClick={() => setMarcarPagadas(sel)}>
+                Marcar como pagadas
+              </Btn>
+            )}
           </div>
         ) : (
           <p className="text-xs text-seco">Solo consulta: los pagos los carga Tesorería.</p>
@@ -257,6 +266,14 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                   <p className="text-xs text-seco">
                     {f.tipo} {nroComprobante(f.puntoVenta, f.numero)} · {f.cuentaContable}
                   </p>
+                  {!esNc &&
+                    (puedeCambiarCategoria ? (
+                      <div>
+                        <SelectorCategoria valor={f.categoriaVertice} onChange={(v) => void definirCategoriaFactura(f.id, v)} />
+                      </div>
+                    ) : (
+                      <p className="text-xs text-seco">Categoría: {CATEGORIAS[f.categoriaVertice || 'PROVEEDOR'] ?? f.categoriaVertice}</p>
+                    ))}
                   {!esNc && (
                     <VistaMetodosPago
                       f={f}
@@ -333,6 +350,17 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                       className={`${claseBtn('discreto', true)} mt-2 mr-2`}
                     >
                       Vincular pago sin factura
+                    </button>
+                  )}
+                  {!esNc && puedeMarcarPagada && !frenada && (
+                    <button
+                      onClick={(ev) => {
+                        ev.stopPropagation()
+                        setMarcarPagadas([f.id])
+                      }}
+                      className={`${claseBtn('discreto', true)} mt-2 mr-2`}
+                    >
+                      Marcar como pagada
                     </button>
                   )}
                   {!esNc && puedePagar && (
@@ -682,6 +710,13 @@ export function Pagos({ tab }: { tab: TabPagos }) {
       )}
 
       {confirmarCuit && <ModalConfirmarCuit factura={confirmarCuit} onClose={() => setConfirmarCuit(null)} />}
+      {marcarPagadas && (
+        <ModalMarcarPagadas
+          facturaIds={marcarPagadas}
+          onClose={() => setMarcarPagadas(null)}
+          onHecho={(ids) => setSel((s) => s.filter((x) => !ids.includes(x)))}
+        />
+      )}
       {corregirXubio && <ModalCorregirXubio factura={corregirXubio} onClose={() => setCorregirXubio(null)} />}
       {vincular && <ModalVincular pagoId={vincular.pagoId} facturaId={vincular.facturaId} onClose={() => setVincular(null)} />}
       {corregir && <ModalCorregirProveedor pago={corregir} onClose={() => setCorregir(null)} />}
@@ -954,6 +989,131 @@ function ModalAplicarNc({ ncId, onClose }: { ncId: string; onClose: () => void }
             }}
           >
             Aplicar
+          </Btn>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+/** Registrar como pagadas, sin comprobante, facturas ya aprobadas que se pagaron y nadie cargó (0074). */
+function ModalMarcarPagadas({ facturaIds, onClose, onHecho }: { facturaIds: string[]; onClose: () => void; onHecho: (ids: string[]) => void }) {
+  const { facturas, pagos, proveedor, empresa, catalogos, marcarFacturasYaPagadas } = useStore()
+  // La lista se fija al abrir: las que quedan pagadas salen de "Para pagar", pero acá se sigue sabiendo cuáles eran.
+  const [elegidas] = useState(() => facturas.filter((f) => facturaIds.includes(f.id)))
+  const [pendientes, setPendientes] = useState(() => elegidas.map((f) => f.id))
+  const [errores, setErrores] = useState<{ id: string; error: string }[]>([])
+  // Vacía a propósito: con la fecha real el pago se une solo al débito del extracto.
+  const [fechaPago, setFechaPago] = useState('')
+  const [medio, setMedio] = useState<MetodoPago>('TRANSFERENCIA')
+  const [cuentaOrigen, setCuentaOrigen] = useState('')
+  const [yaEnXubio, setYaEnXubio] = useState(false)
+  const [obs, setObs] = useState('')
+  const [enviando, setEnviando] = useState(false)
+  const lista = elegidas.filter((f) => pendientes.includes(f.id))
+  const empresas = [...new Set(lista.map((f) => f.empresaId))]
+  const esXubio = lista.length > 0 && lista.every((f) => empresa(f.empresaId).erp === 'XUBIO')
+  // Los cheques no se marcan desde acá (0074).
+  const medios = MEDIOS.filter((m) => m !== 'CHEQUE' && m !== 'ECHEQ')
+  // Contra el pago doble: las que tienen un pago sin factura del mismo proveedor solo se mandan si se confirma que es otro.
+  const [confirmadas, setConfirmadas] = useState<string[]>([])
+  const sinFacturaDe = (f: Factura) => pagos.filter((p) => esperaFactura(p) && p.empresaId === f.empresaId && p.proveedorId === f.proveedorId)
+  const aMandar = lista.filter((f) => confirmadas.includes(f.id) || !sinFacturaDe(f).length)
+  const fechaMala = !fechaPago || fechaPago > iso(new Date())
+  const numeroDe = (id: string) => {
+    const f = elegidas.find((x) => x.id === id)
+    return f ? nroComprobante(f.puntoVenta, f.numero) : id
+  }
+  async function confirmar() {
+    setEnviando(true)
+    const mandadas = aMandar.map((f) => f.id)
+    const r = await marcarFacturasYaPagadas(mandadas, {
+      medio,
+      fecha: fechaPago,
+      yaEnXubio: esXubio && yaEnXubio,
+      cuentaOrigen: empresas.length === 1 ? cuentaOrigen.trim() || undefined : undefined,
+      observaciones: obs.trim() || undefined,
+    }, confirmadas)
+    setEnviando(false)
+    const fallaron = r.errores.map((e) => e.id)
+    const hechas = mandadas.filter((id) => !fallaron.includes(id))
+    onHecho(hechas)
+    const quedan = pendientes.filter((id) => !hechas.includes(id))
+    if (!quedan.length) return onClose()
+    setErrores(r.errores)
+    setPendientes(quedan)
+  }
+  return (
+    <Modal titulo="Marcar como pagadas" onClose={onClose} ancho="max-w-xl">
+      <div className="space-y-4">
+        <p className="text-xs text-seco">Para pagos que ya se hicieron y no se registraron. Quedan en «Falta comprobante» por si después se adjunta.</p>
+        <div className="max-h-64 overflow-y-auto rounded-control border border-borde divide-y divide-borde/60">
+          {lista.map((f) => {
+            const otros = sinFacturaDe(f)
+            const confirmada = confirmadas.includes(f.id)
+            return (
+              <div key={f.id} className="px-3 py-2 text-xs space-y-1.5">
+                <div className="flex items-center gap-3">
+                  <span className="flex-1 truncate">
+                    {proveedor(f.proveedorId)?.nombre ?? f.proveedorId} · {nroComprobante(f.puntoVenta, f.numero)} · {empresa(f.empresaId).corto}
+                  </span>
+                  <span className="font-semibold">{money(pendiente(f))}</span>
+                </div>
+                {otros.length > 0 && (
+                  <>
+                    <p className="text-aviso">
+                      Hay un pago cargado sin factura de este proveedor ({otros.slice(0, 3).map((p) => `${money(p.importe)} del ${fecha(p.fecha)}`).join('; ')}). Si es el de esta factura, usá «Vincular pago sin factura».
+                      {!confirmada && <b> No marcada: tiene un pago sin factura.</b>}
+                    </p>
+                    <label className="flex items-center gap-2">
+                      <input type="checkbox" checked={confirmada} onChange={(ev) => setConfirmadas((c) => (ev.target.checked ? [...c, f.id] : c.filter((x) => x !== f.id)))} />
+                      Es otro pago: marcarla igual
+                    </label>
+                  </>
+                )}
+              </div>
+            )
+          })}
+        </div>
+        <p className="text-sm text-right">
+          Total a marcar: <b>{money(aMandar.reduce((a, f) => a + pendiente(f), 0))}</b>
+        </p>
+        {errores.length > 0 && (
+          <Aviso tipo="error" compacto>
+            No se pudieron marcar: {errores.map((e) => `${numeroDe(e.id)}: ${e.error}`).join(' · ')}
+          </Aviso>
+        )}
+        <div className="grid sm:grid-cols-2 gap-3">
+          <Field label="Fecha de pago" marcado={fechaMala ? 'falta' : undefined} hint="La fecha en que salió la plata. Si el débito ya está en el extracto, con la fecha real el pago se une solo a ese movimiento.">
+            <input type="date" max={iso(new Date())} value={fechaPago} onChange={(ev) => setFechaPago(ev.target.value)} className={inputCls} />
+          </Field>
+          <Field label="Medio" comoDiv>
+            <Desplegable value={medio} onChange={(v) => setMedio(v as MetodoPago)} opciones={medios.map((m) => ({ value: m, label: m }))} />
+          </Field>
+        </div>
+        {empresas.length === 1 && (
+          <Field label="Cuenta de origen" comoDiv hint="Opcional: vacía si no lo sabés.">
+            <Combo value={cuentaOrigen} onChange={setCuentaOrigen} opciones={cuentasOrigenDe(catalogos.cuentasOrigen, empresas[0]).map((c) => c.nombre)} />
+          </Field>
+        )}
+        {esXubio && (
+          <div>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={yaEnXubio} onChange={(ev) => setYaEnXubio(ev.target.checked)} />
+              El pago ya está cargado a mano en Xubio (queda contabilizado, no se envía nada)
+            </label>
+            <p className="text-[0.75rem] text-seco mt-1">Si no la tildás, el pago queda para contabilizar y el Flujo lo sigue contando como egreso pendiente hasta que se contabilice.</p>
+          </div>
+        )}
+        <Field label="Observación">
+          <input value={obs} onChange={(ev) => setObs(ev.target.value)} className={inputCls} />
+        </Field>
+        <div className="flex justify-end gap-2">
+          <Btn variant="secundario" onClick={onClose}>
+            {errores.length ? 'Cerrar' : 'Cancelar'}
+          </Btn>
+          <Btn cargando={enviando} disabled={enviando || fechaMala || aMandar.length === 0} onClick={() => void confirmar()}>
+            Marcar como {aMandar.length > 1 ? `pagadas (${aMandar.length})` : 'pagada'}
           </Btn>
         </div>
       </div>

@@ -4,7 +4,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type {
-  SaldoActual, Auditoria, ComprobanteEjemplo, CuentaOrigen, Documento, Empresa, EstadoEspejo, Factura, LecturaComprobante, MetodoPagoLinea, Pago, Proveedor, Usuario } from '../types'
+  CategoriaVertice, SaldoActual, Auditoria, ComprobanteEjemplo, CuentaOrigen, Documento, Empresa, EstadoEspejo, Factura, LecturaComprobante, MetodoPagoLinea, Pago, Proveedor, Usuario } from '../types'
 import type { AlcanceProyeccion, CambioLinea, DatosTesoreria, NuevaProyeccion, NuevoCheque, OpcionesExtracto, PendienteXubio, ResultadoCorridaBancos, ResultadoExtracto } from './fuente'
 import { leerResultadoExtracto } from './resultadoExtracto'
 import type {
@@ -35,7 +35,7 @@ import type {
 import { addDays, iso, parseIso } from '../lib/format'
 import { FACTURA_ABIERTA, PAGO_CERRADO, facturaAbierta, idsQueSalieron, mezclar, ordenarFacturas, ordenarPagos, pagoAbierto, sumarAuditoria } from '../lib/recargaCorta'
 import { lineasParaBase, type LineaPlanilla } from '../lib/gastosMes'
-import type { Bucket, Datos, DatosAprobacion, DatosCorreccionXubio, ResultadoAprobacion, ResultadoVinculo, DatosContabilizacion, DatosEdicion, DatosLiberacion, DatosYaPagada, DuplicadoXubio, Fuente, ResultadoLiberacion, ResultadoYaPagada, ResultadoEdicion, NuevoPago, ProyeccionParaPago, ResultadoSubida, ResultadoXubio, ResultadoXubioFactura } from './fuente'
+import type { Bucket, Datos, DatosMarcarPagada, DatosAprobacion, DatosCorreccionXubio, ResultadoAprobacion, ResultadoVinculo, DatosContabilizacion, DatosEdicion, DatosLiberacion, DatosYaPagada, DuplicadoXubio, Fuente, ResultadoLiberacion, ResultadoYaPagada, ResultadoEdicion, NuevoPago, ProyeccionParaPago, ResultadoSubida, ResultadoXubio, ResultadoXubioFactura } from './fuente'
 import { archivoABase64, ErrorFuncion, llamarFuncion, tipoDeArchivo } from '../lib/supabase'
 import { rutaComprobante } from '../lib/rutas'
 
@@ -635,6 +635,24 @@ export class FuenteSupabase implements Fuente {
     await this.rpc('corregir_factura_xubio', {
       p_id: id,
       p: { cuenta_contable: d.cuentaContable, tipo: d.tipo, letra: d.letra, punto_venta: d.puntoVenta, numero: d.numero, fecha_contable: d.fechaContable },
+    })
+  }
+
+  async definirCategoriaFactura(id: string, categoria: CategoriaVertice) {
+    await this.rpc('definir_categoria_factura', { p_id: id, p_categoria: categoria })
+  }
+
+  async marcarFacturaYaPagada(id: string, p: DatosMarcarPagada): Promise<ResultadoYaPagada> {
+    return this.rpc<ResultadoYaPagada>('marcar_factura_ya_pagada', {
+      p_id: id,
+      p_pago: {
+        fecha: p.fecha,
+        medio: p.medio,
+        cuenta_origen: p.cuentaOrigen || null,
+        observaciones: p.observaciones || null,
+        ya_en_xubio: p.yaEnXubio,
+        confirmar_pago_sin_factura: !!p.confirmarPagoSinFactura,
+      },
     })
   }
 

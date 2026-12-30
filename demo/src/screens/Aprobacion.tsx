@@ -5,6 +5,7 @@ import { Aviso, Badge, BadgeVencimiento, Btn, Card, Desplegable, Empty, Field, i
 import { cuentasFactura, enLista } from '../lib/cuentas'
 import { useFiltro } from '../components/Filtros'
 import { FormFactura } from '../components/FormFactura'
+import { SelectorCategoria } from '../components/SelectorCategoria'
 import { addDays, fecha, fechaHora, fmtCuit, iso, money, nroComprobante } from '../lib/format'
 import { puede } from '../lib/permisos'
 import { posibleDuplicadoLocal } from '../lib/duplicados'
@@ -193,7 +194,7 @@ function TarjetaDocumento({ d }: { d: Documento }) {
 }
 
 function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | 'ERRORES' | 'HISTORIAL'; nueva?: boolean }) {
-  const { hojaActiva, modo: modoApp, facturas, pagos, proveedor, empresa, catalogos, usuario, aprobarFactura, aprobarYaPagada, rechazarFactura, abrirArchivo, catalogosXubio } = useStore()
+  const { hojaActiva, modo: modoApp, facturas, pagos, proveedor, empresa, catalogos, usuario, aprobarFactura, definirCategoriaFactura, aprobarYaPagada, rechazarFactura, abrirArchivo, catalogosXubio } = useStore()
   const [trayendoPlan, setTrayendoPlan] = useState(false)
   const puedeTraerPlan = usuario.rol === 'ADMINISTRACION' || usuario.rol === 'ADMIN'
   const opcionesCuenta = cuentasFactura(catalogos, f.empresaId)
@@ -207,6 +208,7 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
   const pagosEsperando = modo === 'HISTORIAL' || esNC ? [] : pagos.filter((x) => esperaFactura(x) && x.empresaId === f.empresaId && x.proveedorId === f.proveedorId)
   const esperandoDeLaHoja = hojaActiva && pagosEsperando.some((x) => x.gestion === 'HOJA')
   const puedeAprobar = puede(usuario.rol, 'APROBAR')
+  const cambiaCategoria = modo !== 'HISTORIAL' && puede(usuario.rol, 'CAMBIAR_CATEGORIA')
   const [abierta, setAbierta] = useState(false)
   const [cuenta, setCuenta] = useState(f.cuentaContable ?? p.cuentaHabitual ?? '')
   // Con qué se paga (A-D3, 0066): una lista, opcional. La primera línea es el método principal; sin líneas queda Transferencia, como en el Apps Script.
@@ -270,7 +272,7 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
             {nueva && <Badge tone="azul">Nueva</Badge>}
             <Badge tone="dorado">{e.corto}</Badge>
             <Badge>{f.origen}</Badge>
-            <Badge>{CATEGORIAS[f.categoriaVertice] ?? f.categoriaVertice}</Badge>
+            {!cambiaCategoria && <Badge>{CATEGORIAS[f.categoriaVertice] ?? f.categoriaVertice}</Badge>}
             {f.tipo === 'Factura M' && <Badge tone="naranja">Factura M: revisar retención</Badge>}
             {pagosEsperando.length > 0 && (
               <Badge tone="azul" title="Tesorería ya cargó un pago sin factura a este proveedor">
@@ -297,6 +299,13 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
           <BadgeVencimiento vencimiento={f.vencimiento} />
         </div>
       </button>
+
+      {/* Fuera del botón que abre la tarjeta: un control no puede ir adentro de otro. */}
+      {cambiaCategoria && (
+        <div className="px-6 pb-4 -mt-1">
+          <SelectorCategoria valor={f.categoriaVertice} onChange={(v) => void definirCategoriaFactura(f.id, v)} />
+        </div>
+      )}
 
       {abierta && editando && (
         <div className="px-6 pb-6 border-t border-borde pt-5 grid md:grid-cols-2 gap-6">

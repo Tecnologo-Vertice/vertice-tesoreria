@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { AprobacionDia, Auditoria, ComprobanteEjemplo, Documento, Empresa, EstadoConvivencia, EstadoEspejo, Factura, LecturaComprobante, Pago, Proveedor, Usuario } from './types'
-import type { AlcanceProyeccion, Bucket, CambioLinea, Catalogos, DatosAprobacion, DatosContabilizacion, DatosCorreccionXubio, DatosEdicion, DatosLiberacion, DatosTesoreria, DatosYaPagada, Fuente, NuevaProyeccion, NuevoCheque, NuevoPago, OpcionesExtracto, ProyeccionParaPago, ResultadoCorridaBancos, ResultadoExtracto, ResultadoXubio } from './data/fuente'
+import type { CategoriaVertice, AprobacionDia, Auditoria, ComprobanteEjemplo, Documento, Empresa, EstadoConvivencia, EstadoEspejo, Factura, LecturaComprobante, Pago, Proveedor, Usuario } from './types'
+import type { AlcanceProyeccion, Bucket, CambioLinea, Catalogos, DatosAprobacion, DatosContabilizacion, DatosCorreccionXubio, DatosEdicion, DatosLiberacion, DatosMarcarPagada, DatosTesoreria, DatosYaPagada, Fuente, NuevaProyeccion, NuevoCheque, NuevoPago, OpcionesExtracto, ProyeccionParaPago, ResultadoCorridaBancos, ResultadoExtracto, ResultadoXubio } from './data/fuente'
 import type { CategoriaMovimiento, MetodoPagoLinea, OrigenSaldo, RefLinea, TipoPagoFactura } from './types'
 import { fecha as fmtFecha, money } from './lib/format'
 import type { LineaPlanilla } from './lib/gastosMes'
@@ -62,6 +62,9 @@ interface Store {
   leerAhora: () => Promise<void>
   reintentarDocumento: (id: string) => Promise<void>
   subirFacturaXubio: (id: string) => Promise<void>
+  definirCategoriaFactura: (id: string, categoria: CategoriaVertice) => Promise<void>
+  /** Una por una: las que fallan no frenan a las demás. Devuelve cuántas quedaron hechas y por qué fallaron las otras (0074). */
+  marcarFacturasYaPagadas: (ids: string[], pago: DatosMarcarPagada, confirmadas?: string[]) => Promise<{ hechas: number; errores: { id: string; error: string }[] }>
   /** Corrige una factura que Xubio rechazó y la vuelve a subir. false si no se pudo corregir (0073). */
   corregirFacturaXubio: (id: string, datos: DatosCorreccionXubio) => Promise<boolean>
   marcarFacturaRalpharma: (id: string) => Promise<void>
@@ -471,6 +474,26 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
         await accion(() => fuente.leerAhora(), (n) => (n ? `Se leyeron ${n} documento(s)` : 'No había nada esperando lectura'))
       },
       subirFacturaXubio: subirXubio,
+      definirCategoriaFactura: async (id, categoria) => {
+        await accion(() => fuente.definirCategoriaFactura(id, categoria, usuario), 'Categoría guardada')
+      },
+      marcarFacturasYaPagadas: async (ids, pago, confirmadas = []) => {
+        const errores: { id: string; error: string }[] = []
+        await accion(async () => {
+          for (const id of ids) {
+            try {
+              // La confirmación de "es otro pago" viaja solo con las facturas donde se tildó.
+              await fuente.marcarFacturaYaPagada(id, { ...pago, confirmarPagoSinFactura: confirmadas.includes(id) }, usuario)
+            } catch (e) {
+              errores.push({ id, error: e instanceof Error ? e.message : String(e) })
+            }
+          }
+        })
+        const hechas = ids.length - errores.length
+        if (!errores.length) toast(hechas === 1 ? 'Factura marcada como pagada' : `${hechas} facturas marcadas como pagadas`)
+        else toast(`Quedaron marcadas ${hechas} de ${ids.length}`, 'error')
+        return { hechas, errores }
+      },
       corregirFacturaXubio: async (id, datos) => {
         const ok = await accion(() => fuente.corregirFacturaXubio(id, datos, usuario).then(() => true))
         if (ok) await subirXubio(id)
