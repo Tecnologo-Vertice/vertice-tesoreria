@@ -90,7 +90,20 @@ export const seccionDef = (s: Seccion): SeccionDef => TODAS_LAS_SECCIONES.find((
 
 /** Pestañas de una sección que ve ese rol. */
 export function pestanasVisibles(s: Seccion, rol: Rol): PestanaDef[] {
+  if (rol === 'RESPONSABLE_UNIDAD') return s === 'flujo' ? seccionDef(s).pestanas.filter((p) => PESTANAS_RESPONSABLE.includes(p.id)) : []
   return seccionDef(s).pestanas.filter((p) => !p.roles || p.roles.includes(rol))
+}
+
+/** El responsable de unidad (0072) solo ve el Flujo: la consulta diaria y la grilla. */
+const PESTANAS_RESPONSABLE = ['consulta', 'detalle']
+
+export const seccionesDe = <T extends { id: Seccion }>(lista: T[], rol: Rol): T[] => (rol === 'RESPONSABLE_UNIDAD' ? lista.filter((s) => s.id === 'flujo') : lista)
+
+/** La ruta que ese rol puede abrir: lo que no ve lo devuelve a su primera pantalla. */
+export function rutaPermitida(r: Ruta, rol: Rol): Ruta {
+  if (rol === 'RESPONSABLE_UNIDAD' && r.seccion !== 'flujo') return { seccion: 'flujo', pestana: 'consulta' }
+  const visibles = pestanasVisibles(r.seccion, rol)
+  return visibles.length === 0 || visibles.some((p) => p.id === r.pestana) ? r : { seccion: r.seccion, pestana: visibles[0].id }
 }
 
 export interface Ruta {

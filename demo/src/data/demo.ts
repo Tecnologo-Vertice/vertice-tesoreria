@@ -22,6 +22,7 @@ export const USUARIOS: Usuario[] = [
   { nombre: 'Aprobador', rol: 'APROBADOR', email: 'aprobaciones@verticebi.com' },
   { nombre: 'Dirección', rol: 'DIRECCION', email: 'direccion@verticebi.com' },
   { nombre: 'Santi', rol: 'ADMIN', email: 'sistemas@verticebi.com' },
+  { nombre: 'Responsable Dax', rol: 'RESPONSABLE_UNIDAD', email: 'responsable.dax@ejemplo.com', unidades: ['u-dax'] },
 ]
 
 export const EMPRESAS: Empresa[] = [

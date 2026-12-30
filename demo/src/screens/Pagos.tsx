@@ -10,7 +10,6 @@ import { formaDeCarga, sugerirCuenta, type Sugerencia } from '../lib/ia'
 import { puede } from '../lib/permisos'
 import { cuitConfirmable } from '../lib/controlCuit'
 import { ModalMetodosPago, VistaMetodosPago } from '../components/MetodosPago'
-import { metodosDeFactura, nombreMetodo, tieneDetalleMetodos } from '../lib/metodosPago'
 import { armarMails, linkGmail, type MailProveedor } from '../lib/mails'
 import { esperaFactura, faltaComprobante } from '../lib/pagos'
 import type { ProyeccionParaPago } from '../data/fuente'
@@ -40,7 +39,7 @@ export type TabPagos = 'PARA_PAGAR' | 'PAGADAS' | 'NOTAS_CREDITO' | 'SIN_FACTURA
 export function Pagos({ tab }: { tab: TabPagos }) {
   const { modo, facturas, pagos, proveedor, empresa, usuario, subirFacturaXubio, hojaActiva } = useStore()
   const puedePagar = puede(usuario.rol, 'PAGAR')
-  const puedeEditarMetodos = puede(usuario.rol, 'APROBAR')
+  const puedeEditarMetodos = puede(usuario.rol, 'EDITAR_METODOS_PAGO')
   const [metodosModal, setMetodosModal] = useState<Factura | null>(null)
   const puedeXubio = puede(usuario.rol, 'APROBAR')
   const { quitarComprobantePago } = useStore()
@@ -241,19 +240,28 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                   </div>
                   <p className="font-semibold truncate">{p?.nombre ?? f.proveedorId}</p>
                   <p className="text-xs text-seco">
-                    {f.tipo} {nroComprobante(f.puntoVenta, f.numero)} · {metodosDeFactura(f).map((l) => nombreMetodo(l.metodo)).join(' + ') || 'sin método'} · {f.cuentaContable}
+                    {f.tipo} {nroComprobante(f.puntoVenta, f.numero)} · {f.cuentaContable}
                   </p>
-                  {!esNc && tieneDetalleMetodos(f) && <VistaMetodosPago f={f} />}
-                  {!esNc && puedeEditarMetodos && (
-                    <button
-                      onClick={(ev) => {
-                        ev.stopPropagation()
-                        setMetodosModal(f)
-                      }}
-                      className={`${claseBtn('discreto', true)} mt-1.5`}
-                    >
-                      Cambiar con qué se paga
-                    </button>
+                  {!esNc && (
+                    <VistaMetodosPago
+                      f={f}
+                      enRenglon
+                      accion={
+                        puedeEditarMetodos && (
+                          <button
+                            type="button"
+                            onClick={(ev) => {
+                              ev.stopPropagation()
+                              setMetodosModal(f)
+                            }}
+                            className="enlace text-[0.75rem]"
+                            aria-label="Cambiar con qué se paga"
+                          >
+                            Cambiar
+                          </button>
+                        )
+                      }
+                    />
                   )}
                   {f.xubioError && <p className="text-[0.6875rem] text-error mt-0.5">Xubio: {f.xubioError}</p>}
                   {ctl && !ctl.pasa && (
@@ -336,6 +344,7 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                   )}
                 </div>
                 <div className="text-right">
+                  {!esNc && <BotonVerFactura factura={f} />}
                   <p className="cifra text-xl">{money(esNc ? (f.saldoNc ?? f.total) : pendiente(f))}</p>
                   {!esNc && f.pagadoPct > 0 && <p className="text-[0.625rem] text-seco">saldo · de {money(f.total)}</p>}
                   <p className="text-[0.625rem] text-seco">vence {fecha(f.vencimiento)}</p>
@@ -473,7 +482,10 @@ export function Pagos({ tab }: { tab: TabPagos }) {
                     </div>
                   )}
                 </div>
-                <p className="cifra text-xl">{money(f.total)}</p>
+                <div className="text-right">
+                  <BotonVerFactura factura={f} />
+                  <p className="cifra text-xl">{money(f.total)}</p>
+                </div>
               </div>
             )
           })}
@@ -664,6 +676,31 @@ export function Pagos({ tab }: { tab: TabPagos }) {
 }
 
 const esNotaCredito = (f: Factura) => f.tipo.startsWith('Nota de Cr')
+
+/** Abre el comprobante de la factura: el archivo guardado o, en las copiadas de la planilla, su enlace de Drive. Sin ninguno, no hay botón. */
+function BotonVerFactura({ factura }: { factura: Factura }) {
+  const { abrirArchivo } = useStore()
+  const clase = `${claseBtn('discreto', true)} mb-1`
+  if (factura.pdfPath)
+    return (
+      <button
+        type="button"
+        onClick={(ev) => {
+          ev.stopPropagation()
+          void abrirArchivo('facturas', factura.pdfPath!)
+        }}
+        className={clase}
+      >
+        Ver factura
+      </button>
+    )
+  if (!factura.driveUrl?.startsWith('https://')) return null
+  return (
+    <a href={factura.driveUrl} target="_blank" rel="noreferrer" onClick={(ev) => ev.stopPropagation()} className={clase}>
+      Ver factura
+    </a>
+  )
+}
 
 /** [punto de venta, número] de una NC por su id (para mostrar su N°). */
 function numeroNc(facturas: Factura[], ncId: string): [number, number] {

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useStore } from '../store'
 import { Badge, Btn, Desplegable, Field, inputCls, Modal } from './ui'
 import { METODOS_PAGO, esMetodoCheque, etiquetaMetodo, metodosDeFactura, validarMetodos } from '../lib/metodosPago'
@@ -101,15 +101,25 @@ function Copiable({ texto, etiqueta }: { texto: string; etiqueta: string }) {
   )
 }
 
-/** Lo que ve Tesorería: todos los métodos con sus datos, con CBU/alias y CUIT para copiar. */
-export function VistaMetodosPago({ f }: { f: Pick<Factura, 'metodosPago' | 'metodoPago' | 'diasCheque'> }) {
+/**
+ * Lo que ve Tesorería: todos los métodos con sus datos, con CBU/alias y CUIT para copiar.
+ * Con `enRenglon` (fila de Para pagar) el título va en la misma línea y, si no hay método cargado, dice "Sin indicar".
+ */
+export function VistaMetodosPago({ f, enRenglon, accion }: { f: Pick<Factura, 'metodosPago' | 'metodoPago' | 'diasCheque'>; enRenglon?: boolean; accion?: ReactNode }) {
   const lineas = metodosDeFactura(f)
-  if (lineas.length === 0) return null
+  if (lineas.length === 0 && !enRenglon) return null
   return (
     <div className="mt-1.5 space-y-1" data-testid="metodos-pago-factura">
-      <p className="text-[0.625rem] uppercase tracking-[0.16em] font-bold text-seco">Se paga con</p>
+      {!enRenglon && <p className="text-[0.625rem] uppercase tracking-[0.16em] font-bold text-seco">Se paga con</p>}
+      {lineas.length === 0 && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-seco">
+          <span>Se paga con: Sin indicar</span>
+          {accion}
+        </div>
+      )}
       {lineas.map((l, i) => (
         <div key={i} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          {enRenglon && <span className={i === 0 ? 'font-bold text-crema' : 'text-seco'}>{i === 0 ? 'Se paga con:' : 'y con:'}</span>}
           <Badge tone={i === 0 ? 'dorado' : 'neutro'}>{etiquetaMetodo(l)}</Badge>
           {l.importe != null && <span className="cifra">{money(l.importe)}</span>}
           {l.cbu && <Copiable texto={l.cbu} etiqueta="CBU o alias" />}
@@ -119,13 +129,14 @@ export function VistaMetodosPago({ f }: { f: Pick<Factura, 'metodosPago' | 'meto
             </span>
           )}
           {l.nota && <span className="text-seco">· {l.nota}</span>}
+          {i === 0 && accion}
         </div>
       ))}
     </div>
   )
 }
 
-/** Cambiar con qué se paga una factura ya aprobada (Administración y quien aprueba). */
+/** Cambiar con qué se paga una factura ya aprobada (Administración, quien aprueba y Tesorería). */
 export function ModalMetodosPago({ factura, onClose }: { factura: Factura; onClose: () => void }) {
   const { definirMetodosPago } = useStore()
   const [lineas, setLineas] = useState<MetodoPagoLinea[]>(() => metodosDeFactura(factura).map((l) => ({ ...l })))

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useStore } from '../store'
 import type { EstadoEspejo } from '../types'
-import { AUDITORIA, SECCIONES, pestanasVisibles, seccionDef, type Ruta, type Seccion } from '../lib/navegacion'
+import { AUDITORIA, SECCIONES, pestanasVisibles, seccionDef, seccionesDe, type Ruta, type Seccion } from '../lib/navegacion'
 import { esperaFactura, estaContabilizado, faltaComprobante, faltaNumeroOp } from '../lib/pagos'
 import { Aviso, Btn, Desplegable, type Tone, type TipoAviso } from './ui'
 import { MenuUsuario, SelectorEmpresa } from './Usuario'
@@ -221,8 +221,8 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
             <p className="mt-2 text-[0.625rem] uppercase tracking-[0.2em] font-bold text-seco">VBI+ · Tesorería</p>
           </div>
         )}
-        <nav className={`flex-1 overflow-y-auto overflow-x-hidden px-3 space-y-1 ${contraida ? 'pt-3' : ''}`}>{SECCIONES.map((s) => botonSeccion(s))}</nav>
-        <div className="px-3 pt-2 mt-2 border-t border-borde/60">{botonSeccion(AUDITORIA, true)}</div>
+        <nav className={`flex-1 overflow-y-auto overflow-x-hidden px-3 space-y-1 ${contraida ? 'pt-3' : ''}`}>{seccionesDe(SECCIONES, usuario.rol).map((s) => botonSeccion(s))}</nav>
+        {seccionesDe([AUDITORIA], usuario.rol).length > 0 && <div className="px-3 pt-2 mt-2 border-t border-borde/60">{botonSeccion(AUDITORIA, true)}</div>}
         {!contraida && (
           <>
             <div className="mx-3 mb-3 mt-3 rounded-[1rem] bg-suave/70 px-4 py-3 text-[0.75rem] text-seco">
@@ -261,7 +261,7 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
                 {actualizando || refrescando ? 'Actualizando…' : 'Actualizar'}
               </Btn>
             )}
-            <SelectorEmpresa />
+            {usuario.rol !== 'RESPONSABLE_UNIDAD' && <SelectorEmpresa />}
             <MenuUsuario />
           </div>
         </header>
@@ -269,7 +269,7 @@ export function Layout({ ruta, onNav, children }: { ruta: Ruta; onNav: (s: Secci
         <main className="flex-1 min-w-0 px-5 pt-2 pb-8 md:px-8 md:pb-10">
           {/* Celular: las secciones (la barra lateral no se ve), en una grilla fija: nada se desliza. */}
           <nav className="md:hidden grid grid-cols-3 gap-2 mb-5" aria-label="Secciones">
-            {[...SECCIONES, AUDITORIA].map((s) => {
+            {seccionesDe([...SECCIONES, AUDITORIA], usuario.rol).map((s) => {
               const c = contSecciones[s.id]
               return (
                 <button

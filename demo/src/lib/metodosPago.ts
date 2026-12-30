@@ -37,15 +37,9 @@ export function metodosDeFactura(f: Pick<Factura, 'metodosPago' | 'metodoPago' |
   return f.metodoPago ? [{ metodo: f.metodoPago, dias: esMetodoCheque(f.metodoPago) ? f.diasCheque : undefined }] : []
 }
 
-/** "Cheque 30 días", "Transferencia" … sin los datos de cuenta (esos se muestran aparte para poder copiarlos). */
+/** "Cheque a 30 días", "Transferencia" … sin los datos de cuenta (esos se muestran aparte para poder copiarlos). */
 export function etiquetaMetodo(l: MetodoPagoLinea): string {
-  return nombreMetodo(l.metodo) + (esMetodoCheque(l.metodo) && l.dias != null ? ` ${l.dias} días` : '')
-}
-
-/** ¿Vale la pena mostrar el detalle? Con un solo método sin datos alcanza con el texto corto de la fila. */
-export const tieneDetalleMetodos = (f: Pick<Factura, 'metodosPago' | 'metodoPago' | 'diasCheque'>) => {
-  const l = metodosDeFactura(f)
-  return l.length > 1 || l.some((x) => x.cbu || x.cuit || x.importe != null || x.nota)
+  return nombreMetodo(l.metodo) + (esMetodoCheque(l.metodo) && l.dias != null ? ` a ${l.dias} días` : '')
 }
 
 export type ErroresLinea = { dias?: string; cuit?: string; importe?: string; nota?: string }

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { Auditoria, ComprobanteEjemplo, Documento, Empresa, EstadoConvivencia, EstadoEspejo, Factura, LecturaComprobante, Pago, Proveedor, Usuario } from './types'
+import type { AprobacionDia, Auditoria, ComprobanteEjemplo, Documento, Empresa, EstadoConvivencia, EstadoEspejo, Factura, LecturaComprobante, Pago, Proveedor, Usuario } from './types'
 import type { AlcanceProyeccion, Bucket, CambioLinea, Catalogos, DatosAprobacion, DatosContabilizacion, DatosEdicion, DatosLiberacion, DatosTesoreria, DatosYaPagada, Fuente, NuevaProyeccion, NuevoCheque, NuevoPago, OpcionesExtracto, ProyeccionParaPago, ResultadoCorridaBancos, ResultadoExtracto, ResultadoXubio } from './data/fuente'
 import type { CategoriaMovimiento, MetodoPagoLinea, OrigenSaldo, RefLinea, TipoPagoFactura } from './types'
 import { fecha as fmtFecha, money } from './lib/format'
@@ -70,6 +70,10 @@ interface Store {
   refrescando: boolean
   /** Bancos, cheques y Flujo (0023 a 0027). Null mientras carga. */
   tesoreria: DatosTesoreria | null
+  /** Egresos de hoy de una unidad con sus marcas y el historial de aprobaciones (0072). */
+  aprobacionDelDia: (unidadId: string) => Promise<AprobacionDia>
+  /** Aprueba esos egresos de hoy y avisa a Tesorería. */
+  aprobarDiaFlujo: (unidadId: string, lineas: { origenTipo: string; origenId: string; ocurrencia: string }[]) => Promise<boolean>
   subirExtracto: (archivo: File, cuentaId: string, opciones?: OpcionesExtracto) => Promise<ResultadoExtracto | null>
   borrarExtracto: (id: string) => Promise<boolean>
   reclasificarMovimiento: (id: string, categoria: CategoriaMovimiento, cuenta: string | null, aprender: string | null) => Promise<boolean>
@@ -234,6 +238,15 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
     [recargarTrasAccion, toast],
   )
 
+  // Responsable de unidad (0072): el Flujo ofrece solo sus unidades.
+  const tesoreriaVista = useMemo(() => {
+    // El responsable de unidad sin unidades asignadas no ve ninguna.
+    const mias = usuario.rol === 'RESPONSABLE_UNIDAD' ? (usuario.unidades ?? []) : usuario.unidades
+    if (!tesoreria || !mias) return tesoreria
+    return { ...tesoreria, unidades: tesoreria.unidades.filter((u) => mias.includes(u.id)), lineas: tesoreria.lineas.filter((l) => mias.includes(l.unidadId)), alertasFlujo: usuario.rol === 'RESPONSABLE_UNIDAD' ? [] : tesoreria.alertasFlujo.filter((a) => mias.includes(a.unidadId ?? '')) }
+  }, [tesoreria, usuario.unidades, usuario.rol])
+  const aprobacionDelDia = useCallback((unidadId: string) => fuente.aprobacionDelDia(unidadId), [fuente])
+
   const value = useMemo<Store>(() => {
     const empresaDe = (id: string) => catalogos.empresas.find((e) => e.id === id) ?? { id, nombre: id, corto: id, cuit: '', erp: 'NINGUNO' as const }
     const subirXubio = async (id: string) => {
@@ -244,7 +257,7 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
       else if (r.estado === 'ERROR') toast(`No se pudo subir a Xubio: ${r.detalle}`, 'error')
     }
     // Si la empresa guardada ya no está entre las que ve la persona, vale "todas".
-    const empresaActiva = catalogos.empresas.some((e) => e.id === empresaElegida) ? empresaElegida : ''
+    const empresaActiva = usuario.rol !== 'RESPONSABLE_UNIDAD' && catalogos.empresas.some((e) => e.id === empresaElegida) ? empresaElegida : ''
     const deLaEmpresa = <T extends { empresaId?: string }>(l: T[]) => (empresaActiva ? l.filter((x) => !x.empresaId || x.empresaId === empresaActiva) : l)
     return {
       modo: fuente.modo,
@@ -472,7 +485,24 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
       },
       recargar,
       refrescando,
-      tesoreria,
+      tesoreria: tesoreriaVista,
+      aprobacionDelDia,
+      aprobarDiaFlujo: async (unidadId, lineas) => {
+        try {
+          const a = await fuente.aprobarDiaFlujo(unidadId, lineas, usuario)
+          toast(`Aprobado: ${a.cantidad} egreso(s) por ${money(a.total)}`)
+          // El aviso va aparte: si falla, la aprobación ya quedó y la pantalla dice que el mail no salió.
+          try {
+            await fuente.avisarAprobacion(a.id)
+          } catch {
+            /* queda PENDIENTE */
+          }
+          return true
+        } catch (e) {
+          toast(e instanceof Error ? e.message : String(e), 'error')
+          return false
+        }
+      },
       borrarExtracto: async (id) => (await accion(() => fuente.borrarExtracto(id, usuario).then(() => true), 'Extracto deshecho: se borraron sus movimientos y saldos')) === true,
       subirExtracto: (a, c, o) =>
         accion(
@@ -553,7 +583,7 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
       proveedor: (id) => catalogos.proveedores.find((p) => p.id === id),
       empresa: empresaDe,
     }
-  }, [empresaElegida, setEmpresaActiva, fuente, cargando, facturas, pagos, auditoria, documentos, catalogos, espejo, hojaActiva, tesoreria, refrescando, usuario, toasts, toast, cerrarToast, accion, recargar])
+  }, [empresaElegida, setEmpresaActiva, fuente, cargando, facturas, pagos, auditoria, documentos, catalogos, espejo, hojaActiva, tesoreriaVista, aprobacionDelDia, refrescando, usuario, toasts, toast, cerrarToast, accion, recargar])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

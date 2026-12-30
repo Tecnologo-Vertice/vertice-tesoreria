@@ -262,7 +262,7 @@ export interface Auditoria {
   empresaId?: string
 }
 
-export type Rol = 'TESORERIA' | 'ADMINISTRACION' | 'APROBADOR' | 'DIRECCION' | 'CONTROLLER' | 'ADMIN'
+export type Rol = 'TESORERIA' | 'ADMINISTRACION' | 'APROBADOR' | 'DIRECCION' | 'CONTROLLER' | 'ADMIN' | 'RESPONSABLE_UNIDAD'
 
 /** Interruptor "la app toma el control" (0067): si la hoja del Apps Script sigue conviviendo con la app, y cuánto queda marcado como "de la hoja". */
 export interface EstadoConvivencia {
@@ -293,6 +293,47 @@ export interface Usuario {
   email: string
   /** Ids de las empresas de las que se ocupa (0048). Sin definir o null = todas las que ve. */
   empresasACargo?: string[] | null
+  /** Unidades del Flujo a las que está limitada la persona (0072). Sin definir o null = las de sus empresas. */
+  unidades?: string[] | null
+}
+
+/** Un egreso proyectado de hoy de una unidad, con la aprobación que lo cubre (0072). El importe va en positivo. */
+export interface EgresoHoy {
+  origenTipo: string
+  origenId: string
+  ocurrencia: string
+  fila?: string
+  contraparte?: string
+  concepto?: string
+  importe: number
+  /** Vacío = pendiente de aprobar. */
+  aprobacionId?: string
+  importeAprobado?: number
+  /** Lo que falta aprobar: todo si nunca se aprobó, la diferencia si subió después, 0 si está aprobado. */
+  pendiente: number
+  /** Es el pago de facturas que ya se aprobaron hoy: no hace falta aprobarlo de nuevo. */
+  cubierta: boolean
+}
+
+export interface AprobacionFlujo {
+  id: string
+  unidadId: string
+  dia: string
+  tipo: 'DIA' | 'COMPLEMENTO'
+  aprobadoPor: string
+  aprobadoEn: string
+  total: number
+  cantidad: number
+  mailEstado: 'PENDIENTE' | 'ENVIADO' | 'EN_SECO' | 'SIN_PROVEEDOR' | 'ERROR'
+  lineas: { origenTipo: string; origenId: string; ocurrencia: string; contraparte?: string; concepto?: string; importe: number; importePrevio?: number }[]
+}
+
+export interface AprobacionDia {
+  /** False si la base todavía no tiene la 0072. */
+  disponible: boolean
+  egresos: EgresoHoy[]
+  /** Las últimas de la unidad, la más nueva primero. */
+  historial: AprobacionFlujo[]
 }
 
 export interface LecturaComprobante {

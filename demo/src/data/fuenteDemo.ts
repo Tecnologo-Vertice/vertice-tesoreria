@@ -1,13 +1,13 @@
 // Modo demo: datos ficticios en memoria, persistidos en localStorage del navegador.
 // Toda la lógica de negocio de acá tiene su equivalente en supabase/migrations/0003_funciones.sql.
 
-import type { Auditoria, ComprobanteEjemplo, Documento, EstadoConvivencia, Factura, LecturaComprobante, Pago, Usuario } from '../types'
+import type { AprobacionDia, AprobacionFlujo, Auditoria, ComprobanteEjemplo, EgresoHoy, Documento, EstadoConvivencia, Factura, LecturaComprobante, Pago, Usuario } from '../types'
 import type { AlcanceProyeccion, CambioLinea, DatosTesoreria, NuevaProyeccion, NuevoCheque, OpcionesExtracto, ResultadoCorridaBancos, ResultadoExtracto } from './fuente'
 import type { CategoriaMovimiento, Cheque, MetodoPagoLinea, MovimientoBancario, OrigenSaldo, Proyeccion, RefLinea, TipoPagoFactura } from '../types'
 import { pendientesXubioDemo, reglaPara, renglonGastoMes, tesoreriaInicial, vistaTesoreria, type EstadoTesoreria } from './tesoreriaDemo'
 import { limpiarMetodos, validarMetodos } from '../lib/metodosPago'
 import { clasificarImporte, type LineaPlanilla } from '../lib/gastosMes'
-import { diaHabilAnterior, diasDelMes, estadoSinRegla, ocurrenciasProyeccion, patronEnTexto, resumenDias, textoBanco, textoParaRegla } from '../lib/tesoreria'
+import { alDiaHabil, diaHabilAnterior, diaHabilDesde, diasDelMes, estadoSinRegla, ocurrenciasProyeccion, patronEnTexto, resumenDias, textoBanco, textoParaRegla } from '../lib/tesoreria'
 import type { Datos, DatosAprobacion, ResultadoAprobacion, ResultadoVinculo, DatosContabilizacion, DatosEdicion, DatosLiberacion, DatosYaPagada, Fuente, ResultadoLiberacion, ResultadoYaPagada, ResultadoEdicion, NuevoPago, ProyeccionParaPago, ResultadoSubida, ResultadoXubio, ResultadoXubioFactura } from './fuente'
 import {
   auditoriaInicial,
@@ -408,9 +408,9 @@ export class FuenteDemo implements Fuente {
     this.commit()
   }
 
-  /** Mismas reglas que definir_metodos_pago_factura en SQL (0066). */
+  /** Mismas reglas que definir_metodos_pago_factura en SQL (0066, roles de 0071). */
   async definirMetodosPago(id: string, metodos: MetodoPagoLinea[], u: Usuario): Promise<void> {
-    this.exigirRol(u, ['APROBADOR', 'ADMINISTRACION', 'ADMIN'])
+    this.exigirRol(u, ['APROBADOR', 'TESORERIA', 'ADMINISTRACION', 'ADMIN'])
     const f = this.e.facturas.find((x) => x.id === id)
     if (!f) throw new Error('Factura inexistente')
     if (!['PENDIENTE_APROBACION', 'ERROR', 'PARA_PAGAR', 'PAGADA_PARCIAL'].includes(f.estado)) throw new Error('Los métodos de pago solo se definen mientras la factura no está pagada ni cerrada')
@@ -1223,5 +1223,68 @@ export class FuenteDemo implements Fuente {
     this.e.facturas = this.e.facturas.map((x): Factura => (x.id === id ? { ...x, tipoPago, anticipoPct: anticipoPct ?? undefined, unidadId: unidadId ?? x.unidadId } : x))
     this.log(u, { accion: 'FORMA_PAGO', entidad: 'FACTURA', entidadId: id, detalle: `${tipoPago}${anticipoPct !== null ? ` ${anticipoPct} %` : ''}` })
     this.commit()
+  }
+
+  // ---------------------------------------------------------------- Aprobación del día (mismas reglas que 0072)
+
+  async aprobacionDelDia(unidadId: string): Promise<AprobacionDia> {
+    const t = await this.cargarTesoreria(this.e.facturas)
+    const fer = new Set(t.feriados)
+    const historial = (this.t.aprobaciones ?? []).filter((a) => a.unidadId === unidadId).sort((a, b) => b.aprobadoEn.localeCompare(a.aprobadoEn))
+    const aprobadas = historial.filter((a) => a.dia === t.hoy).flatMap((a) => a.lineas.map((l) => ({ ...l, aprobacionId: a.id })))
+    const filas = new Map(t.filas.map((f) => [f.id, f]))
+    const egresos = new Map<string, EgresoHoy>()
+    for (const l of diaHabilDesde(t.hoy, fer) === t.hoy ? alDiaHabil(t.lineas, fer) : []) {
+      const f = filas.get(l.filaId)
+      if (l.unidadId !== unidadId || l.fecha !== t.hoy || l.naturaleza !== 'PROYECTADO' || l.importe >= 0 || !f || !f.mueveCaja || f.seccion === 'ENTRE_CUENTAS') continue
+      const k = `${l.origenTipo}|${l.origenId}|${l.ocurrencia}`
+      const e = egresos.get(k) ?? { origenTipo: l.origenTipo, origenId: l.origenId, ocurrencia: l.ocurrencia, fila: f.etiqueta, contraparte: l.contraparte, concepto: l.concepto, importe: 0, pendiente: 0, cubierta: false }
+      e.importe = Math.round((e.importe - l.importe) * 100) / 100
+      egresos.set(k, e)
+    }
+    for (const e of egresos.values()) {
+      const propias = aprobadas.filter((x) => x.origenTipo === e.origenTipo && x.origenId === e.origenId && x.ocurrencia === e.ocurrencia)
+      // Un pago de facturas ya aprobadas hoy cuenta como aprobado hasta lo aprobado de ellas.
+      const fs = e.origenTipo === 'PAGO' ? (this.e.pagos.find((p) => p.id === e.origenId)?.facturaIds ?? []) : []
+      const porFacturas = fs.flatMap((id) => aprobadas.filter((x) => x.origenTipo === 'FACTURA' && x.origenId === id))
+      const todas = [...propias, ...porFacturas]
+      const aprobado = todas.reduce((s, x) => s + x.importe, 0)
+      if (todas.length) Object.assign(e, { aprobacionId: todas[0].aprobacionId, importeAprobado: aprobado })
+      e.pendiente = !todas.length ? e.importe : e.importe - aprobado > 1 ? Math.round((e.importe - aprobado) * 100) / 100 : 0
+      e.cubierta = !propias.length && porFacturas.length > 0 && e.pendiente === 0
+    }
+    return { disponible: true, egresos: [...egresos.values()].sort((a, b) => b.importe - a.importe), historial: historial.slice(0, 30) }
+  }
+
+  async aprobarDiaFlujo(unidadId: string, lineas: { origenTipo: string; origenId: string; ocurrencia: string }[], u: Usuario): Promise<AprobacionFlujo> {
+    if (!puede(u.rol, 'APROBAR_DIA_FLUJO')) throw new Error(`Tu rol (${u.rol}) no puede hacer esta acción`)
+    if ((u.rol === 'RESPONSABLE_UNIDAD' || u.unidades) && !u.unidades?.includes(unidadId)) throw new Error('No tenés acceso a esa unidad')
+    const d = await this.aprobacionDelDia(unidadId)
+    const elegidas = d.egresos.filter((e) => e.pendiente > 0 && lineas.some((l) => l.origenTipo === e.origenTipo && l.origenId === e.origenId && l.ocurrencia === e.ocurrencia))
+    if (elegidas.length !== lineas.length) throw new Error('Algún egreso elegido ya no está pendiente de aprobar (cambió o ya se aprobó). Actualizá la pantalla.')
+    if (!elegidas.length) throw new Error('No hay nada para aprobar hoy')
+    const hoy = iso(new Date())
+    const a: AprobacionFlujo = {
+      id: `apr${Date.now()}`,
+      unidadId,
+      dia: hoy,
+      tipo: d.historial.some((x) => x.dia === hoy) ? 'COMPLEMENTO' : 'DIA',
+      aprobadoPor: u.nombre,
+      aprobadoEn: new Date().toISOString(),
+      total: elegidas.reduce((s, e) => s + e.pendiente, 0),
+      cantidad: elegidas.length,
+      mailEstado: 'PENDIENTE',
+      lineas: elegidas.map((e) => ({ origenTipo: e.origenTipo, origenId: e.origenId, ocurrencia: e.ocurrencia, contraparte: e.contraparte, concepto: e.concepto, importe: e.pendiente, importePrevio: e.importeAprobado })),
+    }
+    this.e.tesoreria.aprobaciones = [...(this.t.aprobaciones ?? []), a]
+    this.log(u, { accion: a.tipo === 'DIA' ? 'FLUJO_DIA_APROBADO' : 'FLUJO_COMPLEMENTO_APROBADO', entidad: 'FLUJO', entidadId: a.id, detalle: `${a.cantidad} egreso(s) · ${a.total}` })
+    this.commit()
+    return a
+  }
+
+  async avisarAprobacion(aprobacionId: string): Promise<AprobacionFlujo['mailEstado']> {
+    this.e.tesoreria.aprobaciones = (this.t.aprobaciones ?? []).map((a) => (a.id === aprobacionId ? { ...a, mailEstado: 'EN_SECO' as const } : a))
+    this.commit()
+    return 'EN_SECO'
   }
 }

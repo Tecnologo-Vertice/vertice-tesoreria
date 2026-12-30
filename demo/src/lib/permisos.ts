@@ -3,7 +3,7 @@
 
 import type { Rol } from '../types'
 
-export type Accion = 'APROBAR' | 'PAGAR' | 'CONTABILIZAR' | 'ANULAR_PAGO' | 'EDITAR_FLUJO' | 'CAMBIAR_FECHAS' | 'CARGAR_SALDOS' | 'CONFIRMAR_CUIT'
+export type Accion = 'APROBAR' | 'PAGAR' | 'CONTABILIZAR' | 'ANULAR_PAGO' | 'EDITAR_FLUJO' | 'CAMBIAR_FECHAS' | 'CARGAR_SALDOS' | 'CONFIRMAR_CUIT' | 'EDITAR_METODOS_PAGO' | 'APROBAR_DIA_FLUJO'
 
 const PERMISOS: Record<Accion, Rol[]> = {
   APROBAR: ['APROBADOR', 'ADMINISTRACION', 'ADMIN'],
@@ -19,6 +19,10 @@ const PERMISOS: Record<Accion, Rol[]> = {
   CARGAR_SALDOS: ['ADMINISTRACION', 'ADMIN'],
   // Confirmar que el CUIT de un proveedor es el correcto para una empresa (control de CUIT, 0053).
   CONFIRMAR_CUIT: ['CONTROLLER', 'ADMIN'],
+  // Con qué se paga una factura (0066). Tesorería también, como en el Apps Script (0071).
+  EDITAR_METODOS_PAGO: ['APROBADOR', 'TESORERIA', 'ADMINISTRACION', 'ADMIN'],
+  // Aprobar los egresos del día de una unidad en Consulta diaria (0072).
+  APROBAR_DIA_FLUJO: ['RESPONSABLE_UNIDAD', 'ADMIN'],
 }
 
 export function puede(rol: Rol, accion: Accion): boolean {

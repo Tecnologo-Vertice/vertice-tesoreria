@@ -1,6 +1,7 @@
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../store'
-import type { AlertaFlujo, LineaFlujo } from '../types'
+import type { AlertaFlujo, AprobacionDia, EgresoHoy, LineaFlujo } from '../types'
+import { HistorialAprobaciones, MarcaAprobacion, PanelAprobacionHoy, claveEgreso } from '../components/AprobacionDia'
 import { Badge, Btn, Card, Desplegable, Kpi, claseBtn } from '../components/ui'
 import { AvisoTesoreria } from '../components/Tesoreria'
 import { faltaAprobar, pedirBusqueda, type FaltaAprobar } from '../lib/faltaAprobar'
@@ -68,7 +69,7 @@ interface Bloque {
 }
 
 export function FlujoDiario() {
-  const { tesoreria, empresa, recargar, facturas, proveedor, usuario } = useStore()
+  const { tesoreria, empresa, recargar, facturas, proveedor, usuario, aprobacionDelDia, aprobarDiaFlujo, toast } = useStore()
   const [unidadSel, setUnidadSel] = useState(leerUnidad)
   const [vista, setVista] = useState<'dia' | 'semana'>('dia')
   const [abiertos, setAbiertos] = useState<Set<string>>(new Set())
@@ -78,6 +79,26 @@ export function FlujoDiario() {
   const fer = useMemo(() => new Set(tesoreria?.feriados ?? []), [tesoreria])
   const unidades = tesoreria?.unidades ?? []
   const unidadId = unidades.some((u) => u.id === unidadSel) ? unidadSel : (unidades.find((u) => u.porDefecto) ?? unidades[0])?.id ?? ''
+
+  // Aprobación del día (0072): los egresos de hoy de la unidad con su marca, y el historial.
+  const [aprobacion, setAprobacion] = useState<{ unidadId: string; datos: AprobacionDia } | null>(null)
+  const [verHistorial, setVerHistorial] = useState(false)
+  const pedido = useRef(0)
+  const traerAprobacion = useCallback(async () => {
+    const mio = ++pedido.current
+    if (!unidadId) return null
+    try {
+      const datos = await aprobacionDelDia(unidadId)
+      if (mio === pedido.current) setAprobacion({ unidadId, datos })
+      return datos
+    } catch (e) {
+      toast(`No se pudieron traer las aprobaciones: ${e instanceof Error ? e.message : String(e)}`, 'error')
+      return null
+    }
+  }, [unidadId, aprobacionDelDia, toast])
+  useEffect(() => {
+    void traerAprobacion()
+  }, [traerAprobacion, tesoreria])
 
   // Período: dos días hábiles atrás hasta fin del mes que viene (como la foto del Apps Script).
   const periodo = useMemo(() => {
@@ -163,6 +184,14 @@ export function FlujoDiario() {
           }, {}),
         ).map(([k, ds]) => armarBloque(k, `Semana del ${ds[0].slice(8, 10)}/${ds[0].slice(5, 7)} al ${ds[ds.length - 1].slice(8, 10)}/${ds[ds.length - 1].slice(5, 7)}`, ds))
 
+  const apro = aprobacion && aprobacion.unidadId === unidadId && aprobacion.datos.disponible ? aprobacion.datos : null
+  const egresoDe = new Map((apro?.egresos ?? []).map((e) => [claveEgreso(e), e]))
+  const puedeAprobarDia = puede(usuario.rol, 'APROBAR_DIA_FLUJO')
+  async function aprobarEgresos(lineas: EgresoHoy[]) {
+    await aprobarDiaFlujo(unidadId, lineas)
+    await traerAprobacion()
+  }
+
   const ultimo = periodo[periodo.length - 1]
   const minPeriodo = periodo.reduce<{ d: string; v: number } | null>((m, d) => (!m || grilla.cajaFinal[d] < m.v ? { d, v: grilla.cajaFinal[d] } : m), null)
   const dm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
@@ -219,6 +248,11 @@ export function FlujoDiario() {
           />
         </div>
         <div className="flex items-center gap-2">
+          {apro && (
+            <Btn variant="secundario" chico onClick={() => setVerHistorial(true)}>
+              Historial de aprobaciones
+            </Btn>
+          )}
           <Btn variant="secundario" chico onClick={() => void actualizar()} disabled={actualizando} title="Volver a traer los datos">
             {actualizando ? 'Actualizando…' : '↻ Actualizar'}
           </Btn>
@@ -308,6 +342,7 @@ export function FlujoDiario() {
                           {vista === 'semana' && ` · ${dm(l.fecha)}`}
                           {l.vencido && <span className="text-error"> · vencida el {dm(l.fechaCalculada)}</span>}
                         </p>
+                        {b.esHoy && egresoDe.has(claveEgreso(l)) && <MarcaAprobacion egreso={egresoDe.get(claveEgreso(l))!} />}
                       </li>
                     ))}
                   </ul>
@@ -318,7 +353,18 @@ export function FlujoDiario() {
                   </button>
                 )}
               </div>
-              {b.esHoy && sinAprobar.items.length > 0 && (
+              {b.esHoy && apro && (
+                <PanelAprobacionHoy
+                  key={unidadId}
+                  datos={apro}
+                  hoy={hoy}
+                  enLista={new Set(b.pagos.map(claveEgreso))}
+                  puedeAprobar={puedeAprobarDia}
+                  onRevisar={traerAprobacion}
+                  onAprobar={aprobarEgresos}
+                />
+              )}
+              {b.esHoy && usuario.rol !== 'RESPONSABLE_UNIDAD' && sinAprobar.items.length > 0 && (
                 <FaltaAprobarBloque datos={sinAprobar} puedeAprobar={puede(usuario.rol, 'APROBAR')} nombreProveedor={(id) => proveedor(id)?.nombre ?? '—'} />
               )}
               <p className="mt-3 pt-2 border-t border-borde/60 text-xs text-seco flex flex-wrap items-center gap-1.5">
@@ -329,6 +375,8 @@ export function FlujoDiario() {
           )
         })}
       </div>
+
+      {verHistorial && apro && <HistorialAprobaciones historial={apro.historial} onClose={() => setVerHistorial(false)} />}
 
       <Card className="p-5">
         <h3 className="font-serif text-2xl text-acento">

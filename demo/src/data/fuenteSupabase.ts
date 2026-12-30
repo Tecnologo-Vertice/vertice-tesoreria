@@ -1309,6 +1309,62 @@ export class FuenteSupabase implements Fuente {
   async definirPagoFactura(id: string, tipoPago: TipoPagoFactura, anticipoPct: number | null, unidadId: string | null) {
     await this.rpc('definir_pago_factura', { p_id: id, p_tipo_pago: tipoPago, p_anticipo_pct: anticipoPct, p_unidad: unidadId })
   }
+
+  async aprobacionDelDia(unidadId: string): Promise<import('../types').AprobacionDia> {
+    const { data: egresos, error } = await this.db.rpc('flujo_egresos_hoy', { p_unidad: unidadId })
+    if (error) {
+      // Base sin la 0072: la pantalla no muestra nada de aprobaciones.
+      if (error.code === 'PGRST202' || /could not find the function/i.test(error.message)) return { disponible: false, egresos: [], historial: [] }
+      throw new Error(error.message)
+    }
+    const { data, error: e2 } = await this.db.from('flujo_aprobaciones').select('*, flujo_aprobaciones_lineas(*)').eq('unidad_id', unidadId).order('aprobado_en', { ascending: false }).limit(30)
+    if (e2) throw new Error(e2.message)
+    return {
+      disponible: true,
+      egresos: ((egresos ?? []) as Row[]).map((r) => ({
+        origenTipo: String(r.origen_tipo),
+        origenId: String(r.origen_id),
+        ocurrencia: String(r.ocurrencia),
+        fila: s(r.fila),
+        contraparte: s(r.contraparte),
+        concepto: s(r.concepto),
+        importe: n(r.importe),
+        aprobacionId: s(r.aprobacion_id),
+        importeAprobado: nu(r.importe_aprobado),
+        pendiente: n(r.pendiente),
+        cubierta: r.cubierta === true,
+      })),
+      historial: ((data ?? []) as Row[]).map(mapAprobacion),
+    }
+  }
+
+  async aprobarDiaFlujo(unidadId: string, lineas: { origenTipo: string; origenId: string; ocurrencia: string }[]) {
+    const { data, error } = await this.db.rpc('aprobar_dia_flujo', { p_unidad: unidadId, p_lineas: lineas.map((l) => ({ origen_tipo: l.origenTipo, origen_id: l.origenId, ocurrencia: l.ocurrencia })) })
+    if (error) throw new Error(error.message)
+    const r = data as Row
+    return mapAprobacion({ ...r, flujo_aprobaciones_lineas: r.lineas })
+  }
+
+  async avisarAprobacion(aprobacionId: string) {
+    return (await llamarFuncion<{ estado: import('../types').AprobacionFlujo['mailEstado'] }>('flujo/avisar-aprobacion', { aprobacionId })).estado
+  }
+}
+
+function mapAprobacion(r: Row): import('../types').AprobacionFlujo {
+  return {
+    id: String(r.id),
+    unidadId: String(r.unidad_id),
+    dia: String(r.dia),
+    tipo: String(r.tipo) as 'DIA' | 'COMPLEMENTO',
+    aprobadoPor: String(r.aprobado_por),
+    aprobadoEn: String(r.aprobado_en),
+    total: n(r.total),
+    cantidad: n(r.cantidad),
+    mailEstado: String(r.mail_estado) as import('../types').AprobacionFlujo['mailEstado'],
+    lineas: ((r.flujo_aprobaciones_lineas ?? []) as Row[])
+      .map((l) => ({ origenTipo: String(l.origen_tipo), origenId: String(l.origen_id), ocurrencia: String(l.ocurrencia), contraparte: s(l.contraparte), concepto: s(l.concepto), importe: n(l.importe), importePrevio: nu(l.importe_previo) }))
+      .sort((a, b) => b.importe - a.importe),
+  }
 }
 
 
@@ -1320,5 +1376,8 @@ export async function usuarioActual(db: SupabaseClient): Promise<Usuario | null>
   const { data } = await db.from('usuarios').select('nombre, rol, email, activo, empresas_a_cargo').eq('email', email.toLowerCase()).maybeSingle()
   if (!data || !data.activo) return null
   const aCargo = Array.isArray(data.empresas_a_cargo) ? (data.empresas_a_cargo as string[]) : null
-  return { nombre: String(data.nombre), rol: String(data.rol) as Usuario['rol'], email: String(data.email), empresasACargo: aCargo && aCargo.length ? aCargo : null }
+  // Unidades a las que está limitada la persona (0072). Sin la tabla o sin filas: sin límite; el responsable de unidad, ninguna.
+  const { data: us } = await db.from('usuarios_unidades').select('unidad_id').eq('email', email.toLowerCase())
+  const unidades = (us ?? []).map((x) => String(x.unidad_id))
+  return { nombre: String(data.nombre), rol: String(data.rol) as Usuario['rol'], email: String(data.email), empresasACargo: aCargo && aCargo.length ? aCargo : null, unidades: unidades.length || data.rol === 'RESPONSABLE_UNIDAD' ? unidades : null }
 }

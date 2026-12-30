@@ -417,4 +417,10 @@ export interface Fuente {
   /** Carga la planilla GASTOS de una unidad (reemplaza la carga anterior de esa unidad). Dice cuántos renglones cruzaron, quedaron pendientes o se saltearon (0043). */
   cargarGastosMes(unidadId: string, anio: number, mes: number, archivo: string, lineas: LineaPlanilla[], u: Usuario): Promise<{ lineas: number; conFactura: number; pendientes: number; salteadas: number }>
   definirPagoFactura(id: string, tipoPago: TipoPagoFactura, anticipoPct: number | null, unidadId: string | null, u: Usuario): Promise<void>
+  /** Egresos de hoy de una unidad con su marca de aprobado, y el historial (0072). */
+  aprobacionDelDia(unidadId: string): Promise<import('../types').AprobacionDia>
+  /** Aprueba esos egresos de hoy (los que la persona está viendo). La primera del día es 'DIA'; las siguientes, 'COMPLEMENTO'. */
+  aprobarDiaFlujo(unidadId: string, lineas: { origenTipo: string; origenId: string; ocurrencia: string }[], u: Usuario): Promise<import('../types').AprobacionFlujo>
+  /** Avisa a Tesorería (POST /api/flujo/avisar-aprobacion). Devuelve cómo quedó el mail; en demo nunca se manda. */
+  avisarAprobacion(aprobacionId: string): Promise<import('../types').AprobacionFlujo['mailEstado']>
 }

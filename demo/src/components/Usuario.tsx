@@ -13,6 +13,7 @@ export const ROLES: Record<Rol, string> = {
   DIRECCION: 'Dirección',
   CONTROLLER: 'Controller',
   ADMIN: 'Administrador',
+  RESPONSABLE_UNIDAD: 'Responsable de unidad',
 }
 
 /** Lo que cada permiso significa, en palabras del equipo (Mi cuenta). */
@@ -25,6 +26,7 @@ const PERMISOS_TEXTO: [Accion, string][] = [
   ['EDITAR_FLUJO', 'Editar el Flujo de caja'],
   ['CARGAR_SALDOS', 'Cargar saldos de las cuentas'],
   ['CONFIRMAR_CUIT', 'Confirmar el CUIT de un proveedor'],
+  ['APROBAR_DIA_FLUJO', 'Aprobar los egresos del día'],
 ]
 
 function iniciales(nombre: string) {

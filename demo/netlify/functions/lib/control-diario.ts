@@ -10,6 +10,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { env } from './comun'
 import { registrarProceso } from './xubio-bancos'
+import { enviadorDesdeEntorno } from './mail-google'
 
 export interface Mail {
   para: string[]
@@ -21,9 +22,9 @@ export interface EnviadorMail {
   enviar(m: Mail): Promise<{ id?: string }>
 }
 
-/** PENDIENTE DE FIRMA: elegir proveedor (Gmail API con la cuenta de Tesorería o Resend). Hasta entonces, ninguno. */
+/** El proveedor de mail: Gmail con la casilla de Tecnología (decisión del 30/12/2026). Sin MAIL_GOOGLE_REFRESH_TOKEN no hay proveedor y nada se envía. */
 export function enviadorConfigurado(): EnviadorMail | null {
-  return null
+  return enviadorDesdeEntorno(process.env)
 }
 
 export const envioRealControl = () => env('CONTROL_DIARIO_ENVIO_REAL', false) === 'true'

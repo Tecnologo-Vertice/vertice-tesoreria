@@ -11,7 +11,7 @@ import { FlujoDiario } from './screens/FlujoDiario'
 import { Proyecciones } from './screens/Proyecciones'
 import { GastosMes } from './screens/GastosMes'
 import { Bancos, type TabBancos } from './screens/Bancos'
-import { armarHash, leerRuta, pestanaPorDefecto, pestanasVisibles, type Ruta, type Seccion } from './lib/navegacion'
+import { armarHash, leerRuta, pestanaPorDefecto, rutaPermitida, type Ruta, type Seccion } from './lib/navegacion'
 import { Cheques } from './screens/Cheques'
 import { Robot } from './screens/Robot'
 import { Auditoria } from './screens/Auditoria'
@@ -23,6 +23,7 @@ import { USUARIOS } from './data/demo'
 import type { Fuente } from './data/fuente'
 import type { Usuario } from './types'
 import { Aviso, Btn } from './components/ui'
+import { MenuUsuario } from './components/Usuario'
 
 // Pestaña de la barra de sección -> pestaña que recibe cada pantalla.
 const TAB_PAGOS: Record<string, TabPagos> = {
@@ -99,8 +100,20 @@ export default function App() {
 /** Dentro del store: si el rol no ve la pestaña pedida (el robot, por ejemplo), cae en la primera que sí ve. */
 function Marco({ ruta, onNav }: { ruta: Ruta; onNav: (s: Seccion, p?: string) => void }) {
   const { usuario } = useStore()
-  const visibles = pestanasVisibles(ruta.seccion, usuario.rol)
-  const efectiva: Ruta = visibles.length === 0 || visibles.some((p) => p.id === ruta.pestana) ? ruta : { seccion: ruta.seccion, pestana: visibles[0].id }
+  const efectiva = rutaPermitida(ruta, usuario.rol)
+  // Al responsable de unidad, si escribe otra ruta a mano, se lo devuelve al Flujo (también en la barra de direcciones).
+  const fueraDeAlcance = usuario.rol === 'RESPONSABLE_UNIDAD' && !mismaRuta(efectiva, ruta)
+  useEffect(() => {
+    if (fueraDeAlcance) onNav(efectiva.seccion, efectiva.pestana)
+  })
+  // Responsable de unidad sin unidades asignadas (alta a medias): el mensaje y nada más.
+  if (usuario.rol === 'RESPONSABLE_UNIDAD' && !usuario.unidades?.length)
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 p-6 bg-botella">
+        <Aviso tipo="advertencia">Todavía no tenés unidades asignadas: avisale a Tecnología.</Aviso>
+        <MenuUsuario />
+      </div>
+    )
   return (
     <Layout ruta={efectiva} onNav={onNav}>
       <Pantalla ruta={efectiva} />

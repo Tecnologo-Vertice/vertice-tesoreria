@@ -11,6 +11,7 @@
 
 import type {
   AlertaFlujo,
+  AprobacionFlujo,
   ControlGastoMes,
   GastoMes,
   CategoriaMovimiento,
@@ -83,6 +84,8 @@ export interface EstadoTesoreria {
   reglas: ReglaDemo[]
   /** Pagos anulados en el sistema que siguen en Xubio (en la demo los pagos viven aparte: se simulan acá). */
   anulacionesPago?: AnulacionPagoDemo[]
+  /** Aprobaciones del día de los responsables de unidad (0072). */
+  aprobaciones?: AprobacionFlujo[]
 }
 
 export interface AnulacionPagoDemo {
@@ -404,6 +407,12 @@ export function tesoreriaInicial(hoyIso: string): EstadoTesoreria {
     { ...p({ id: 'pr11', empresaId: 'india', unidadId: 'u-ind', filaId: fila('u-ind', 340), concepto: 'Alquiler del depósito (a confirmar)', importe: -420_000, fechaInicio: mes0, recurrencia: 'MENSUAL', diaMes: 5, hasta: enMeses(12), origen: 'GASTO_FIJO' }), estado: 'PAUSADA', nota: 'Esperando el contrato nuevo' },
     { ...p({ id: 'pr12', empresaId: 'beratung', unidadId: 'u-dax', filaId: fila('u-dax', 340), concepto: 'Servicio de limpieza (cancelado)', importe: -95_000, fechaInicio: mes0, recurrencia: 'MENSUAL', diaMes: 12, hasta: enMeses(6), origen: 'GASTO_FIJO' }), estado: 'CANCELADA', nota: 'Se cambió de proveedor' },
   ]
+  // Algo para aprobar hoy en Dax Salud (Consulta diaria, responsable de unidad).
+  proyecciones.push(p({ id: 'pr13', empresaId: 'beratung', unidadId: 'u-dax', filaId: fila('u-dax', 910), concepto: 'Insumos del día', importe: -185_000, fechaInicio: h(0), recurrencia: 'UNICA', origen: 'MANUAL' }))
+  // Una aprobación anterior, para que el historial no esté vacío.
+  const aprobaciones: AprobacionFlujo[] = [
+    { id: 'apr-ayer', unidadId: 'u-dax', dia: h(-1), tipo: 'DIA', aprobadoPor: 'Responsable Dax', aprobadoEn: `${h(-1)}T09:40:00`, total: 95_000, cantidad: 1, mailEstado: 'EN_SECO', lineas: [{ origenTipo: 'PROYECCION', origenId: 'demo', ocurrencia: h(-1), contraparte: 'Servicio de ejemplo', concepto: 'Gasto del día anterior', importe: 95_000 }] },
+  ]
   // Un ajuste ya hecho, para que se vea cómo queda marcado: la cobranza de India se corrió dos días.
   const oc = ocurrenciasProyeccion(proyecciones[9], hoyIso, iso(addDays(parseIso(hoyIso), 60)), fer)[0]
   const ajustes: AjusteDemo[] = oc
@@ -415,7 +424,7 @@ export function tesoreriaInicial(hoyIso: string): EstadoTesoreria {
     { id: 'pa-op1', empresaId: 'india', fecha: d[3], descripcion: 'Seguridad Integral Modelo · ORDEN_PAGO · Pago duplicado', importe: 120_000, xubioId: 'OP-0001-00000871', estado: 'ERROR' },
   ]
   const { gastosMes, gastosControl } = gastosMesInicial(hoyIso, fer)
-  return { unidades, cuentas, feriados: FERIADOS, movimientos, saldos, lecturasXubio, documentos, extractos, cheques, filas, proyecciones, ajustes, gastosMes, gastosControl, reglas: [...REGLAS], anulacionesPago }
+  return { unidades, cuentas, feriados: FERIADOS, movimientos, saldos, lecturasXubio, documentos, extractos, cheques, filas, proyecciones, ajustes, gastosMes, gastosControl, reglas: [...REGLAS], anulacionesPago, aprobaciones }
 }
 
 // ---------------------------------------------------------------- Gastos del mes y alertas (0050)
