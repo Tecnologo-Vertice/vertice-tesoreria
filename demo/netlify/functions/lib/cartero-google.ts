@@ -147,6 +147,18 @@ export function extraerAdjuntos(m: MensajeGmail): AdjuntoGmail[] {
   return salida
 }
 
+/** Todo lo que el mensaje trae como archivo (nombre y tipo), se pueda leer o no: para saber por qué un mail no dejó ninguna factura. */
+export function archivosDelMensaje(m: MensajeGmail): { nombre: string; tipo: string }[] {
+  const salida: { nombre: string; tipo: string }[] = []
+  const recorrer = (p: ParteGmail) => {
+    const nombre = (p.filename ?? '').trim()
+    if (nombre) salida.push({ nombre: nombre.slice(0, 80), tipo: tipoDeAdjunto(p.mimeType, nombre).slice(0, 60) })
+    for (const h of p.parts ?? []) recorrer(h)
+  }
+  if (m.payload) recorrer(m.payload)
+  return salida.slice(0, 10)
+}
+
 export function cabecerasDelMensaje(m: MensajeGmail): { remitente: string; asunto: string } {
   return { remitente: m.payload ? cabecera(m.payload, 'From') : '', asunto: m.payload ? cabecera(m.payload, 'Subject') : '' }
 }
@@ -391,6 +403,9 @@ export async function correrCarteroGmail(o: OpcionesCartero & { etiqueta: string
     let mailsConFalla = 0
     let sinTiempo = 0
     const nombres: { archivo: string; nuevo: boolean }[] = []
+    // Mails de la etiqueta que no traen ninguna factura que se pueda leer (viene como enlace, ZIP, XML, imagen pegada en el cuerpo…):
+    // se anotan con remitente, asunto y lo que traían, para que alguien la cargue a mano. Antes quedaban dados por hechos sin rastro.
+    const sinAdjuntos: { remitente: string; asunto: string; archivos: { nombre: string; tipo: string }[] }[] = []
 
     for (const id of candidatos) {
       if (ahora() > fin) {
@@ -399,10 +414,13 @@ export async function correrCarteroGmail(o: OpcionesCartero & { etiqueta: string
       }
       let falla = false
       let hayGrande = false
+      let sinNada = false
       try {
         const m = await leerMensaje(o.fetch, token, id)
         const { remitente, asunto } = cabecerasDelMensaje(m)
-        for (const a of extraerAdjuntos(m)) {
+        const adjuntos = extraerAdjuntos(m)
+        if (!adjuntos.length) { sinNada = true; sinAdjuntos.push({ remitente: remitente.slice(0, 120), asunto: asunto.slice(0, 160), archivos: archivosDelMensaje(m) }) }
+        for (const a of adjuntos) {
           const ya = conocidos.has(claveDocumento(id, a.nombre))
           if (a.tamano > MAX_BYTES_ARCHIVO) {
             grandes++
@@ -438,14 +456,14 @@ export async function correrCarteroGmail(o: OpcionesCartero & { etiqueta: string
         console.error('Cartero Gmail: falló un mail:', textoDe(e))
       }
       if (o.ensayo) continue
-      await o.almacen.marcar('GMAIL', id, falla ? 'FALLO' : 'LISTO', falla ? 'Falló; se reintenta' : hayGrande ? 'Con adjunto de más de 4 MB (carga manual)' : 'Enviado')
+      await o.almacen.marcar('GMAIL', id, falla ? 'FALLO' : 'LISTO', falla ? 'Falló; se reintenta' : hayGrande ? 'Con adjunto de más de 4 MB (carga manual)' : sinNada ? 'Sin adjuntos que se puedan leer (carga manual)' : 'Enviado')
       if (falla) mailsConFalla++
       else mailsListos++
     }
-    Object.assign(datos, { mailsRevisados: candidatos.length, enviados, yaEstaban, fallas, masDe4MB: grandes, mailsListos, mailsConFalla, sinTiempo, archivos: nombres })
+    Object.assign(datos, { mailsRevisados: candidatos.length, enviados, yaEstaban, fallas, masDe4MB: grandes, mailsListos, mailsConFalla, sinTiempo, archivos: nombres, mailsSinAdjuntos: sinAdjuntos.length, sinAdjuntos })
     const resumen = o.ensayo
       ? `Cartero Gmail (ENSAYO, no guarda nada): ${candidatos.length} mails por procesar · ${nombres.filter((n) => n.nuevo).length} adjuntos nuevos · ${nombres.filter((n) => !n.nuevo).length} ya estaban o pesan de más`
-      : `Cartero Gmail: ${enviados} enviados · ${yaEstaban} ya estaban · ${fallas} fallaron (se reintentan) · ${grandes} de más de 4 MB · ${sinTiempo} mails para la próxima`
+      : `Cartero Gmail: ${enviados} enviados · ${yaEstaban} ya estaban · ${fallas} fallaron (se reintentan) · ${grandes} de más de 4 MB · ${sinTiempo} mails para la próxima${sinAdjuntos.length ? ` · ${sinAdjuntos.length} mail(s) sin adjuntos que se puedan leer: cargar a mano` : ""}`
     return { estado: o.ensayo ? 'PRUEBA_OK' : fallas ? 'ERROR' : 'OK', resumen, datos }
   } catch (e) {
     return { estado: 'ERROR', resumen: `Cartero Gmail: ${textoDe(e)}`, datos }

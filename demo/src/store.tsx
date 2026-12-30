@@ -421,17 +421,34 @@ export function StoreProvider({ fuente, usuarioInicial, children }: { fuente: Fu
         }
       },
       subirFactura: async (archivo) => {
-        await accion(
-          () => fuente.subirFactura(archivo, usuario),
-          (r) =>
+        const desde = Date.now()
+        try {
+          const r = await fuente.subirFactura(archivo, usuario)
+          await recargarTrasAccion()
+          toast(
             r.estado === 'LEIDO'
               ? `Factura leída: quedó en Nuevas${r.detalle ? ` (${r.detalle})` : ''}`
               : r.estado === 'DUPLICADO'
                 ? 'Esa factura ya estaba cargada'
                 : r.estado === 'PENDIENTE'
-                  ? 'La factura quedó en la cola de lectura: aparece en unos minutos'
+                  ? 'La factura quedó guardada. La IA estaba ocupada: se vuelve a leer sola y aparece en unos minutos'
                   : `La IA no pudo leerla: ${r.detalle ?? 'ver Archivos recibidos'}`,
-        )
+          )
+        } catch (e) {
+          // El archivo se guarda antes de leerlo. Si la IA tarda o está saturada, el servidor puede cortar la respuesta con un error
+          // aunque la factura ya haya quedado guardada y en la cola: se mira si quedó antes de avisar que falló.
+          let guardada = false
+          try {
+            const d = await fuente.cargar()
+            guardada = d.documentos.some((x) => x.origen === 'MANUAL' && x.nombre === archivo.name && Date.parse(x.recibidoEn) >= desde - 120_000)
+          } catch {
+            /* si tampoco se puede consultar, vale el error original */
+          }
+          if (guardada) {
+            await recargarTrasAccion()
+            toast('La factura quedó guardada. La IA estaba ocupada: se vuelve a leer sola y aparece en unos minutos. No hace falta subirla de nuevo.', 'info')
+          } else toast(e instanceof Error ? e.message : String(e), 'error')
+        }
       },
       leerAhora: async () => {
         await accion(() => fuente.leerAhora(), (n) => (n ? `Se leyeron ${n} documento(s)` : 'No había nada esperando lectura'))

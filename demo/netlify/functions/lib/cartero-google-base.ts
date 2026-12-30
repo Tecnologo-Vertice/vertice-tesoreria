@@ -50,7 +50,7 @@ export async function pasadaCartero(db: SupabaseClient, que: 'GMAIL' | 'DRIVE', 
     const base = { fetch: (u: string, i?: RequestInit) => fetch(u, i), credenciales, almacen: almacenDeBase(db, organizacion), ensayo: cfg.ensayo, presupuestoMs }
     const res = que === 'GMAIL' ? await correrCarteroGmail({ ...base, etiqueta: cfg.etiqueta, dias: cfg.dias, excluirEtiqueta: cfg.excluirEtiqueta }) : await correrCarteroDrive({ ...base, carpetaId: cfg.carpetaDrive, carpetaTodoId: cfg.carpetaDriveTodo })
     // Una pasada sin novedades no ensucia el registro: solo se anota si hizo algo, falló o fue ensayo.
-    const hizoAlgo = res.estado !== 'OK' || Number(res.datos.enviados ?? 0) > 0 || Number(res.datos.fallas ?? 0) > 0 || Number(res.datos.masDe4MB ?? 0) > 0
+    const hizoAlgo = res.estado !== 'OK' || Number(res.datos.enviados ?? 0) > 0 || Number(res.datos.fallas ?? 0) > 0 || Number(res.datos.masDe4MB ?? 0) > 0 || Number(res.datos.mailsSinAdjuntos ?? 0) > 0
     if (hizoAlgo) {
       const { error } = await db.from('procesos_log').insert({
         organizacion_id: organizacion,
