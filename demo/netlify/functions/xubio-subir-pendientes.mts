@@ -31,7 +31,8 @@ export default async () => {
       // El comprobante "Extracto Bancario" lo sube xubio-bancos-pendientes, con su propio interruptor.
       if (f.cuenta_origen_extracto_id) continue
       try {
-        const r = await subirFacturaAXubio(db, f.id, 'Subidor automático')
+        // Las tareas programadas de Netlify se cortan a los 30 s: cerca de esa hora no se empieza un envío.
+        const r = await subirFacturaAXubio(db, f.id, 'Subidor automático', { limite: inicio + 28_500 })
         console.log('Subidor Xubio:', f.id, r.estado, r.detalle)
       } catch (e) {
         console.error('Subidor Xubio:', f.id, e)

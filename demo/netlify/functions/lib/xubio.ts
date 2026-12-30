@@ -156,6 +156,67 @@ const lista = (x: unknown) => (Array.isArray(x) ? (x as Record<string, unknown>[
 export const listarProveedores = async (t: Token) => lista(await get(t, 'ProveedorBean'))
 export const listarProductosCompra = async (t: Token) => lista(await get(t, 'ProductoCompraBean'))
 export const listarFacturasCompra = async (t: Token, desde: string, hasta: string) => lista(await get(t, 'comprobanteCompraBean', `fechaDesde=${desde}&fechaHasta=${hasta}`))
+const sumarDias = (iso: string, n: number) => {
+  const d = new Date(iso + 'T12:00:00Z')
+  d.setUTCDate(d.getUTCDate() + n)
+  return d.toISOString().slice(0, 10)
+}
+const diasEntre = (desde: string, hasta: string) => Math.round((Date.parse(hasta + 'T12:00:00Z') - Date.parse(desde + 'T12:00:00Z')) / 86_400_000)
+
+/**
+ * Parte [desde, hasta] (fechas ISO) en tramos seguidos de hasta `dias` días. Cada tramo termina el día en que
+ * empieza el siguiente: si Xubio no incluyera el último día de un rango, igual no queda ningún día sin mirar.
+ */
+export function tramosDeFechas(desde: string, hasta: string, dias: number): [string, string][] {
+  const paso = Math.max(1, Math.floor(dias))
+  const tramos: [string, string][] = []
+  let a = desde
+  while (a < hasta) {
+    const b = sumarDias(a, paso) < hasta ? sumarDias(a, paso) : hasta
+    tramos.push([a, b])
+    a = b
+  }
+  return tramos.length ? tramos : [[desde, hasta]]
+}
+
+/** Desde cuántos comprobantes en una respuesta se vuelve a pedir el tramo en dos mitades (como comprobanteYaExiste_ del Apps Script: Xubio podría cortar una lista muy larga). */
+const LISTA_LARGA = 200
+
+/**
+ * Facturas de compra de un rango largo (el control de duplicados mira 120 días). Xubio tarda según cuánto devuelve:
+ * una empresa con mucho movimiento no llega a contestar todo el rango en un solo pedido dentro del tope (30/12/2026,
+ * Beratung: "Xubio no respondió en 8 s"). Se piden tramos cortos a la vez y el tramo que falla se pide una vez más
+ * con más tiempo (es solo lectura: repetirlo no crea nada). Todo junto no pasa de tres topes, o de `presupuestoMs` si
+ * quien llama tiene menos tiempo. Si un tramo no se pudo leer, falla todo: quien controla duplicados no puede dar por
+ * bueno un rango que no vio.
+ */
+export async function listarFacturasCompraPorTramos(t: Token, desde: string, hasta: string, o: { dias?: number; presupuestoMs?: number } = {}): Promise<Record<string, unknown>[]> {
+  const tope = topeXubioMs()
+  const total = Math.min(tope * 3, o.presupuestoMs ?? Infinity)
+  const limite = Date.now() + total
+  const pedirTramo = async (a: string, b: string, ms: number) => {
+    const queda = limite - Date.now()
+    if (queda < 20) throw new ErrorHttp(504, `Xubio no respondió en ${Math.max(1, Math.round(total / 1000))} s (GET comprobanteCompraBean, por tramos)`)
+    return lista(await get(t, 'comprobanteCompraBean', `fechaDesde=${a}&fechaHasta=${b}`, Math.round(Math.min(ms, queda))))
+  }
+  const leer = async (a: string, b: string) => {
+    try {
+      return await pedirTramo(a, b, tope)
+    } catch {
+      return pedirTramo(a, b, tope * 1.5)
+    }
+  }
+  const tramo = async (a: string, b: string, nivel: number): Promise<Record<string, unknown>[]> => {
+    const l = await leer(a, b)
+    const d = diasEntre(a, b)
+    if (l.length < LISTA_LARGA || d < 2 || nivel >= 2) return l
+    const medio = sumarDias(a, Math.floor(d / 2))
+    const [x, y] = await Promise.all([tramo(a, medio, nivel + 1), tramo(medio, b, nivel + 1)])
+    return [...l, ...x, ...y]
+  }
+  return (await Promise.all(tramosDeFechas(desde, hasta, o.dias ?? 30).map(([a, b]) => tramo(a, b, 0)))).flat()
+}
+
 export const listarPagos = async (t: Token, desde: string, hasta: string) => lista(await get(t, 'pagoBean', `fechaDesde=${desde}&fechaHasta=${hasta}`))
 export const facturaCompraPorId = async (t: Token, id: string) => (await get(t, `comprobanteCompraBean/${id}`)) as Record<string, unknown>
 

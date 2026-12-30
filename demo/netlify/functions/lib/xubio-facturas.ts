@@ -18,8 +18,18 @@ const masDias = (iso: string, n: number) => {
 /** Producto de compra del comprobante "Extracto Bancario" cuando la factura no trae código (el neto va a gastos bancarios). */
 export const PRODUCTO_GASTOS_BANCARIOS = 'GASTOS_BANCARIOS'
 
-/** opciones.real: lo decide quien llama (los envíos bancarios usan XUBIO_BANCOS_ENVIO_REAL). Si no, XUBIO_FACTURAS_ENVIO_REAL. */
-export async function subirFacturaAXubio(db: SupabaseClient, facturaId: string, usuario: string, opciones: { real?: boolean } = {}): Promise<ResultadoXubioFactura> {
+/** Cuántas veces se intenta sola una factura a la que Xubio no le contestó, antes de dejarla en Error para que alguien la mire. */
+export const INTENTOS_SOLA = 3
+const MARCA_REINTENTO = 'Se reintenta sola en unos minutos'
+
+/** Xubio no contestó a tiempo, no se pudo conectar o devolvió un error suyo (5xx, 429): es de Xubio y pasa solo, no es de la factura. */
+export const esPasajero = (e: unknown) => e instanceof ErrorHttp && (e.status === 504 || /^No se pudo conectar con Xubio|→ (5\d\d|429)$|no entregó token \((5\d\d|429)\)$/.test(e.message))
+
+/**
+ * opciones.real: lo decide quien llama (los envíos bancarios usan XUBIO_BANCOS_ENVIO_REAL). Si no, XUBIO_FACTURAS_ENVIO_REAL.
+ * opciones.limite: hora (ms) en que Netlify corta la función que llama; cerca de esa hora no se empieza un envío.
+ */
+export async function subirFacturaAXubio(db: SupabaseClient, facturaId: string, usuario: string, opciones: { real?: boolean; limite?: number } = {}): Promise<ResultadoXubioFactura> {
   const { data: f, error } = await db.from('facturas').select('*, proveedores(nombre, cuit), empresas(id, nombre, erp, organizacion_id)').eq('id', facturaId).single()
   if (error || !f) throw new ErrorHttp(404, 'Factura inexistente')
   if (f.empresas.erp !== 'XUBIO') return { estado: 'NO_APLICA', detalle: `${f.empresas.nombre} no usa Xubio: va al sector Ralpharma` }
@@ -27,9 +37,36 @@ export async function subirFacturaAXubio(db: SupabaseClient, facturaId: string, 
   if (!['PARA_PAGAR', 'PAGADA_PARCIAL', 'PAGADA'].includes(f.estado)) throw new ErrorHttp(409, 'Solo se suben a Xubio facturas aprobadas')
 
   const real = opciones.real ?? env('XUBIO_FACTURAS_ENVIO_REAL', false) === 'true'
-  const fallo = async (motivo: string, liberar = true): Promise<ResultadoXubioFactura> => {
-    const { error: eR } = await db.rpc('resultado_factura_xubio', { p_id: f.id, p_estado: 'ERROR', p_xubio_id: null, p_error: motivo, p_usuario: usuario, p_liberar: liberar })
+  // La factura ya venía reservada: quedó un envío anterior sin confirmar (no se sabe si Xubio la creó). Se la deja seguir hasta el
+  // control de duplicados, que la vincula si Xubio la tiene; pero ningún error de esta vuelta le saca la reserva ni la devuelve
+  // a la cola: si no, se reenviaría sin que nadie haya mirado en Xubio.
+  const reservadaAntes = !!f.xubio_envio_en
+  const SIN_CONFIRMAR = 'Sigue con un envío anterior sin confirmar: verificar en Xubio si la creó'
+  const fallo = async (motivoBase: string, liberar = !reservadaAntes): Promise<ResultadoXubioFactura> => {
+    const motivo = reservadaAntes ? `${motivoBase} · ${SIN_CONFIRMAR}` : motivoBase
+    const { error: eR } = await db.rpc('resultado_factura_xubio', { p_id: f.id, p_estado: 'ERROR', p_xubio_id: null, p_error: motivo, p_usuario: usuario, p_liberar: liberar && !reservadaAntes })
     return { estado: 'ERROR', detalle: eR ? `${motivo} (además no se pudo anotar el error en la factura: ${eR.message})` : motivo }
+  }
+  /** No se toca la factura: no hubo tiempo de intentarlo en esta vuelta del subidor programado. */
+  const SIN_TIEMPO: ResultadoXubioFactura = { estado: 'ERROR', detalle: 'Sin tiempo en esta vuelta: sigue pendiente y se sube en la próxima' }
+  // Xubio no contestó mientras solo se leía (token, catálogos, control de duplicados): no se creó nada. La factura sigue
+  // en la cola (PENDIENTE, con el motivo a la vista) y el subidor programado la reintenta sola, como el Apps Script
+  // ("se reintenta en la próxima vuelta"). Al tercer intento queda en Error: una que nunca pasa trabaría a las de atrás.
+  // Los comprobantes del extracto (opciones.real) siguen como antes: los maneja Bancos.
+  const sinRespuesta = async (motivo: string): Promise<ResultadoXubioFactura> => {
+    if (!real || opciones.real !== undefined || reservadaAntes) return fallo(motivo)
+    // Si no se puede contar cuántas veces se intentó, queda en Error: sin la cuenta podría reintentarse para siempre.
+    const { data: previos, error: eP } = await db.from('auditoria').select('detalle').eq('accion', 'XUBIO_FACTURA_ERROR').eq('entidad_id', String(f.id)).gte('fecha', new Date(Date.now() - 86_400_000).toISOString())
+    if (eP) return fallo(motivo)
+    const yaIntentados = ((previos as { detalle?: string | null }[] | null) ?? []).filter((a) => String(a.detalle ?? '').includes(MARCA_REINTENTO)).length
+    if (yaIntentados >= INTENTOS_SOLA - 1) return fallo(`${motivo}. Ya se intentó ${INTENTOS_SOLA} veces sola: reintentar con el botón`)
+    // Mientras esta vuelta leía, otra pudo haberla subido o estar enviándola (el botón y el subidor a la vez): no se le pisa el estado.
+    const { data: ahora } = await db.from('facturas').select('estado_xubio, xubio_id, xubio_envio_en').eq('id', f.id).maybeSingle()
+    if (ahora?.estado_xubio === 'SUBIDA') return { estado: 'SUBIDA', xubioId: ahora.xubio_id ?? undefined, detalle: 'Ya estaba en Xubio' }
+    if (ahora?.xubio_envio_en) return { estado: 'ERROR', detalle: 'Hay otro envío de esta factura en curso: no se tocó' }
+    const detalle = `${motivo}. ${MARCA_REINTENTO}`
+    const { error: eR } = await db.rpc('resultado_factura_xubio', { p_id: f.id, p_estado: 'PENDIENTE', p_xubio_id: null, p_error: detalle, p_usuario: usuario, p_liberar: false })
+    return { estado: 'ERROR', detalle: eR ? `${motivo} (además no se pudo anotar en la factura: ${eR.message})` : detalle }
   }
 
   // Lo que Xubio no puede recibir se frena acá con un error visible en la factura: si quedara PENDIENTE, la tarea programada
@@ -55,7 +92,7 @@ export async function subirFacturaAXubio(db: SupabaseClient, facturaId: string, 
     t = await xubio.token(creds)
     ;[proveedores, productos] = await Promise.all([xubio.listarProveedores(t), xubio.listarProductosCompra(t)])
   } catch (e) {
-    return fallo(`No se pudo consultar Xubio: ${e instanceof Error ? e.message : e}`)
+    return (esPasajero(e) ? sinRespuesta : fallo)(`No se pudo consultar Xubio: ${e instanceof Error ? e.message : e}`)
   }
 
   // D18: CUIT → nombre "como está en Xubio" de la empresa → nombre exacto → mismas palabras. Con más de un candidato no se elige.
@@ -114,8 +151,21 @@ export async function subirFacturaAXubio(db: SupabaseClient, facturaId: string, 
   }
 
   // Duplicado: si ya está en Xubio (subida por el Apps Script o a mano), se toma su id y no se vuelve a crear.
+  // Los 120 días se piden por tramos: en un solo pedido Xubio no llega a contestar a tiempo en las empresas con mucho movimiento.
+  // Con hora de corte (subidor programado), el control usa el tiempo que queda dejando lugar para el envío: así termina
+  // antes del corte y un intento sin respuesta se anota y se cuenta. Si no queda ni para un pedido, no se intenta en esta vuelta.
+  let presupuesto: number | undefined
+  if (opciones.limite) {
+    presupuesto = opciones.limite - Date.now() - xubio.topeXubioMs() - 1_000
+    if (presupuesto < xubio.topeXubioMs()) return SIN_TIEMPO
+  }
+  let existentes: Record<string, unknown>[]
   try {
-    const existentes = await xubio.listarFacturasCompra(t, masDias(f.fecha, -60), masDias(f.fecha, 60))
+    existentes = await xubio.listarFacturasCompraPorTramos(t, masDias(f.fecha, -60), masDias(f.fecha, 60), { presupuestoMs: presupuesto })
+  } catch (e) {
+    return (esPasajero(e) ? sinRespuesta : fallo)(`No se pudo verificar duplicados en Xubio: ${e instanceof Error ? e.message : e}`)
+  }
+  try {
     const yaEsta = facturaYaExiste(existentes, nroDoc, proveedor.ID)
     if (yaEsta) {
       if (yaEsta === 'EXISTENTE') return fallo(`La factura ${nroDoc} ya está en Xubio pero no se pudo leer su id: cargarlo a mano`)
@@ -131,6 +181,10 @@ export async function subirFacturaAXubio(db: SupabaseClient, facturaId: string, 
     await db.from('xubio_log').insert({ empresa_id: f.empresas.id, entidad: 'FACTURA', entidad_id: f.id, en_seco: true, request: { path: 'comprobanteCompraBean', payload }, usuario })
     return { estado: 'EN_SECO', detalle: `Xubio la aceptaría: proveedor ${proveedor.nombre}, producto ${producto.nombre}, ${nroDoc}${avisos}`, ...(advertencias.length ? { advertencias } : {}) }
   }
+
+  // Sin tiempo para esperar la respuesta antes de que Netlify corte la función: no se empieza un envío que podría quedar
+  // a medias (reservada y sin saber si Xubio la creó). No se toca la factura: sigue en la cola para la próxima vuelta.
+  if (opciones.limite && Date.now() + xubio.topeXubioMs() + 1_000 > opciones.limite) return SIN_TIEMPO
 
   const { data: reservada } = await db.rpc('reservar_factura_xubio', { p_id: f.id })
   if (!reservada) throw new ErrorHttp(409, 'La factura ya se está subiendo a Xubio o quedó un envío sin confirmar')
