@@ -5,7 +5,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { env, ErrorHttp } from './comun'
 import * as xubio from './xubio'
-import { armarPercepciones, buscarProveedor, elegirProducto, esExtractoBancario, facturaCompra, facturaYaExiste, idCreado, mensajeProveedorAmbiguo, numeroDocumento, type CatalogoIibb, type Ref } from './xubio-armado'
+import { armarPercepciones, buscarProveedor, elegirProducto, esExtractoBancario, facturaCompra, facturaYaExiste, idCreado, mensajeProveedorAmbiguo, numeroDocumento, tipoComprobante, type CatalogoIibb, type Ref } from './xubio-armado'
 
 export type ResultadoXubioFactura = { estado: 'SUBIDA' | 'EN_SECO' | 'ERROR' | 'NO_APLICA'; xubioId?: string; detalle: string; advertencias?: string[] }
 
@@ -32,7 +32,17 @@ export async function subirFacturaAXubio(db: SupabaseClient, facturaId: string, 
     return { estado: 'ERROR', detalle: eR ? `${motivo} (además no se pudo anotar el error en la factura: ${eR.message})` : motivo }
   }
 
-  const creds = await xubio.credencialesDe(db, f.empresas.id)
+  // Lo que Xubio no puede recibir se frena acá con un error visible en la factura: si quedara PENDIENTE, la tarea programada
+  // la reintentaría cada 10 minutos sin que nadie lo vea y trabaría a las que vienen detrás.
+  if (!f.proveedores) return fallo('La factura no tiene proveedor: corregirla antes de subirla a Xubio')
+  if (tipoComprobante(String(f.tipo ?? '')) === 0) return fallo(`Xubio no tiene un tipo de comprobante para "${f.tipo ?? ''}": corregir el tipo de la factura o cargarla a mano en Xubio`)
+
+  let creds: xubio.Credenciales | null
+  try {
+    creds = await xubio.credencialesDe(db, f.empresas.id)
+  } catch (e) {
+    return fallo(e instanceof Error ? e.message : String(e))
+  }
   if (!creds) {
     if (real) return fallo(`Faltan las credenciales de Xubio de ${f.empresas.nombre} (ni en la base ni en XUBIO_CREDS_JSON)`)
     return { estado: 'EN_SECO', detalle: `Sin credenciales de Xubio para ${f.empresas.nombre}: no se pudo verificar proveedor ni producto` }
@@ -94,8 +104,14 @@ export async function subirFacturaAXubio(db: SupabaseClient, facturaId: string, 
   }
   const advertencias = armarPercepciones(f.percepciones_json, catalogoIibb).advertencias
   const avisos = advertencias.length ? ` · Avisos: ${advertencias.join(' ')}` : ''
-  const payload = facturaCompra(f, proveedor, producto, cuentaBancaria, catalogoIibb)
-  const nroDoc = numeroDocumento(f.letra, f.punto_venta, f.numero)
+  let payload: ReturnType<typeof facturaCompra>
+  let nroDoc: string
+  try {
+    payload = facturaCompra(f, proveedor, producto, cuentaBancaria, catalogoIibb)
+    nroDoc = numeroDocumento(f.letra, f.punto_venta, f.numero)
+  } catch (e) {
+    return fallo(`No se pudo armar el comprobante para Xubio: ${e instanceof Error ? e.message : e}`)
+  }
 
   // Duplicado: si ya está en Xubio (subida por el Apps Script o a mano), se toma su id y no se vuelve a crear.
   try {

@@ -58,6 +58,11 @@ export default manejar(async (req) => {
   // (0049) Un e-cheq marcado para el robot (CARGAR_A_MANO) lo carga el robot: crearlo también por API lo duplicaría.
   if (String(pago.estado_xubio_pago ?? '').toUpperCase() === 'CARGAR_A_MANO')
     throw new ErrorHttp(400, 'Este e-cheq está marcado para que lo cargue el robot en Xubio (CARGAR_A_MANO): no se contabiliza por API para no duplicarlo.')
+  // Pagos que vinieron de la planilla ya cargados en Xubio por el Apps Script (SUBIDO o YA_EN_XUBIO, con su id) pero que acá
+  // figuran sin contabilizar: mandarlos de nuevo los duplicaría, y la salida de fondos y el asiento no tienen control de duplicado.
+  const enXubio = String(pago.estado_xubio_pago ?? '').toUpperCase()
+  if (['SUBIDO', 'YA_EN_XUBIO'].includes(enXubio) || (pago.gestion === 'HOJA' && pago.xubio_id))
+    throw new ErrorHttp(409, `Este pago ya figura cargado en Xubio${pago.xubio_id ? ` (id ${pago.xubio_id})` : ''}: no se vuelve a enviar para no duplicarlo. Si falta cerrarlo acá, cargale el número de Xubio a mano.`)
   if (pago.empresas.erp !== 'XUBIO') throw new ErrorHttp(422, 'Esta empresa no usa Xubio: confirmá la carga en Ralpharma')
   if (!(Number(pago.importe) > 0)) throw new ErrorHttp(422, 'Falta el importe del pago: la IA no lo leyó del comprobante')
 
