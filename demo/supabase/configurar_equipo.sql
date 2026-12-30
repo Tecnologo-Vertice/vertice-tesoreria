@@ -12,7 +12,7 @@ alter table usuarios add constraint usuarios_email_minuscula check (email = lowe
 --    Roles: ADMIN (todo) · ADMINISTRACION (aprueba, contabiliza en Xubio, confirma Ralpharma)
 --           TESORERIA (carga pagos) · APROBADOR (solo aprueba facturas) · DIRECCION (ve todo, no modifica)
 --    Los mails van siempre en minúscula: el login compara en minúscula (por eso el lower() de abajo).
---    Copia de la base al 22/12/2026. Si difiere de la base, vale la base: antes de volver a correr
+--    Copia de la base al 30/12/2026. Si difiere de la base, vale la base: antes de volver a correr
 --    este archivo, comparar con la tabla usuarios, porque pisa nombre, rol y empresas de estos mails.
 insert into usuarios (email, nombre, rol)
 select lower(trim(email)), nombre, rol::rol from (values
@@ -34,14 +34,15 @@ update usuarios set todas_empresas = true where email in (
 update usuarios set todas_empresas = false where email in (
   'administracion@verticebi.com', 'contabilidad@verticebi.com');
 
---     Guido: las dos Robles. Agustín: Control B, Farma Control, India, Vértice e YSD.
+--     Guido: las dos Robles. Agustín: Control B, Farma Control, India, Vértice, YSD y, desde el 30/12/2026, también las dos Robles.
 --     Beratung no la tiene ninguno de los dos: la ve quien tiene todas las empresas.
 delete from usuarios_empresas where email in ('administracion@verticebi.com', 'contabilidad@verticebi.com');
 insert into usuarios_empresas (email, empresa_id) values
   ('administracion@verticebi.com', 'hrobles'), ('administracion@verticebi.com', 'robles'),
   ('contabilidad@verticebi.com', 'controlb'), ('contabilidad@verticebi.com', 'farmacontrol'),
   ('contabilidad@verticebi.com', 'india'), ('contabilidad@verticebi.com', 'vertice'),
-  ('contabilidad@verticebi.com', 'ysd')
+  ('contabilidad@verticebi.com', 'ysd'),
+  ('contabilidad@verticebi.com', 'hrobles'), ('contabilidad@verticebi.com', 'robles')
 on conflict do nothing;
 
 -- 1c) Empresas a cargo (0048): acota "Pagos > Para contabilizar". null = todas las que ve la persona.
