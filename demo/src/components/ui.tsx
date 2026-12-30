@@ -162,10 +162,11 @@ export function Aviso({ tipo = 'info', titulo, children, onCerrar, accion, class
   )
 }
 
-export function Field({ label, children, hint, marcado }: { label: string; children: ReactNode; hint?: string; marcado?: 'ia' | 'falta' }) {
+export function Field({ label, children, hint, marcado, comoDiv }: { label: string; children: ReactNode; hint?: string; marcado?: 'ia' | 'falta'; comoDiv?: boolean }) {
   const borde = marcado === 'ia' ? 'ring-1 ring-dorado/70' : marcado === 'falta' ? 'ring-1 ring-error' : ''
+  const Caja = comoDiv ? 'div' : 'label'
   return (
-    <label className="block">
+    <Caja className="block">
       <span className="text-[0.625rem] uppercase tracking-[0.14em] font-bold text-seco flex items-center gap-2">
         {label}
         {marcado === 'ia' && <span className="text-acento normal-case tracking-normal font-semibold">✦ leído por IA</span>}
@@ -173,7 +174,7 @@ export function Field({ label, children, hint, marcado }: { label: string; child
       </span>
       <div className={`mt-1.5 rounded-control ${borde}`}>{children}</div>
       {hint && <span className="text-[0.75rem] text-seco mt-1 block leading-snug">{hint}</span>}
-    </label>
+    </Caja>
   )
 }
 

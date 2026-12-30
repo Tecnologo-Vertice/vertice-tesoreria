@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useStore } from '../store'
 import { Badge, Btn, Desplegable, Field, inputCls, Modal } from './ui'
-import { METODOS_PAGO, esMetodoCheque, etiquetaMetodo, metodosDeFactura } from '../lib/metodosPago'
+import { METODOS_PAGO, esMetodoCheque, etiquetaMetodo, metodosDeFactura, validarMetodos } from '../lib/metodosPago'
 import { money } from '../lib/format'
 import type { Factura, MetodoPago, MetodoPagoLinea } from '../types'
 
@@ -10,7 +10,14 @@ import type { Factura, MetodoPago, MetodoPagoLinea } from '../types'
  * Cheque con días, Débito, Tarjeta, Caja), y además E-cheq, un importe y una nota por línea. Es opcional: sin líneas se aprueba igual.
  * La primera línea es el método principal de la factura.
  */
-export function EditorMetodosPago({ lineas, onChange }: { lineas: MetodoPagoLinea[]; onChange: (l: MetodoPagoLinea[]) => void }) {
+export function EditorMetodosPago({ lineas, onChange, total }: { lineas: MetodoPagoLinea[]; onChange: (l: MetodoPagoLinea[]) => void; total?: number }) {
+  const errores = validarMetodos(lineas, total)
+  const msg = (t?: string) =>
+    t ? (
+      <span className="text-[0.75rem] text-error mt-1 block leading-snug" role="alert">
+        {t}
+      </span>
+    ) : null
   const cambiar = (i: number, cambio: Partial<MetodoPagoLinea>) => onChange(lineas.map((l, k) => (k === i ? { ...l, ...cambio } : l)))
   const numero = (v: string) => (v === '' ? undefined : Number(v))
   return (
@@ -35,6 +42,7 @@ export function EditorMetodosPago({ lineas, onChange }: { lineas: MetodoPagoLine
             {esMetodoCheque(l.metodo) && (
               <Field label="Días del cheque">
                 <input type="number" min={0} max={365} value={l.dias ?? ''} onChange={(ev) => cambiar(i, { dias: numero(ev.target.value) })} className={inputCls} />
+                {msg(errores.porLinea[i]?.dias)}
               </Field>
             )}
             {l.metodo === 'TRANSFERENCIA' && (
@@ -44,14 +52,17 @@ export function EditorMetodosPago({ lineas, onChange }: { lineas: MetodoPagoLine
                 </Field>
                 <Field label="CUIT del titular" hint="Opcional, 11 números">
                   <input inputMode="numeric" value={l.cuit ?? ''} onChange={(ev) => cambiar(i, { cuit: ev.target.value })} className={inputCls} />
+                  {msg(errores.porLinea[i]?.cuit)}
                 </Field>
               </>
             )}
             <Field label="Importe de esta parte" hint="Opcional: si se paga en partes">
               <input type="number" min={0} step="0.01" value={l.importe ?? ''} onChange={(ev) => cambiar(i, { importe: numero(ev.target.value) })} className={inputCls} />
+              {msg(errores.porLinea[i]?.importe)}
             </Field>
             <Field label="Nota" hint="Opcional">
               <input value={l.nota ?? ''} onChange={(ev) => cambiar(i, { nota: ev.target.value })} maxLength={200} className={inputCls} />
+              {msg(errores.porLinea[i]?.nota)}
             </Field>
           </div>
         </div>
@@ -61,6 +72,11 @@ export function EditorMetodosPago({ lineas, onChange }: { lineas: MetodoPagoLine
           + Agregar método de pago
         </Btn>
       )}
+      {errores.generales.map((t) => (
+        <p key={t} className="text-sm text-error" role="alert">
+          {t}
+        </p>
+      ))}
     </div>
   )
 }
@@ -114,17 +130,20 @@ export function ModalMetodosPago({ factura, onClose }: { factura: Factura; onClo
   const { definirMetodosPago } = useStore()
   const [lineas, setLineas] = useState<MetodoPagoLinea[]>(() => metodosDeFactura(factura).map((l) => ({ ...l })))
   const [guardando, setGuardando] = useState(false)
+  const errorLineas = validarMetodos(lineas, factura.total)
   return (
     <Modal titulo="Con qué se paga" onClose={onClose} ancho="max-w-2xl">
       <div className="space-y-4">
         <p className="text-sm text-seco">El primer método es el principal de la factura. Si lo cambiás, cambia también la fecha en que cuenta el pago en el Flujo (por ejemplo, de transferencia a cheque).</p>
-        <EditorMetodosPago lineas={lineas} onChange={setLineas} />
+        <EditorMetodosPago lineas={lineas} onChange={setLineas} total={factura.total} />
+        {errorLineas.hay && <p className="text-xs text-error">{errorLineas.motivo}</p>}
         <div className="flex justify-end gap-2">
           <Btn variant="secundario" onClick={onClose}>
             Cancelar
           </Btn>
           <Btn
             cargando={guardando}
+            disabled={errorLineas.hay}
             onClick={async () => {
               setGuardando(true)
               const bien = await definirMetodosPago(factura.id, lineas)

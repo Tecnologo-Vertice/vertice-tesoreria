@@ -10,7 +10,7 @@ import { puede } from '../lib/permisos'
 import { posibleDuplicadoLocal } from '../lib/duplicados'
 import { esperaFactura } from '../lib/pagos'
 import { EditorMetodosPago, VistaMetodosPago } from '../components/MetodosPago'
-import { limpiarMetodos, metodosDeFactura } from '../lib/metodosPago'
+import { limpiarMetodos, metodosDeFactura, validarMetodos } from '../lib/metodosPago'
 import type { Documento, Factura, MetodoPago, MetodoPagoLinea } from '../types'
 
 /** Documentos que entraron y no terminaron en una factura nueva: en lectura, con error o duplicados. */
@@ -237,7 +237,10 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
   const esCheque = metodo === 'CHEQUE' || metodo === 'ECHEQ'
   const cuentaValida = enLista(opcionesCuenta, cuenta)
   const pideFechaPago = !esCheque && metodo !== 'TARJETA' && !f.tipo.startsWith('Nota de Cr')
+  const errMetodos = validarMetodos(lineas, f.total)
   const fechaPagoMala = pideFechaPago && (!fechaPagoAprob || fechaPagoAprob < hoyIso || fechaPagoAprob > topeIso)
+
+  const motivoAprobar = !cuentaValida ? (cuenta ? 'Para aprobar, elegí una cuenta contable que esté en el plan de Xubio.' : 'Para aprobar, falta elegir la cuenta contable.') : errMetodos.hay ? errMetodos.motivo : fechaPagoMala ? 'Para aprobar, poné una fecha de pago desde hoy hasta dentro de un año.' : ''
 
   const panelRechazo = (
     <div className="space-y-2">
@@ -400,8 +403,8 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
                     >
                       <SelectorCuenta value={cuenta} onChange={setCuenta} opciones={opcionesCuenta} />
                     </Field>
-                    <Field label="Con qué se paga" hint="Opcional. Podés indicar más de un método (por ejemplo, parte por transferencia y parte con e-cheq). Tesorería lo ve al pagar.">
-                      <EditorMetodosPago lineas={lineas} onChange={setLineas} />
+                    <Field comoDiv label="Con qué se paga" hint="Opcional. Podés indicar más de un método (por ejemplo, parte por transferencia y parte con e-cheq). Tesorería lo ve al pagar.">
+                      <EditorMetodosPago lineas={lineas} onChange={setLineas} total={f.total} />
                     </Field>
                     <div className="grid grid-cols-2 gap-3">
                       {pideFechaPago && !yaPagada && (
@@ -448,7 +451,7 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
                             Cancelar
                           </Btn>
                           <Btn
-                            disabled={!cuentaValida}
+                            disabled={!cuentaValida || errMetodos.hay}
                             onClick={() =>
                               aprobarYaPagada(
                                 f.id,
@@ -471,10 +474,15 @@ function TarjetaFactura({ f, modo, nueva }: { f: Factura; modo: 'PENDIENTES' | '
                           Aprobar · ya pagada
                         </Btn>
                       )}
-                      <Btn disabled={!cuentaValida || fechaPagoMala} onClick={() => aprobarFactura(f.id, { cuentaContable: cuentaValida!, metodoPago: metodo, diasCheque: esCheque ? dias : undefined, metodos, fechaPago: pideFechaPago ? fechaPagoAprob : undefined })}>
+                      <Btn disabled={!cuentaValida || fechaPagoMala || errMetodos.hay} onClick={() => aprobarFactura(f.id, { cuentaContable: cuentaValida!, metodoPago: metodo, diasCheque: esCheque ? dias : undefined, metodos, fechaPago: pideFechaPago ? fechaPagoAprob : undefined })}>
                         {e.erp !== 'XUBIO' ? 'Aprobar (carga manual en Ralpharma)' : modoApp === 'demo' ? 'Aprobar y enviar a Xubio' : 'Aprobar'}
                       </Btn>
                     </div>
+                    {motivoAprobar && (
+                      <p className="text-xs text-seco text-right" data-testid="motivo-aprobar-deshabilitado">
+                        {motivoAprobar}
+                      </p>
+                    )}
                   </>
                 )}
 

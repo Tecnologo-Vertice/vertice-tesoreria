@@ -3,7 +3,7 @@ import { useStore } from '../store'
 import { Aviso, Badge, Btn, Card, Desplegable, Empty, Field, inputCls, SelectorCuenta, TablaDatos, claseBtn } from '../components/ui'
 import { cuentasOrigenDe, cuentasPara, enLista, sugerirCuentaOrigen } from '../lib/cuentas'
 import { useFiltro } from '../components/Filtros'
-import { fecha, fechaHora, fmtCuit, money, moneyShort, nroComprobante } from '../lib/format'
+import { fecha, fechaHora, fmtCuit, money, nroComprobante } from '../lib/format'
 import { puede } from '../lib/permisos'
 import { estaContabilizado, faltaNumeroOp } from '../lib/pagos'
 import type { ResultadoXubio } from '../data/fuente'
@@ -81,9 +81,10 @@ export function Contabilizacion({ tab }: { tab: TabContabilizacion }) {
       )}
 
       <p className="text-sm text-seco tabular">
-        {listaActual.length} {listaActual.length === 1 ? 'pago' : 'pagos'} · {moneyShort(listaActual.reduce((a, p) => a + p.importe, 0))}
+        {listaActual.length} {listaActual.length === 1 ? 'pago' : 'pagos'} · {money(listaActual.reduce((a, p) => a + p.importe, 0))}
         {tab === 'PENDIENTES' && sinCuenta > 0 && (
-          <span className="ml-3 text-aviso">
+          <span className="text-aviso">
+            {' · '}
             {sinCuenta} sin cuenta definida
           </span>
         )}
@@ -316,7 +317,7 @@ function TarjetaPago({ p, empresaNombre, erp, nueva }: { p: Pago; empresaNombre:
               <Field
                 label="Cuenta de origen (de dónde salió la plata)"
                 marcado={!origen ? 'falta' : sugeridaOrigen && origen === sugeridaOrigen.cuenta ? 'ia' : undefined}
-                hint={sugeridaOrigen && origen === sugeridaOrigen.cuenta ? sugeridaOrigen.nota : origenes.length ? undefined : 'No hay cuentas de origen de esta empresa: falta copiar Xubio_Cuentas_Origen'}
+                hint={sugeridaOrigen && origen === sugeridaOrigen.cuenta ? sugeridaOrigen.nota : origenes.length ? undefined : 'Esta empresa no tiene cuentas de origen cargadas. Avisale a Tecnología para que las cargue.'}
               >
                 <Desplegable
                   value={origen}
@@ -327,7 +328,7 @@ function TarjetaPago({ p, empresaNombre, erp, nueva }: { p: Pago; empresaNombre:
                   ]}
                 />
               </Field>
-              {echeq && <p className="text-[0.75rem] text-aviso leading-snug">E-cheq: Xubio no deja crear esta orden de pago por API. En seco se verifica igual; en real hay que cargarla a mano.</p>}
+              {echeq && <p className="text-[0.75rem] text-aviso leading-snug">E-cheq: Xubio no deja crear esta orden de pago desde acá. La prueba (sin enviar nada) se puede hacer igual; para contabilizarla de verdad hay que cargarla a mano en Xubio.</p>}
               <Field
                 label="Cuenta contable"
                 marcado={!cuenta ? 'falta' : p.sugerenciaOrigen && !p.cuentaContable ? 'ia' : undefined}

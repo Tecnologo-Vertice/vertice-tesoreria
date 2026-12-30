@@ -5,7 +5,7 @@ import type { Auditoria, ComprobanteEjemplo, Documento, EstadoConvivencia, Factu
 import type { AlcanceProyeccion, CambioLinea, DatosTesoreria, NuevaProyeccion, NuevoCheque, OpcionesExtracto, ResultadoCorridaBancos, ResultadoExtracto } from './fuente'
 import type { CategoriaMovimiento, Cheque, MetodoPagoLinea, MovimientoBancario, OrigenSaldo, Proyeccion, RefLinea, TipoPagoFactura } from '../types'
 import { pendientesXubioDemo, reglaPara, renglonGastoMes, tesoreriaInicial, vistaTesoreria, type EstadoTesoreria } from './tesoreriaDemo'
-import { limpiarMetodos } from '../lib/metodosPago'
+import { limpiarMetodos, validarMetodos } from '../lib/metodosPago'
 import { clasificarImporte, type LineaPlanilla } from '../lib/gastosMes'
 import { diaHabilAnterior, diasDelMes, estadoSinRegla, ocurrenciasProyeccion, patronEnTexto, resumenDias, textoBanco, textoParaRegla } from '../lib/tesoreria'
 import type { Datos, DatosAprobacion, ResultadoAprobacion, ResultadoVinculo, DatosContabilizacion, DatosEdicion, DatosLiberacion, DatosYaPagada, Fuente, ResultadoLiberacion, ResultadoYaPagada, ResultadoEdicion, NuevoPago, ProyeccionParaPago, ResultadoSubida, ResultadoXubio, ResultadoXubioFactura } from './fuente'
@@ -416,6 +416,8 @@ export class FuenteDemo implements Fuente {
     if (!['PENDIENTE_APROBACION', 'ERROR', 'PARA_PAGAR', 'PAGADA_PARCIAL'].includes(f.estado)) throw new Error('Los métodos de pago solo se definen mientras la factura no está pagada ni cerrada')
     if (metodos.length > 10) throw new Error('Hay más de 10 métodos de pago en una factura')
     if (metodos.length && f.tipo.startsWith('Nota de Cr')) throw new Error('Una nota de crédito no se paga: no lleva método de pago')
+    const errores = validarMetodos(metodos, f.total)
+    if (errores.hay) throw new Error(errores.motivo)
     const lista = limpiarMetodos(metodos)
     if (lista.some((m) => m.cuit && m.cuit.length !== 11)) throw new Error('El CUIT del método de pago tiene que tener 11 dígitos')
     if (lista.some((m) => m.dias != null && (m.dias < 0 || m.dias > 365))) throw new Error('Los días del cheque van de 0 a 365')

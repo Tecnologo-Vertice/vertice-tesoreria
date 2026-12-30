@@ -54,19 +54,19 @@ export function PaseSistemaNuevo() {
       </div>
       {activa ? (
         <p className="text-sm text-seco">
-          Hoy la hoja del Apps Script sigue copiándose a la app, y lo que viene de la hoja se anula, vincula y corrige allá. Cuando apaguen el puente y el Apps Script,
-          terminá la convivencia: la app va a rechazar la copia de la hoja y todo lo que venía de la hoja se va a trabajar acá como lo demás.
+          Hoy el sistema anterior (el Apps Script) sigue pasando datos a esta app, y lo que viene de ahí se anula, se vincula y se corrige allá. Cuando ya no se use el sistema anterior,
+          terminá este período en paralelo: la app va a dejar de recibir lo del sistema anterior y todo lo que venía de ahí se va a trabajar acá, como lo demás.
           <strong> No cambia ningún dato ni el Flujo.</strong> Se puede volver atrás.
         </p>
       ) : (
         <p className="text-sm text-seco">
           La convivencia terminó{estado?.terminadaEn ? ` el ${fechaHora(estado.terminadaEn)}` : ''}
-          {estado?.terminadaPor ? ` (${estado.terminadaPor})` : ''}. La copia de la hoja se rechaza y lo que venía de la hoja se trabaja acá como cualquier otro registro.
+          {estado?.terminadaPor ? ` (${estado.terminadaPor})` : ''}. La app ya no recibe datos del sistema anterior y lo que venía de ahí se trabaja acá como cualquier otro registro.
         </p>
       )}
       {estado && (
         <p className="text-xs text-seco">
-          Marcado como “de la hoja”: {estado.facturasHoja} factura(s) y {estado.pagosHoja} pago(s) sin anular ({estado.pagosHojaCargados} en Cargado). Cada uno pasa al sistema nuevo cuando alguien lo toca.
+          Que vienen del sistema anterior: {estado.facturasHoja} factura(s) y {estado.pagosHoja} pago(s) sin anular ({estado.pagosHojaCargados} en Cargado). Cada uno pasa al sistema nuevo cuando alguien lo toca.
         </p>
       )}
       {aviso && <Aviso tipo="advertencia">{aviso}</Aviso>}
@@ -86,7 +86,7 @@ export function PaseSistemaNuevo() {
         <Modal titulo="Terminar la convivencia con la hoja" onClose={cerrar} ancho="max-w-xl">
           <div className="space-y-4">
             <Aviso tipo="advertencia">
-              Antes de seguir, el puente del Apps Script tiene que estar apagado. Si queda prendido, la app le va a contestar que ya no acepta la copia (no pisa nada).
+              Antes de seguir, el envío de datos desde el Apps Script tiene que estar apagado. Si queda prendido, la app le va a contestar que ya no acepta nada de ahí (y no pisa ningún dato).
             </Aviso>
             <p className="text-sm">Para confirmar escribí <strong>{FRASE}</strong>:</p>
             <input className={inputCls} value={frase} onChange={(e) => setFrase(e.target.value)} aria-label="Escribí TERMINAR para confirmar" autoFocus />
@@ -104,7 +104,7 @@ export function PaseSistemaNuevo() {
       {abierto === 'reanudar' && (
         <Modal titulo="Reanudar la convivencia con la hoja" onClose={cerrar} ancho="max-w-xl">
           <div className="space-y-4">
-            <p className="text-sm">Vuelve a aceptarse la copia de la hoja y los bloqueos de “se hace en la hoja” valen otra vez. Lo que ya pasó al sistema nuevo queda como está.</p>
+            <p className="text-sm">La app vuelve a recibir datos del sistema anterior (el Apps Script) y lo que viene de ahí vuelve a trabajarse allá. Lo que ya pasó al sistema nuevo queda como está.</p>
             <div className="flex justify-end gap-2">
               <Btn variant="secundario" onClick={cerrar}>
                 Cancelar

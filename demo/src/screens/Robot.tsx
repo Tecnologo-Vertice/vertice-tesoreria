@@ -2,7 +2,14 @@ import { useCallback, useEffect, useState } from 'react'
 import { useStore } from '../store'
 import { supabase } from '../lib/supabase'
 import { Aviso, Badge, Btn, Card, Desplegable, Empty, Kpi, Table } from '../components/ui'
-import { money } from '../lib/format'
+import { fechaHora, money } from '../lib/format'
+
+/** Fecha y hora como se lee en la Argentina (el robot las informa como "2026-12-29 17:00"). */
+const cuando = (s?: string) => {
+  if (!s) return '—'
+  const t = s.replace(' ', 'T')
+  return Number.isNaN(new Date(t).getTime()) ? s : fechaHora(t)
+}
 import { panelRobotDemo, simularRobotDemo } from '../lib/robotDemo'
 
 // Panel del robot de e-cheqs (solicitarCorridaRobotEcheqs, cancelarCorridaRobotEcheqs y estadoRobotEcheqs del Apps Script).
@@ -234,7 +241,7 @@ export function Robot() {
             <Kpi label="Para subir" value={String(panel.pendientes)} sub="e-cheqs esperando al robot" tone={panel.pendientes ? 'dorado' : 'crema'} />
             <Kpi label="Para debitar" value={String(panel.pendientesDebitos)} sub="cobrados sin debitar en Xubio" tone={panel.pendientesDebitos ? 'dorado' : 'crema'} />
             <Kpi label="Para revisar" value={String(panel.atencion.length)} sub="con error o sin aplicar" tone={panel.atencion.length ? 'rojo' : 'verde'} />
-            <Kpi label="Señal del robot" value={panel.ultimoLatido ? panel.ultimoLatido.slice(11) : '—'} sub={panel.ultimoLatido ? `el ${panel.ultimoLatido.slice(0, 10)}` : 'todavía no respondió'} />
+            <Kpi label="Señal del robot" value={panel.ultimoLatido ? cuando(panel.ultimoLatido) : '—'} sub={panel.ultimoLatido ? 'última vez que respondió' : 'todavía no respondió'} />
           </div>
 
           <Card>
@@ -259,12 +266,12 @@ export function Robot() {
                 <p className="flex flex-wrap items-center gap-2">
                   <Badge tone={ESTADO_CORRIDA[c.estado].tono}>{ESTADO_CORRIDA[c.estado].texto}</Badge>
                   <span className="text-crema">{TIPOS[c.tipo] ?? c.tipo} · {c.modo}</span>
-                  <span className="text-seco">pedida {c.pedida} por {c.pedidoPor || '—'}{c.origen === 'AUTOMATICA' ? ' (automática)' : ''}</span>
+                  <span className="text-seco">pedida el {cuando(c.pedida)} {c.origen === 'AUTOMATICA' ? 'automáticamente' : c.pedidoPor ? `por ${c.pedidoPor}` : ''}</span>
                 </p>
                 {c.modo === 'real' && c.modoEntregado === 'prueba' && (
                   <Aviso tipo="advertencia" compacto>Se pidió en real pero el servidor la entregó como prueba: falta encender ROBOT_ECHEQS_ENVIO_REAL.</Aviso>
                 )}
-                {c.desde && <p className="text-seco">La tomó a las {c.desde.slice(11)}{c.hasta ? ` y terminó a las ${c.hasta.slice(11)}` : ''}.</p>}
+                {c.desde && <p className="text-seco">La tomó el {cuando(c.desde)}{c.hasta ? ` y terminó el ${cuando(c.hasta)}` : ''}.</p>}
                 {c.estado !== 'pedida' && c.estado !== 'cancelada' && (
                   <>
                     <p className="text-seco">E-cheqs: {resumirConteo(c.op)}</p>
@@ -272,7 +279,7 @@ export function Robot() {
                   </>
                 )}
                 {c.avisos.map((a, i) => (
-                  <Aviso key={i} tipo="error" compacto>{a[0].slice(11)} · {a[1]} {a[2]}</Aviso>
+                  <Aviso key={i} tipo="error" compacto>{cuando(a[0])} · {a[1]} {a[2]}</Aviso>
                 ))}
               </div>
             )}
@@ -331,7 +338,7 @@ export function Robot() {
               <Table head={['Fecha', 'Modo', 'Empresa', 'Cheque', 'Proveedor', 'Importe', 'Estado', 'N° de OP', 'Detalle']}>
                 {ultimosOP.map((l, i) => (
                   <tr key={i}>
-                    <td className="px-4 py-3 whitespace-nowrap">{l.fecha}</td>
+                    <td className="px-4 py-3 whitespace-nowrap">{cuando(l.fecha)}</td>
                     <td className="px-4 py-3">{l.modo}</td>
                     <td className="px-4 py-3">{l.empresa}</td>
                     <td className="px-4 py-3 tabular">{l.cheque}</td>
@@ -354,7 +361,7 @@ export function Robot() {
               <Table head={['Fecha', 'Modo', 'Empresa', 'Cheque', 'Banco', 'Acreedor', 'Importe', 'Cobro', 'Estado', 'Movimiento', 'Detalle']}>
                 {ultimosDebitos.map((l, i) => (
                   <tr key={i}>
-                    <td className="px-4 py-3 whitespace-nowrap">{l.fecha}</td>
+                    <td className="px-4 py-3 whitespace-nowrap">{cuando(l.fecha)}</td>
                     <td className="px-4 py-3">{l.modo}</td>
                     <td className="px-4 py-3">{l.empresa}</td>
                     <td className="px-4 py-3 tabular">{l.cheque}</td>

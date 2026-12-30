@@ -909,7 +909,7 @@ function PendientesXubioTab({ empresaId }: { empresaId: string }) {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <Kpi label="Comprobantes y asientos" value={String(lista.length - anulaciones)} tone={lista.length - anulaciones ? 'dorado' : 'crema'} sub="por subir a Xubio" />
         <Kpi label="Anulaciones" value={String(anulaciones)} tone={anulaciones ? 'dorado' : 'crema'} sub="anulado acá, vivo en Xubio" />
-        <Kpi label="A mano" value={String(manuales)} tone={manuales ? 'rojo' : 'crema'} sub="Xubio no deja por API" />
+        <Kpi label="A mano" value={String(manuales)} tone={manuales ? 'rojo' : 'crema'} sub="Xubio no deja anularlos desde acá" />
         <Kpi label="Con error" value={String(errores)} tone={errores ? 'rojo' : 'verde'} />
       </div>
 
@@ -952,7 +952,7 @@ function PendientesXubioTab({ empresaId }: { empresaId: string }) {
               {corrida.omitido ? `No se corrió: ${corrida.omitido}` : corrida.real ? `Envío real · ${corrida.items.length} procesado(s)` : `En seco · ${corrida.items.length} procesado(s), sin cambiar nada`}
             </p>
             {corrida.aviso && <p className="text-xs text-seco" data-testid="aviso-corrida">{corrida.aviso}</p>}
-            {!corrida.real && !corrida.envioRealHabilitado && <p className="text-xs text-seco">El servidor está en seco (XUBIO_BANCOS_ENVIO_REAL apagado): aunque pidas enviar, no se manda nada a Xubio.</p>}
+            {!corrida.real && !corrida.envioRealHabilitado && <p className="text-xs text-seco">El envío real a Xubio todavía no está prendido: aunque pidas enviar, no se manda nada a Xubio. Avisale a Tecnología si tendría que estar prendido.</p>}
             {corrida.items.length > 0 && (
               <ul className="space-y-1">
                 {corrida.items.map((i) => (
@@ -979,7 +979,7 @@ function PendientesXubioTab({ empresaId }: { empresaId: string }) {
                 {QUE_XUBIO[p.tipo]}
                 {p.aMano && (
                   <span className="block">
-                    <Badge tone="rojo" title="Xubio no lo deja anular por API">
+                    <Badge tone="rojo" title="Xubio no deja anularlo desde acá: anulalo a mano en Xubio">
                       A mano en Xubio
                     </Badge>
                   </span>

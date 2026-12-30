@@ -36,13 +36,13 @@ export function Vencimientos() {
   )
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 min-w-0">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <p className="text-sm text-seco">Lo que el grupo debe pagar, ordenado por urgencia.</p>
         <Desplegable compacto value={empresaId} onChange={setEmpresaId} opciones={[{ value: 'TODAS', label: 'Todas las empresas' }, ...EMPRESAS.map((e) => ({ value: e.id, label: e.nombre }))]} />
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
         <Kpi label="Vencidas" value={moneyShort(deuda.vencidas)} sub={`${deuda.nVencidas} facturas`} tone="rojo" />
         <Kpi label="Vencen hoy" value={moneyShort(deuda.hoy)} tone="dorado" />
         <Kpi label="Próximos 7 días" value={moneyShort(deuda.d7)} />
@@ -52,6 +52,7 @@ export function Vencimientos() {
 
       <Card>
         <h3 className="font-serif text-xl mb-3">Por empresa</h3>
+        <div className="max-w-full overflow-x-auto">
         <Table head={['Empresa', 'ERP', 'Vencido', 'Esta semana', 'Hasta 30 días', 'Total pendiente']}>
           {porEmpresa.map(({ e, vencido, semana, mes, total }) => (
             <tr key={e.id} className="hover:bg-suave/60">
@@ -66,6 +67,7 @@ export function Vencimientos() {
             </tr>
           ))}
         </Table>
+        </div>
       </Card>
 
       <Card>

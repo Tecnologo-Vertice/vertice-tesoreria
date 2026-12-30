@@ -1397,6 +1397,7 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
                 }}
                 className={inputCls}
               />
+              {importe > 0 && <span className="text-xs text-seco mt-1 block tabular">{money(importe)}</span>}
             </Field>
             <Field label="Fecha" marcado={marcado('fecha', lectura?.fecha)}>
               <input
@@ -1600,7 +1601,12 @@ function ModalCargarPago({ facturaIds, onClose }: { facturaIds: string[]; onClos
               <p>Sacala de este pago o corregí el proveedor de la factura.</p>
             </Aviso>
           )}
-          <div className="flex justify-end gap-2 pt-3 border-t border-borde">
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-borde">
+            {(motivoFalta || excede) && !guardando && (
+              <p className="text-xs text-seco mr-auto" data-testid="motivo-subir-deshabilitado">
+                {motivoFalta || 'El pago supera lo que tiene vinculado.'}
+              </p>
+            )}
             <Btn variant="secundario" onClick={onClose}>
               Cancelar
             </Btn>
